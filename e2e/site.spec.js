@@ -1,28 +1,7 @@
 const { AxeBuilder } = require('@axe-core/playwright');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./site-fixture');
 
-const failuresByPage = new WeakMap();
-test.beforeEach(async ({ page, baseURL }) => {
-    const failures = [];
-    failuresByPage.set(page, failures);
-    page.on('pageerror', error => failures.push(error.message));
-    page.on('response', response => {
-        if (response.status() >= 400 && !response.url().includes('/api/')) {
-            failures.push(response.url());
-        }
-    });
-    await page.route('**/*', route => {
-        if (new URL(route.request().url()).origin === baseURL) return route.continue();
-        failures.push('Unexpected external request: ' + route.request().url());
-        return route.abort();
-    });
-});
-
-test.afterEach(async ({ page }) => {
-    expect(failuresByPage.get(page)).toEqual([]);
-});
-
-test('first visit stays within 500 kB and defers the gallery and chat', async ({ page }) => {
+test('first visit stays within 500 kB and defers the model and chat', async ({ page }) => {
     const requests = [];
     page.on('request', request => requests.push(new URL(request.url()).pathname));
     await page.goto('/');
@@ -34,14 +13,14 @@ test('first visit stays within 500 kB and defers the gallery and chat', async ({
     );
     expect(bytes).toBeGreaterThan(0);
     expect(bytes).toBeLessThan(500000);
-    expect(requests).toContain('/assets/fuse-coffee.webp');
+    expect(requests).toContain('/assets/story/coffee.webp');
     expect(requests.some(file => file.startsWith('/js/generated/') || file.endsWith('.glb'))).toBe(
         false
     );
     for (const path of [
         '/assets/models/block-3840.webp',
-        '/assets/fuse-block.webp',
-        '/assets/fuse-beaker.webp',
+        '/assets/lab/studio.webp',
+        '/assets/story/crema.webp',
         '/api/chat',
         '/api/health',
     ]) {
@@ -49,14 +28,18 @@ test('first visit stays within 500 kB and defers the gallery and chat', async ({
     }
 });
 
-test('explore the concept, switch photos and check amounts', async ({ page }) => {
+test('explore the continuous story and check amounts in reduced motion', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveTitle(/FUSE Creatine/);
     await expect(page.locator('h1')).toBeVisible();
-    await page.getByRole('button', { name: 'Next photo' }).click();
-    await expect(page.locator('#campaign')).toHaveAttribute('src', /block.webp$/);
-    await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#campaign')).toHaveAttribute('src', /coffee.webp$/);
+    await expect(page.locator('[data-studio], #blockStudio, .gallery')).toHaveCount(0);
+    await expect(page.locator('#journey')).not.toHaveClass(/moving/);
+    await expect(page.locator('.stand-in')).toBeVisible();
+    await page.getByRole('link', { name: 'Scroll to the concept' }).click();
+    await expect(page.locator('#conceptTitle')).toBeInViewport();
+    await page.getByText('Inside the block').click();
+    await expect(page.getByText(/It needs to hold together/)).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
     const menu = page.locator('#mobileToggle');
     if (await menu.isVisible()) await menu.click();
     await page.locator('header').getByText('Science', { exact: true }).click();
@@ -122,125 +105,65 @@ test('cookie preferences start off and survive navigation', async ({ page }) => 
     await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
-test('a lab step persists on reload and cancelling reset leaves it intact', async ({ page }) => {
-    test.setTimeout(60000);
-    await page.goto('/research-lab');
-    await expect(page.locator('#agentCount')).toHaveText('7');
-    await page.locator('#advanceWorld').click();
-    await expect(page.locator('#labClock')).toHaveText('Tick 001');
-    await page.locator('#resetWorld').click();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await page.reload();
-    await expect(page.locator('#labClock')).toHaveText('Tick 001');
-    await page.locator('#resetWorld').click();
-    await page.getByRole('button', { name: 'Reset simulation' }).click();
-    await expect(page.locator('#labClock')).toHaveText('Tick 000');
-});
+async function scrollToChapter(page, selector, fraction = 0) {
+    await page.locator(selector).evaluate((el, offset) => {
+        window.scrollTo({
+            top: scrollY + el.getBoundingClientRect().top - offset * innerHeight,
+            behavior: 'instant',
+        });
+    }, fraction);
+}
 
-test('the hero switches between the live model and photos and survives a lost GPU context', async ({
+test('one WebGL block follows forward and reverse scrolling, then falls back on context loss', async ({
     page,
 }) => {
+    test.setTimeout(60000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
-    await page.locator('#campaign').evaluate(image => image.decode());
-    const live = page.locator('#liveMount canvas');
-    await page.locator('.hero').hover();
-    await expect(live).toBeVisible({ timeout: 15000 });
-    await page.locator('#nextPhoto').click();
-    await expect(live).toBeHidden();
-    await page.locator('#previousPhoto').click();
-    await expect(live).toBeVisible();
-    await page.locator('.hero-foot [data-studio]').click();
-    const canvas = page.locator('#studioStage canvas');
-    await expect(canvas).toBeVisible();
-    await canvas.evaluate(view => view.dispatchEvent(new Event('webglcontextlost')));
-    await expect(page.locator('#studioPoster')).toBeVisible();
-    await expect(canvas).toBeHidden();
-    await page.locator('#closeStudio').click();
-    await expect(page.locator('#campaign')).toBeVisible();
-    await expect(live).toBeHidden();
+    const model = page.locator('.flight.lit canvas');
+    await expect(model).toBeVisible({ timeout: 20000 });
+    const initial = await model.boundingBox();
+    const width = async () => (await model.boundingBox()).width;
+    await scrollToChapter(page, '#product', 0.5);
+    await expect.poll(width).toBeGreaterThan(initial.width * 1.12);
+    const halfway = await width();
+    await scrollToChapter(page, '#product');
+    await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
+    await expect.poll(width).toBeGreaterThan(halfway);
+    await page.getByText('Block or loose powder?').click();
+    await expect(page.locator('#comparison p')).toBeVisible();
+    await scrollToChapter(page, '#science');
+    await expect(page.locator('.liquid')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.science-head')).toHaveCSS('opacity', '1');
+    await scrollToChapter(page, '#hero');
+    await expect.poll(width).toBeCloseTo(initial.width, 0);
+    await expect(page.locator('.introduction')).toHaveCSS('opacity', '1');
+    await model.evaluate(el => el.dispatchEvent(new Event('webglcontextlost')));
+    await expect(page.locator('.stand-in')).toBeVisible();
+    await expect(model).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('#journey')).not.toHaveClass(/moving/);
+    await expect(page.locator('#flight')).toHaveCSS('transform', 'none');
 });
 
-test('inspect the 3D block with the keyboard, lighting and rotation controls', async ({ page }) => {
-    test.setTimeout(60000);
-    await page.goto('/');
-    const trigger = page.locator('.hero-foot [data-studio]');
-    await trigger.click();
-    const viewer = page.locator('#blockStudio');
-    await expect(viewer.locator('canvas')).toBeVisible({ timeout: 20000 });
-    await expect(page.locator('#studioControls')).toBeVisible();
-    const spin = page.locator('#playSpin');
-    await spin.click();
-    await expect(spin).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('ArrowRight');
-    await expect(spin).toHaveAttribute('aria-pressed', 'false');
-    await page.locator('#zoomOut').click();
-    await expect(page.locator('#zoomOut')).toBeDisabled();
-    await viewer.getByRole('button', { name: 'Daylight' }).click();
-    await expect(viewer).toHaveClass(/day/);
-    await page.keyboard.press('Home');
-    await expect(page.locator('#zoomOut')).toBeEnabled();
-    await expect(viewer.getByRole('button', { name: 'Espresso' })).toHaveAttribute(
-        'aria-pressed',
-        'true'
+test('the scroll narrative and lab link work when WebGL is unavailable', async ({ page }) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
     );
-    const still = viewer.getByRole('link', { name: '4K still' });
-    const dimensions = await still.evaluate(async link => {
-        const image = new Image();
-        image.src = link.href;
-        await image.decode();
-        return [image.naturalWidth, image.naturalHeight];
-    });
-    expect(dimensions).toEqual([3840, 3840]);
-    await page.keyboard.press('Escape');
-    await expect(viewer).toBeHidden();
-    await expect(trigger).toBeFocused();
-});
-
-test('select a lab agent, change the camera and switch between the model and map', async ({
-    page,
-}) => {
-    test.setTimeout(60000);
-    await page.goto('/research-lab');
-    const scene = page.locator('#labWorld');
-    await expect(scene).toHaveClass(/has-scene/, { timeout: 30000 });
-    await expect(page.locator('#labScene')).toBeVisible();
-    await page.locator('#agentRoster [data-agent="ava"]').click();
-    const name = page.locator('#selectedAgentName');
-    await expect(name).toHaveText('Dr. Ava Palate');
-    await page.locator('[data-view="plus"]').click();
-    await page.locator('[data-view="home"]').click();
-    await page.locator('#labelsButton').click();
-    await expect(page.locator('#labelsButton')).toHaveAttribute('aria-pressed', 'false');
-    await page.locator('#modeButton').click();
-    await expect(scene).not.toHaveClass(/has-scene/);
-    await expect(name).toHaveText('Dr. Ava Palate');
-    await page.locator('#modeButton').click();
-    await expect(scene).toHaveClass(/has-scene/);
-    await expect(name).toHaveText('Dr. Ava Palate');
-});
-
-test('the still and interactive map remain usable without WebGL', async ({ page }) => {
-    await page.addInitScript(() => {
-        const getContext = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-            if (type.includes('webgl')) return null;
-            return getContext.call(this, type, ...args);
-        };
-    });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
-    await page.locator('.hero-foot [data-studio]').click();
-    await expect(page.locator('#studioStatus')).toContainText('unavailable');
-    await expect(page.locator('#studioPoster')).toBeVisible();
-    await expect(page.locator('#studioControls')).toBeHidden();
-    await page.keyboard.press('Escape');
-    await page.goto('/research-lab');
-    await expect(page.locator('#viewStatus')).toContainText('unavailable');
-    await expect(page.locator('#modeButton')).toBeHidden();
-    await page.locator('#agentLayer [data-agent="ava"]').click();
-    await expect(page.locator('#selectedAgentName')).toHaveText('Dr. Ava Palate');
-    await page.locator('#advanceWorld').click();
-    await expect(page.locator('#labClock')).toHaveText('Tick 001');
+    await scrollToChapter(page, '#product');
+    await expect(page.locator('.stand-in')).toBeVisible();
+    await expect(page.locator('.powder')).toHaveCSS('opacity', '1');
+    await expect(page.locator('#flight canvas')).toHaveCount(0);
+    await scrollToChapter(page, '#science');
+    await expect(page.locator('.stand-in')).toHaveCSS('opacity', '0');
+    await scrollToChapter(page, '.lab-entry');
+    const entry = page.getByRole('link', { name: 'Enter the lab' });
+    await expect(entry).toHaveAttribute('href', '/research-lab');
+    await expect(entry).toBeInViewport();
+    await entry.click();
+    await expect(page.locator('#agentRoster [data-agent]')).toHaveCount(7);
 });
 
 test('sign-in gates, viewport fit and WCAG checks across all pages', async ({ page }) => {

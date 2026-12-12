@@ -17,17 +17,21 @@ You can explore the concept, the amount calculator, the built-in guide and the l
 
 | Path | What to expect |
 | --- | --- |
-| `/` | Concept gallery, 3D product viewer, research questions, sources, FAQ, guide and email signup |
-| `/research-lab` | Seven fictional agents in a 3D lab or 2D map with pause, step and reset |
+| `/` | Scroll through the product concept, explore the research, ask the guide a question or sign up for updates |
+| `/research-lab` | Explore a simulated London lab, select one of seven fictional agents and read the lab notebook |
 | `/privacy` and `/terms` | Data use, cookie settings and project terms |
 | `/admin` | Passkey sign-in, research signups, analytics and scheduled lab controls |
 | `/dashboard` | Owner sign-in, service status, synced agent totals and labelled sample data |
 
-## Product and lab graphics
+## Explore the block and lab
+
+Scroll down the homepage to follow a single 3D block from the splash above the cup to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
+
+Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the illustrated lab section. The room fills the screen, with London at sunset beyond the windows. Select an agent in the room or from the portrait strip for a close-up. Open **Lab notebook** to inspect the simulated experiment, then close the drawer to return to the room.
+
+### Working on the graphics
 
 `npm run dev` and `npm run build` bundle the graphics automatically. After editing the source modules in [graphics/](graphics/), run `npm run graphics` to regenerate `js/generated/` and refresh the page.
-
-**View in 3D** opens the product viewer on desktop and mobile. Drag or use the arrow keys to rotate, use **+** and **−** to zoom, and press **Home** to reset. **4K still** downloads a 3840 × 3840 Cycles render. Live WebGL 2 resolution adapts to the screen. Without WebGL 2, the product still and interactive 2D lab map remain available.
 
 ### Regenerating the models
 
@@ -40,7 +44,7 @@ blender -b -t 3 --factory-startup --python-exit-code 1 -P graphics/blender/team.
 npm run build
 ```
 
-The first command renders the 3840 and 800 px images. The second renders the small mobile image. The fictional portraits and illustrated research images are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
+The first command renders the 3840 × 3840 and 800 × 800 px Cycles stills. The second renders the 480 px version. Live rendering adapts to the screen. Scene artwork and fictional portraits are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
 
 ## Configure services
 

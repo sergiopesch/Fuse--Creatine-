@@ -13,325 +13,416 @@
             http-equiv="Content-Security-Policy"
             content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
         />
-        <title>FUSE Research Lab World</title>
+        <title>Research Lab | FUSE Creatine</title>
         <link rel="canonical" href="https://fusecreatine.com/research-lab" />
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="preload" as="image" href="assets/lab/research-lab-world-map-clean.png" />
+        <link rel="preload" as="image" href="assets/lab/studio.webp" />
         <link rel="stylesheet" href="css/fonts.css" />
-        <link rel="stylesheet" href="css/research-lab.css?v=studio-20261212" />
-        <script defer src="js/research-lab.js?v=studio-20261212"></script>
+        <link rel="stylesheet" href="css/research-lab.css?v=lab-20261212" />
+        <script defer src="js/research-lab.js?v=lab-20261212"></script>
     </head>
     <body class="research-world-page">
         <a href="#world-main" class="skip-link">Skip to main content</a>
 
-        <header class="world-header" role="banner">
-            <a class="world-logo" href="/" aria-label="FUSE home">
-                <span>FUSE</span>
-            </a>
+        <header class="world-header">
+            <a class="world-logo" href="/" aria-label="FUSE home"
+                ><svg aria-hidden="true" viewBox="0 0 112 30" fill="currentColor">
+                    <g transform="translate(11 0) skewX(-22)">
+                        <path d="M0 29V6Q0 1 5 1H25V8H8V12H23V18H8V29Z" />
+                        <path d="M27 1H35V22H44V1H52V23Q52 29 46 29H33Q27 29 27 23Z" />
+                        <path
+                            d="M54 29V22H70V18H60Q54 18 54 12V7Q54 1 60 1H78V8H62V12H72Q78 12 78 18V23Q78 29 72 29Z"
+                        />
+                        <path d="M80 29V7Q80 1 86 1H103V8H88V12H101V18H88V22H103V29Z" />
+                    </g></svg
+            ></a>
             <h1>Research Lab</h1>
-            <nav class="world-nav" aria-label="Research lab navigation">
-                <a href="/">Home</a>
-                <a href="/dashboard">Dashboard</a>
-            </nav>
-            <div class="lab-meta-strip">
-                <span id="labDay">Day —</span>
-                <span id="labClock">Tick —</span>
-                <span>Top score <strong id="leadScore">—</strong></span>
-            </div>
-            <div class="world-status" role="status">
-                <span class="status-dot"></span>
-                <span id="worldMode">Connecting</span>
-            </div>
+            <button type="button" id="fullscreenPlayback" disabled aria-label="Pause simulation">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="pause" d="M8 5v14M16 5v14" />
+                    <path class="play" d="M6 4l13 8-13 8z" />
+                </svg>
+                <span id="playbackText">Simulation</span>
+            </button>
+            <span class="lab-day"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M12 6v6l4 2" /></svg
+                ><span id="labDay">Day —</span></span
+            >
+            <a class="back" href="/" aria-label="Back to site"
+                ><span>Back to site</span
+                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg
+            ></a>
         </header>
-
         <main class="world-shell" id="world-main">
             <noscript>Enable JavaScript to explore the research simulation.</noscript>
             <div id="labError" hidden>
                 <span role="alert" id="errorMessage"></span>
                 <button class="control-button" type="button" id="retryWorld">Reconnect</button>
             </div>
-            <section class="game-stage" aria-label="Research simulation">
+            <section class="game-stage" aria-label="Research simulation" id="labViewport">
+                <div class="lab-world has-cover" id="labWorld">
+                    <canvas id="labScene" aria-hidden="true"></canvas>
+                    <img
+                        class="lab-world-map"
+                        data-src="/assets/lab/research-lab-world-map-clean.png"
+                        alt=""
+                        decoding="async"
+                    />
+                    <div id="stationGrid" aria-hidden="true"></div>
+                    <div class="agent-layer" id="agentLayer"></div>
+                </div>
                 <div class="game-hud">
-                    <div class="experiment">
-                        <span class="eyebrow">Simulated experiment</span>
-                        <h2 id="activeExperiment">Loading experiment…</h2>
-                        <span id="experimentMeta"></span>
-                    </div>
-                    <div class="game-controls" role="group" aria-label="Simulation controls">
+                    <div class="agent-focus" id="agentFocus" hidden>
                         <button
-                            class="control-button primary"
-                            id="advanceWorld"
+                            id="closeAgent"
+                            class="close"
                             type="button"
-                            disabled
+                            aria-label="Return to overview"
                         >
-                            Advance world
+                            ×
                         </button>
-                        <button class="control-button" id="toggleWorld" type="button" disabled>
-                            Pause
+                        <strong id="focusAgent"></strong>
+                        <p id="focusIntent"></p>
+                        <button type="button" id="openAgent" aria-haspopup="dialog">
+                            Agent notebook
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 19 19 5M6 5h13v13" />
+                            </svg>
                         </button>
-                        <button class="control-button" id="resetWorld" type="button" disabled>
-                            Reset
+                    </div>
+                    <div class="experiment">
+                        <span class="eyebrow" id="experimentLabel">
+                            <span>Current</span><span>Simulated</span> experiment
+                        </span>
+                        <span class="eyebrow" id="completionLabel" role="status" hidden>
+                            Simulation complete
+                        </span>
+                        <h2 id="activeExperiment">Loading experiment…</h2>
+                        <div class="experiment-reading" id="experimentReading">
+                            <div
+                                class="experiment-progress"
+                                role="progressbar"
+                                aria-label="Experiment progress"
+                            >
+                                <span id="experimentProgress"></span>
+                            </div>
+                            <span id="progressText"></span>
+                        </div>
+                        <button id="reviewResults" type="button" aria-haspopup="dialog" hidden>
+                            Review results
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M5 19 19 5M6 5h13v13" />
+                            </svg>
                         </button>
                     </div>
                     <div
-                        class="experiment-progress"
-                        role="progressbar"
-                        aria-label="Experiment progress"
-                    >
-                        <span id="experimentProgress"></span>
-                    </div>
-                </div>
-                <div class="simulation-note">
-                    <span
-                        >Two simulated weeks in 42 steps. All scores need physical validation.</span
-                    >
-                    <strong id="evidenceGate">Awaiting data</strong>
-                </div>
-
-                <div class="lab-view">
-                    <div id="labViewport" class="lab-viewport">
-                        <div class="lab-world" id="labWorld">
-                            <canvas id="labScene" aria-hidden="true"></canvas>
-                            <img
-                                class="lab-world-map"
-                                src="assets/lab/research-lab-world-map-clean.png"
-                                alt=""
-                                aria-hidden="true"
-                                decoding="async"
-                                fetchpriority="high"
-                            />
-                            <div id="stationGrid" aria-hidden="true"></div>
-                            <div class="agent-layer" id="agentLayer"></div>
-                        </div>
-                        <div class="view-bar">
-                            <span id="viewStatus">Lab map</span>
-                            <div
-                                class="view-controls"
-                                id="viewControls"
-                                role="group"
-                                aria-label="Lab camera"
-                                hidden
-                            >
-                                <button
-                                    type="button"
-                                    data-view="left"
-                                    title="Orbit left"
-                                    aria-label="Orbit left"
-                                >
-                                    ↶
-                                </button>
-                                <button
-                                    type="button"
-                                    data-view="right"
-                                    title="Orbit right"
-                                    aria-label="Orbit right"
-                                >
-                                    ↷
-                                </button>
-                                <button
-                                    type="button"
-                                    data-view="minus"
-                                    title="Zoom out"
-                                    aria-label="Zoom out"
-                                >
-                                    −
-                                </button>
-                                <button
-                                    type="button"
-                                    data-view="plus"
-                                    title="Zoom towards selected agent"
-                                    aria-label="Zoom towards selected agent"
-                                >
-                                    +
-                                </button>
-                                <button
-                                    type="button"
-                                    data-view="home"
-                                    title="Recenter camera"
-                                    aria-label="Recenter camera"
-                                >
-                                    ◎
-                                </button>
-                                <button type="button" id="labelsButton" aria-pressed="true">
-                                    Names
-                                </button>
-                            </div>
-                            <button type="button" id="fullscreenPlayback" disabled>Pause</button>
-                            <button type="button" id="modeButton" hidden>2D map</button>
+                        id="agentRoster"
+                        class="agent-roster"
+                        role="group"
+                        aria-label="Simulated research agents"
+                    ></div>
+                    <div class="view-bar">
+                        <div
+                            class="view-controls"
+                            id="viewControls"
+                            role="group"
+                            aria-label="Lab camera"
+                            hidden
+                        >
                             <button
                                 type="button"
-                                id="expandButton"
-                                title="Full screen"
-                                aria-label="Full screen"
-                                hidden
+                                data-view="home"
+                                title="Recenter camera"
+                                aria-label="Recenter camera"
                             >
-                                ⛶
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                        d="M2 12h20M12 2v20M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3"
+                                    />
+                                </svg>
+                            </button>
+                            <button
+                                type="button"
+                                data-view="minus"
+                                title="Zoom out"
+                                aria-label="Zoom out"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="10" cy="10" r="7" />
+                                    <path d="m15 15 6 6M7 10h6" />
+                                </svg>
+                            </button>
+                            <button
+                                type="button"
+                                data-view="plus"
+                                title="Zoom towards selected agent"
+                                aria-label="Zoom towards selected agent"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="10" cy="10" r="7" />
+                                    <path d="m15 15 6 6M7 10h6M10 7v6" />
+                                </svg>
                             </button>
                         </div>
+                        <button
+                            type="button"
+                            id="expandButton"
+                            title="Full screen"
+                            aria-label="Full screen"
+                            hidden
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                            </svg>
+                        </button>
                     </div>
-                    <section class="side-panel roster-panel" aria-label="Simulated research agents">
-                        <div class="panel-title">
-                            <span>Simulated agents</span>
-                            <strong id="agentCount">0</strong>
-                        </div>
-                        <div class="agent-roster" id="agentRoster"></div>
-                        <div class="agent-focus">
-                            <strong id="focusAgent">Choose an agent</strong>
-                            <p id="focusIntent"></p>
-                            <a href="#agentNotebook">Open notebook ↓</a>
-                        </div>
-                    </section>
-                </div>
-
-                <div class="game-overlay-row" aria-label="Agent world state">
-                    <section
-                        tabindex="0"
-                        class="lower-panel conversation-panel"
-                        aria-label="Recent conversations"
+                    <button
+                        type="button"
+                        id="openNotebook"
+                        class="control-button primary"
+                        aria-haspopup="dialog"
                     >
-                        <div class="panel-title">
-                            <span>Recent conversations</span>
-                            <strong id="conversationCount">0</strong>
-                        </div>
-                        <div class="conversation-feed" id="conversationFeed"></div>
-                    </section>
-
-                    <section
-                        tabindex="0"
-                        class="lower-panel replay-panel"
-                        aria-label="Discovery replay"
-                    >
-                        <div class="panel-title">
-                            <span>Discovery replay</span>
-                            <strong id="replayCount">0 beats</strong>
-                        </div>
-                        <div id="discoveryReplayDetail"></div>
-                    </section>
-                </div>
-
-                <div class="cognition-grid" aria-label="Lab notebook">
-                    <section
-                        tabindex="0"
-                        class="lower-panel formulation-board-panel"
-                        aria-label="Formulation discovery board"
-                    >
-                        <div class="panel-title">
-                            <span>Formulation board</span>
-                            <strong id="formulationBoardState">Waiting</strong>
-                        </div>
-                        <div id="formulationBoardDetail"></div>
-                    </section>
-
-                    <section
-                        tabindex="0"
-                        class="lower-panel cognition-panel"
-                        id="agentNotebook"
-                        aria-label="Selected agent cognition"
-                    >
-                        <div class="panel-title">
-                            <span>Agent notebook</span>
-                            <strong id="selectedAgentName">Selected agent</strong>
-                        </div>
-                        <div class="agent-profile">
-                            <img id="profilePhoto" width="104" height="104" alt="" hidden />
-                            <div class="cognition-station">
-                                <span>Station</span>
-                                <strong id="selectedAgentStation">--</strong>
-                                <p>Fictional AI portrait</p>
-                            </div>
-                        </div>
-                        <div id="selectedAgentDetail"></div>
-                    </section>
-
-                    <section
-                        tabindex="0"
-                        class="lower-panel hypothesis-panel"
-                        aria-label="Hypothesis scoreboard"
-                    >
-                        <div class="panel-title">
-                            <span>Hypotheses</span>
-                            <strong id="missionStatus">—</strong>
-                        </div>
-                        <div class="hypothesis-list" id="hypothesisList"></div>
-                    </section>
-
-                    <section tabindex="0" class="lower-panel" aria-label="Memory stream">
-                        <div class="panel-title">
-                            <span>Memory stream</span>
-                            <strong id="memoryCount">0</strong>
-                        </div>
-                        <div class="memory-feed" id="memoryFeed"></div>
-                    </section>
-
-                    <section tabindex="0" class="lower-panel" aria-label="Experiment queue">
-                        <div class="panel-title">
-                            <span>Next experiments</span>
-                            <strong id="queueCount">0</strong>
-                        </div>
-                        <div class="experiment-queue" id="experimentQueue"></div>
-                    </section>
-
-                    <section
-                        tabindex="0"
-                        class="lower-panel batch-panel"
-                        aria-label="Recent simulated batches"
-                    >
-                        <div class="panel-title">
-                            <span>Recent batches</span>
-                            <strong id="dailyProvider">Simulated</strong>
-                        </div>
-                        <p id="dailyRun">Latest first · Grit and taste scored out of 100</p>
-                        <table class="batch-table" aria-label="Simulated results">
-                            <thead>
-                                <tr>
-                                    <th>Batch</th>
-                                    <th>Dissolve</th>
-                                    <th>Grit</th>
-                                    <th>Taste</th>
-                                </tr>
-                            </thead>
-                            <tbody id="dailyDiscoveryDetail"></tbody>
-                        </table>
-                    </section>
-
-                    <section class="lower-panel guide-panel" aria-label="Simulation guide">
-                        <div class="panel-title">
-                            <span>Reading the lab</span>
-                            <strong id="weeklyProvider">Simulation guide</strong>
-                        </div>
-                        <p id="weeklyRun">Each tick models one experiment.</p>
-                        <div id="weeklyReviewDetail">
-                            <p>
-                                Choose a simulated agent in the lab or the team list to see their
-                                current task and notebook.
-                            </p>
-                            <p>
-                                Compare the batches. Lower grit and shorter dissolution times are
-                                desirable, while higher taste scores mean less change to the coffee.
-                            </p>
-                            <p>
-                                This session uses a temporary cookie. Progress may reset after 30
-                                minutes of inactivity or when the browser closes. Reset to replay.
-                                This simulation runs separately from the team’s private research.
-                            </p>
-                        </div>
-                    </section>
-                </div>
-
-                <div class="game-footer">
-                    <p id="missionText"></p>
-                    <p id="guardrailText">
-                        Agent findings are internal hypotheses until wet-lab and legal review
-                        upgrade the evidence level.
-                    </p>
-                    <p class="game-dispute">
-                        <span>Current dispute</span>
-                        <strong id="activeDispute">None</strong>
-                    </p>
+                        Lab notebook
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 19 19 5M6 5h13v13" />
+                        </svg>
+                    </button>
                 </div>
             </section>
         </main>
-
+        <dialog id="labNotebook" aria-labelledby="notebookTitle">
+            <div class="notebook-head">
+                <h2 id="notebookTitle">Lab notebook</h2>
+                <button
+                    id="closeNotebook"
+                    type="button"
+                    aria-label="Close notebook"
+                    class="close"
+                    autofocus
+                >
+                    ×
+                </button>
+            </div>
+            <div class="notebook-tabs" role="tablist" aria-label="Notebook chapters">
+                <button
+                    id="tabOverview"
+                    role="tab"
+                    type="button"
+                    aria-selected="true"
+                    aria-controls="overview"
+                >
+                    Overview
+                </button>
+                <button
+                    id="tabTeam"
+                    role="tab"
+                    type="button"
+                    aria-selected="false"
+                    aria-controls="agentNotebook"
+                    tabindex="-1"
+                >
+                    Team
+                </button>
+                <button
+                    id="tabActivity"
+                    role="tab"
+                    type="button"
+                    aria-selected="false"
+                    aria-controls="activity"
+                    tabindex="-1"
+                >
+                    Activity
+                </button>
+                <button
+                    id="tabResults"
+                    role="tab"
+                    type="button"
+                    aria-selected="false"
+                    aria-controls="results"
+                    tabindex="-1"
+                >
+                    Results
+                </button>
+            </div>
+            <div id="overview" role="tabpanel" aria-labelledby="tabOverview" tabindex="0">
+                <div class="simulation-info">
+                    <span id="worldMode" role="status">Connecting</span
+                    ><span id="labClock">Tick —</span
+                    ><span>Top score <strong id="leadScore">—</strong></span>
+                </div>
+                <h3 id="experimentTitle">Simulation</h3>
+                <p id="experimentMeta"></p>
+                <div class="game-controls" role="group" aria-label="Simulation controls">
+                    <button class="control-button primary" id="advanceWorld" type="button" disabled>
+                        Advance world
+                    </button>
+                    <button class="control-button" id="toggleWorld" type="button" disabled>
+                        Pause
+                    </button>
+                    <button class="control-button" id="resetWorld" type="button" disabled>
+                        Reset
+                    </button>
+                </div>
+                <p id="missionText"></p>
+                <p>Two simulated weeks in 42 steps. All scores need physical validation.</p>
+                <strong id="evidenceGate">Awaiting data</strong>
+                <section class="lower-panel" aria-label="Lab views">
+                    <div class="panel-title">
+                        <span>Camera</span><strong id="viewStatus">Connecting</strong>
+                    </div>
+                    <div class="camera-settings">
+                        <button class="control-button" type="button" id="modeButton" hidden>
+                            2D map
+                        </button>
+                        <div id="cameraActions" hidden>
+                            <button
+                                class="control-button"
+                                type="button"
+                                id="labelsButton"
+                                aria-pressed="true"
+                            >
+                                Names
+                            </button>
+                            <button class="control-button" type="button" data-view="left">
+                                Orbit left
+                            </button>
+                            <button class="control-button" type="button" data-view="right">
+                                Orbit right
+                            </button>
+                            <button class="control-button" type="button" data-view="overhead">
+                                Overhead
+                            </button>
+                        </div>
+                    </div>
+                </section>
+                <section class="lower-panel guide-panel" aria-label="Simulation guide">
+                    <div class="panel-title">
+                        <span>Reading the lab</span>
+                        <strong id="weeklyProvider">Simulation guide</strong>
+                    </div>
+                    <p id="weeklyRun">Each tick models one experiment.</p>
+                    <div id="weeklyReviewDetail">
+                        <p>
+                            Choose a simulated agent in the lab or the team list to see their
+                            current task and notebook.
+                        </p>
+                        <p>
+                            Compare the batches. Lower grit and shorter dissolution times are
+                            desirable, while higher taste scores mean less change to the coffee.
+                        </p>
+                        <p>
+                            This session uses a temporary cookie. Progress may reset after 30
+                            minutes of inactivity or when the browser closes. Reset to replay. This
+                            simulation runs separately from the team’s private research.
+                        </p>
+                    </div>
+                </section>
+                <p id="guardrailText"></p>
+                <a class="notebook-link" href="/dashboard"
+                    >Dashboard
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 19 19 5M6 5h13v13" /></svg
+                ></a>
+            </div>
+            <div id="agentNotebook" role="tabpanel" aria-labelledby="tabTeam" tabindex="0" hidden>
+                <div class="panel-title">
+                    <span>Simulated agents</span><strong id="agentCount">0</strong>
+                </div>
+                <div
+                    id="notebookRoster"
+                    class="agent-roster"
+                    role="group"
+                    aria-label="Choose an agent"
+                ></div>
+                <section class="lower-panel cognition-panel" aria-label="Selected agent cognition">
+                    <div class="panel-title">
+                        <span>Agent notebook</span>
+                        <strong id="selectedAgentName">Selected agent</strong>
+                    </div>
+                    <div class="agent-profile">
+                        <img id="profilePhoto" width="104" height="104" alt="" hidden />
+                        <div class="cognition-station">
+                            <span>Station</span>
+                            <strong id="selectedAgentStation">--</strong>
+                            <p>Fictional AI portrait</p>
+                        </div>
+                    </div>
+                    <div id="selectedAgentDetail"></div>
+                </section>
+            </div>
+            <div id="activity" role="tabpanel" aria-labelledby="tabActivity" tabindex="0" hidden>
+                <section class="lower-panel conversation-panel" aria-label="Recent conversations">
+                    <div class="panel-title">
+                        <span>Recent conversations</span>
+                        <strong id="conversationCount">0</strong>
+                    </div>
+                    <div class="conversation-feed" id="conversationFeed"></div>
+                </section>
+                <section class="lower-panel replay-panel" aria-label="Discovery replay">
+                    <div class="panel-title">
+                        <span>Discovery replay</span>
+                        <strong id="replayCount">0 beats</strong>
+                    </div>
+                    <div id="discoveryReplayDetail"></div>
+                </section>
+                <section class="lower-panel" aria-label="Memory stream">
+                    <div class="panel-title">
+                        <span>Memory stream</span>
+                        <strong id="memoryCount">0</strong>
+                    </div>
+                    <div class="memory-feed" id="memoryFeed"></div>
+                </section>
+                <section class="lower-panel" aria-label="Experiment queue">
+                    <div class="panel-title">
+                        <span>Next experiments</span>
+                        <strong id="queueCount">0</strong>
+                    </div>
+                    <div class="experiment-queue" id="experimentQueue"></div>
+                </section>
+            </div>
+            <div id="results" role="tabpanel" aria-labelledby="tabResults" tabindex="0" hidden>
+                <p class="game-dispute">
+                    Current dispute<br /><strong id="activeDispute">None</strong>
+                </p>
+                <section class="lower-panel batch-panel" aria-label="Recent simulated batches">
+                    <div class="panel-title">
+                        <span>Recent batches</span>
+                        <strong id="dailyProvider">Simulated</strong>
+                    </div>
+                    <p id="dailyRun">Latest first · Grit and taste scored out of 100</p>
+                    <table class="batch-table" aria-label="Simulated results">
+                        <thead>
+                            <tr>
+                                <th>Batch</th>
+                                <th>Dissolve</th>
+                                <th>Grit</th>
+                                <th>Taste</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dailyDiscoveryDetail"></tbody>
+                    </table>
+                </section>
+                <section
+                    class="lower-panel formulation-board-panel"
+                    aria-label="Formulation discovery board"
+                >
+                    <div class="panel-title">
+                        <span>Formulation board</span>
+                        <strong id="formulationBoardState">Waiting</strong>
+                    </div>
+                    <div id="formulationBoardDetail"></div>
+                </section>
+                <section class="lower-panel hypothesis-panel" aria-label="Hypothesis scoreboard">
+                    <div class="panel-title">
+                        <span>Hypotheses</span>
+                        <strong id="missionStatus">—</strong>
+                    </div>
+                    <div class="hypothesis-list" id="hypothesisList"></div>
+                </section>
+            </div>
+        </dialog>
         <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
             <h2 id="resetTitle">Reset the simulation?</h2>
             <p id="resetDescription">

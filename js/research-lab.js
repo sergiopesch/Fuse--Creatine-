@@ -3,6 +3,7 @@
 
     const API_URL = '/api/research-lab';
     const TICK_INTERVAL_MS = 8500;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const metricLabels = {
         dissolve: 'Dissolve',
@@ -40,7 +41,7 @@
     const state = {
         data: null,
         selectedAgentId: 'mira',
-        isRunning: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        isRunning: !reducedMotion.matches,
         failed: false,
         timer: null,
         isBusy: false,
@@ -72,14 +73,19 @@
     }
 
     function setView(threeD) {
+        els.labWorld.classList.remove('has-cover');
         els.labWorld.classList.toggle('has-scene', threeD);
-        els.viewControls.hidden = !threeD;
+        els.viewControls.hidden = els.cameraActions.hidden = !threeD;
         els.modeButton.hidden = !scene;
         els.modeButton.textContent = threeD ? '2D map' : '3D lab';
         els.viewStatus.textContent = threeD ? '3D lab · Drag to orbit' : 'Lab map';
         if (scene) scene.setActive(threeD);
         if (!threeD) {
+            const map = els.labWorld.querySelector('.lab-world-map');
+            if (!map.src) map.src = map.dataset.src;
             for (const label of els.agentLayer.children) label.hidden = false;
+        } else if (!els.agentFocus.hidden) {
+            scene.view('focus', state.selectedAgentId);
         }
     }
 
@@ -122,15 +128,20 @@
             const hidden = els.labWorld.classList.toggle('hide-names');
             els.labelsButton.setAttribute('aria-pressed', String(!hidden));
         });
-        els.viewControls.addEventListener('click', event => {
-            if (event.target.dataset.view) scene?.view(event.target.dataset.view);
+        document.querySelectorAll('[data-view]').forEach(button => {
+            button.addEventListener('click', () => {
+                const action = button.dataset.view;
+                if (action === 'home' || action === 'overhead') els.agentFocus.hidden = true;
+                scene?.view(action);
+                if (els.labNotebook.open) els.labNotebook.close();
+            });
         });
         if (document.fullscreenEnabled) {
             els.expandButton.hidden = false;
             els.expandButton.addEventListener('click', async () => {
                 try {
                     if (document.fullscreenElement) await document.exitFullscreen();
-                    else await els.labViewport.requestFullscreen();
+                    else await document.documentElement.requestFullscreen();
                 } catch {
                     els.expandButton.hidden = true;
                 }
@@ -141,6 +152,59 @@
                 els.expandButton.setAttribute('aria-label', title);
             });
         }
+    }
+
+    function bindNotebook() {
+        const notebook = els.labNotebook;
+        const tabs = Array.from(notebook.querySelectorAll('[role="tab"]'));
+        function activate(tab) {
+            for (const item of tabs) {
+                const selected = tab === item;
+                item.setAttribute('aria-selected', String(selected));
+                item.tabIndex = selected ? 0 : -1;
+                const panel = $(item.getAttribute('aria-controls'));
+                panel.hidden = !selected;
+                if (selected) panel.scrollTop = 0;
+            }
+        }
+        tabs.forEach((tab, index) => {
+            tab.addEventListener('click', () => activate(tab));
+            tab.addEventListener('keydown', event => {
+                const target = {
+                    ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+                    ArrowRight: (index + 1) % tabs.length,
+                    Home: 0,
+                    End: tabs.length - 1,
+                }[event.key];
+                if (target === undefined) return;
+                event.preventDefault();
+                activate(tabs[target]);
+                tabs[target].focus();
+            });
+        });
+        function open(tab) {
+            activate(tab);
+            notebook.querySelector('.notebook-tabs').after(els.labError);
+            notebook.showModal();
+        }
+        els.openNotebook.addEventListener('click', () => open($('tabOverview')));
+        $('openAgent').addEventListener('click', () => open($('tabTeam')));
+        els.reviewResults.addEventListener('click', () => open($('tabResults')));
+        $('closeNotebook').addEventListener('click', () => notebook.close());
+        notebook.addEventListener('click', event => {
+            if (event.target === notebook && event.clientX < notebook.getBoundingClientRect().left)
+                notebook.close();
+        });
+        notebook.addEventListener('close', () => els.labViewport.before(els.labError));
+        function overview() {
+            els.agentFocus.hidden = true;
+            scene?.view('home');
+            els.agentRoster.querySelector('[aria-pressed="true"]')?.focus();
+        }
+        $('closeAgent').addEventListener('click', overview);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !notebook.open && !els.agentFocus.hidden) overview();
+        });
     }
 
     function formatClock(value) {
@@ -216,11 +280,7 @@
         if (complete) els.advanceWorld.disabled = true;
         els.retryWorld.disabled = state.isBusy;
         els.fullscreenPlayback.disabled = els.toggleWorld.disabled = unavailable || complete;
-        els.fullscreenPlayback.textContent = els.toggleWorld.textContent = complete
-            ? 'Finished'
-            : state.isRunning
-              ? 'Pause'
-              : 'Resume';
+        els.toggleWorld.textContent = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
         const mode = state.failed
             ? 'Disconnected'
             : !state.data
@@ -231,6 +291,11 @@
                   ? 'Paused'
                   : 'Running';
         if (els.worldMode.textContent !== mode) els.worldMode.textContent = mode;
+        const playback = complete
+            ? 'Simulation finished'
+            : els.toggleWorld.textContent + ' simulation';
+        els.fullscreenPlayback.setAttribute('aria-label', playback);
+        els.fullscreenPlayback.title = playback;
         updateScene();
     }
 
@@ -279,8 +344,8 @@
             prepareScene();
             if (state.failed) {
                 els.labError.hidden = true;
-                els.toggleWorld.disabled = false;
-                els.toggleWorld.focus();
+                if (els.labNotebook.open) $('closeNotebook').focus();
+                else els.openNotebook.focus();
             }
             state.failed = false;
         } catch (error) {
@@ -296,6 +361,11 @@
             clearTimeout(timeout);
             state.isBusy = false;
             updateControls();
+            if (action === 'reset' && !state.failed) {
+                els.agentFocus.hidden = true;
+                scene?.view('home');
+                if (els.labNotebook.open) els.advanceWorld.focus();
+            }
             scheduleTick();
         }
     }
@@ -319,7 +389,7 @@
         const points = mapPositions(agents);
         els.stationGrid.innerHTML =
             renderReplayBeacons() + renderInteractionLink(conversation, points);
-        for (const container of [els.agentRoster, els.agentLayer]) {
+        for (const container of [els.agentRoster, els.agentLayer, els.notebookRoster]) {
             const onMap = container === els.agentLayer;
             const buttons = Array.from(container.children);
             agents.forEach((agent, index) => {
@@ -329,17 +399,15 @@
                     next.type = 'button';
                     next.className = onMap ? 'world-agent' : 'agent-card';
                     next.dataset.agent = agent.id;
-                    next.setAttribute('aria-controls', 'agentNotebook');
-                    if (onMap) next.setAttribute('aria-label', agent.name + ', ' + agent.role);
+                    next.setAttribute(
+                        'aria-controls',
+                        container === els.notebookRoster ? 'selectedAgentDetail' : 'agentFocus'
+                    );
+                    next.setAttribute('aria-label', agent.name + ', ' + agent.role);
+                    next.title = agent.name + ' · ' + agent.role;
                     next.innerHTML = onMap
                         ? '<span class="world-agent-core">' + labCharacterMarkup(agent) + '</span>'
-                        : '<span class="agent-avatar" aria-hidden="true">' +
-                          labCharacterMarkup(agent) +
-                          '</span><span class="agent-info"><strong>' +
-                          escapeHtml(agent.name) +
-                          '</strong><span>' +
-                          escapeHtml(agent.role) +
-                          '</span></span>';
+                        : labCharacterMarkup(agent);
                     if (onMap) {
                         const name = document.createElement('span');
                         name.className = 'agent-name';
@@ -729,6 +797,12 @@
             ? 'Two simulated weeks complete. Review the results or reset to replay.'
             : state.data.mission;
         els.activeExperiment.textContent = current.title || 'No current experiment';
+        els.experimentLabel.hidden = !!state.data.complete;
+        els.experimentReading.hidden = !!state.data.complete;
+        els.completionLabel.hidden = !state.data.complete;
+        els.reviewResults.hidden = !state.data.complete;
+        els.experimentTitle.textContent = els.activeExperiment.textContent;
+        els.progressText.textContent = progress + '%';
         els.experimentMeta.textContent = [
             station?.name,
             current.hypothesisId,
@@ -767,6 +841,17 @@
             'profilePhoto',
             'viewStatus',
             'viewControls',
+            'cameraActions',
+            'agentFocus',
+            'notebookRoster',
+            'labNotebook',
+            'openNotebook',
+            'experimentTitle',
+            'experimentLabel',
+            'experimentReading',
+            'reviewResults',
+            'completionLabel',
+            'progressText',
             'modeButton',
             'labelsButton',
             'expandButton',
@@ -838,21 +923,39 @@
                 scheduleTick();
             }
         });
-        for (const container of [els.agentRoster, els.agentLayer]) {
+        for (const container of [els.agentRoster, els.agentLayer, els.notebookRoster]) {
             container.addEventListener('click', event => {
                 const button = event.target.closest('[data-agent]');
                 if (!button) return;
                 state.selectedAgentId = button.dataset.agent;
                 updateSelection();
+                els.agentFocus.hidden = false;
+                if (
+                    container !== els.notebookRoster &&
+                    event.detail === 0 &&
+                    document.activeElement === button
+                ) {
+                    $('openAgent').focus();
+                }
+                if (els.labWorld.classList.contains('has-scene')) {
+                    scene.view('focus', state.selectedAgentId);
+                }
             });
         }
         document.addEventListener('visibilitychange', scheduleTick);
+        reducedMotion.addEventListener('change', event => {
+            if (!event.matches) return;
+            state.isRunning = false;
+            updateControls();
+            scheduleTick();
+        });
     }
 
     function init() {
         cacheElements();
         bindEvents();
         bindView();
+        bindNotebook();
         requestState();
     }
 

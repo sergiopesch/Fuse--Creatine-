@@ -1,0 +1,147 @@
+const { test, expect } = require('./site-fixture');
+
+async function openMap(page) {
+    // Exercise the same fallback as a device that cannot create a GPU context.
+    await page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+            if (type.includes('webgl')) return null;
+            return getContext.call(this, type, ...args);
+        };
+    });
+    await page.goto('/research-lab');
+    await expect(page.locator('.lab-world-map')).toBeVisible();
+    await expect(page.locator('#agentLayer [data-agent]')).toHaveCount(7);
+}
+
+async function openOverview(page) {
+    await page.locator('#openNotebook').click();
+    await expect(page.getByRole('tabpanel', { name: 'Overview' })).toBeVisible();
+}
+
+test('manual progress survives reload until a reset is confirmed', async ({ page }) => {
+    await openMap(page);
+    const clock = page.locator('#labClock');
+    const advance = page.locator('#advanceWorld');
+    const reset = page.locator('#resetWorld');
+    const dialog = page.locator('#resetDialog');
+
+    await openOverview(page);
+    await expect(clock).toHaveText('Tick 000');
+    await expect(page.locator('#worldMode')).toHaveText('Paused');
+    await advance.click();
+    await expect(clock).toHaveText('Tick 001');
+    await reset.click();
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(reset).toBeFocused();
+    await page.reload();
+    await openOverview(page);
+    await expect(clock).toHaveText('Tick 001');
+
+    await reset.click();
+    await dialog.getByRole('button', { name: 'Reset simulation' }).click();
+    await expect(clock).toHaveText('Tick 000');
+    await expect(advance).toBeFocused();
+    await page.reload();
+    await openOverview(page);
+    await expect(clock).toHaveText('Tick 000');
+});
+
+test('the map and keyboard notebook remain usable without WebGL', async ({ page }) => {
+    await openMap(page);
+    await page.locator('#agentLayer [data-agent="ava"]').click();
+    await expect(page.locator('#focusAgent')).toContainText('Dr. Ava Palate');
+    const opener = page.locator('#openAgent');
+    await opener.click();
+    const notebook = page.locator('#labNotebook');
+    const tab = name => notebook.getByRole('tab', { name });
+    const team = tab('Team');
+    await expect(team).toHaveAttribute('aria-selected', 'true');
+    await expect(notebook.locator('#selectedAgentName')).toHaveText('Dr. Ava Palate');
+    await team.press('ArrowRight');
+    await expect(tab('Activity')).toBeFocused();
+    await expect(tab('Activity')).toHaveAttribute('aria-selected', 'true');
+    await expect(notebook.locator('#conversationFeed')).toBeVisible();
+    await page.keyboard.press('End');
+    await expect(tab('Results')).toBeFocused();
+    await expect(notebook.locator('#dailyDiscoveryDetail tr').first()).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(tab('Overview')).toBeFocused();
+    await expect(notebook.locator('#viewStatus')).toContainText(/unavailable/i);
+    await expect(notebook.locator('#modeButton')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(notebook).toBeHidden();
+    await expect(opener).toBeFocused();
+});
+
+test('reconnecting after a failed step reads progress without repeating the write', async ({
+    page,
+}) => {
+    await openMap(page);
+    await openOverview(page);
+    const requests = [];
+    await page.route('**/api/research-lab*', route => {
+        requests.push(route.request().method());
+        if (route.request().method() !== 'POST') return route.fallback();
+        return route.fulfill({ status: 503, json: { success: false } });
+    });
+    const advance = page.locator('#advanceWorld');
+    await advance.click();
+    await expect(page.locator('#labError')).toBeVisible();
+    await expect(advance).toBeDisabled();
+    await page.locator('#retryWorld').click();
+    await expect(advance).toBeEnabled();
+    await expect(page.locator('#labError')).toBeHidden();
+    await expect(page.locator('#labClock')).toHaveText('Tick 000');
+    expect(requests).toEqual(['POST', 'GET']);
+});
+
+test('focus on a researcher, control the camera and switch to the map and back', async ({
+    page,
+}) => {
+    test.setTimeout(60000);
+    await page.goto('/research-lab');
+    const world = page.locator('#labWorld');
+    const canvas = page.locator('#labScene');
+    const ava = page.locator('#agentRoster [data-agent="ava"]');
+    await expect(world).toHaveClass(/has-scene/, { timeout: 30000 });
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveAttribute('data-camera', 'home');
+    const initialZoom = await canvas.getAttribute('data-zoom');
+    expect(Number(initialZoom)).toBeGreaterThan(0);
+
+    await ava.click();
+    await expect(ava).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#focusAgent')).toContainText('Dr. Ava Palate');
+    await expect(canvas).toHaveAttribute('data-camera', 'focus');
+    await expect(canvas).toHaveAttribute('data-focus-agent', 'ava');
+    const focusedZoom = Number(await canvas.getAttribute('data-zoom'));
+    await page.getByRole('button', { name: 'Zoom towards selected agent' }).click();
+    await expect
+        .poll(async () => Number(await canvas.getAttribute('data-zoom')), { timeout: 12000 })
+        .toBeGreaterThan(focusedZoom);
+    await page.getByRole('button', { name: 'Recenter camera' }).click();
+    await expect(canvas).toHaveAttribute('data-camera', 'home');
+    await expect(canvas).toHaveAttribute('data-zoom', initialZoom, { timeout: 12000 });
+    await expect(page.locator('#agentFocus')).toBeHidden();
+
+    await openOverview(page);
+    const names = page.locator('#labelsButton');
+    await names.click();
+    await expect(names).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: 'Overhead' }).click();
+    await expect(canvas).toHaveAttribute('data-camera', 'overhead');
+    await openOverview(page);
+    const mode = page.locator('#modeButton');
+    await mode.click();
+    await expect(world).not.toHaveClass(/has-scene/);
+    await expect(page.locator('.lab-world-map')).toBeVisible();
+    await mode.click();
+    await expect(world).toHaveClass(/has-scene/);
+    await expect(names).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#closeNotebook').click();
+    await expect(page.locator('#openNotebook')).toBeFocused();
+    await expect(ava).toHaveAttribute('aria-pressed', 'true');
+});

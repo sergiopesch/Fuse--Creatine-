@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { buildAtmosphere } from './lab-atmosphere.js';
+import { buildArchitecture, blade, concrete } from './lab-architecture.js';
+
 // All dimensions are metres, with Y up. Static parts share geometry and a draw
 // call per shape/finish, even across separate workstations.
-const charcoal = 0x182027,
-    nickel = 0xa9bac0,
-    slate = 0x39464e,
-    black = 0x0b1117;
+const charcoal = 0x352a20,
+    nickel = 0xe2e1e0,
+    slate = 0x5a463a,
+    black = 0x151111;
 const white = 0xd8e0e1,
-    teal = 0x78f7ef,
+    bronze = 0xd0ad8f,
     gold = 0xffc180,
-    red = 0xff4230;
+    red = 0xff291a;
 const pi = Math.PI;
 
 function painted(width, height, draw) {
@@ -36,145 +39,300 @@ function pool(ctx, x, y, rx, ry, colour) {
     ctx.restore();
 }
 
-// A baked floor keeps reflections, seams and contact shadows visible even on
-// devices which cannot afford multiple shadow-map passes.
-function floorMap() {
-    return painted(2048, 2048, (ctx, w, h) => {
-        let seed = 3129;
-        const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-        ctx.fillStyle = '#1e282e';
-        ctx.fillRect(0, 0, w, h);
-        for (let u = 0; u < 16; u++)
-            for (let v = 0; v < 16; v++) {
-                const t = 49 + Math.floor(rand() * 8);
-                ctx.fillStyle = 'rgb(' + t + ',' + (t + 9) + ',' + (t + 15) + ')';
-                ctx.fillRect(u * 128 + 1, v * 128 + 1, 126, 126);
-            }
-        for (let n = 0; n < 90000; n++) {
-            ctx.fillStyle = rand() > 0.5 ? '#ffffff09' : '#0002';
-            ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 4, 1);
-        }
-        ctx.translate(w / 2, h / 2);
-        ctx.scale(128, 128);
-        for (const x of [-6.3, 0, 6.3]) {
-            const tint = x ? '#72f6ff77' : '#ffb06466';
-            pool(ctx, x, -3, 3, 5, tint);
-            pool(ctx, x, -3, 0.38, 3, tint);
-            pool(ctx, x, 0.6, 2.4, 3, '#6dddffd9');
-            pool(ctx, x, 0.6, 0.22, 2.6, '#c5fbffa0');
-            pool(ctx, x, -4.6, 4, 1.05, '#000f');
-        }
-        pool(ctx, 0, 2.3, 5, 4, '#9addec4f');
-        for (const x of [-4.55, 4.55]) {
-            pool(ctx, x, 4.2, 3.9, 1.65, '#000f');
-            pool(ctx, x, 4.2, 2.7, 1, '#000c');
-            pool(ctx, x, 3.56, 2.9, 0.4, '#96e9ff66');
-            pool(ctx, x, 3.53, 2.3, 0.08, '#b2e5ff55');
-        }
-        pool(ctx, 0, 0, 2.55, 2.55, '#000e');
-        pool(ctx, 0, 0, 1.9, 1.9, '#000f');
-        for (const r of [1.7, 1.83, 2.25]) {
-            ctx.lineWidth = 0.016;
-            ctx.strokeStyle = r === 2.25 ? '#ffffff40' : '#b3f3ff91';
-            ctx.setLineDash(r === 1.83 ? [0.02, 0.115] : []);
-            ctx.beginPath();
-            ctx.arc(0, 0, r, 0, 2 * pi);
-            ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        ctx.strokeStyle = '#e9fcff50';
-        ctx.lineWidth = 0.017;
-        for (const x of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(1.6 * x, 1.6);
-            ctx.lineTo(3 * x, 3);
-            ctx.lineTo(6 * x, 3);
-            ctx.lineTo(6 * x, -3.6);
-            ctx.stroke();
-        }
-        ctx.fillStyle = '#ffffffaa';
-        ctx.font = 'bold .175px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('F U S E    /    S A M P L E    A R R A Y', 0, 3.25);
+// The displays share one canvas. Refresh only when the simulator supplies a
+// new experiment. The line and bars show the selected hypothesis' scores.
+function drawDisplay(texture, experiment, scores) {
+    const ctx = texture.image.getContext('2d');
+    const w = texture.image.width,
+        h = texture.image.height;
+    const values = Object.values(scores || {}).map(score => THREE.MathUtils.clamp(score, 0, 100));
+    ctx.fillStyle = '#15161f';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f7eee1';
+    ctx.font = 'bold 29px monospace';
+    ctx.fillText('SIM   /   ' + experiment.batchId, 18, 41);
+    ctx.fillStyle = '#ffbf78';
+    ctx.fillText(experiment.progress + '%', 400, 41);
+    for (let y = 64; y < h; y += 36) {
+        ctx.fillStyle = '#f1bda42b';
+        ctx.fillRect(20, y, w - 40, 1);
+    }
+    ctx.fillStyle = '#9ed4dc';
+    const spacing = 290 / Math.max(values.length - 1, 1);
+    ctx.beginPath();
+    values.forEach((value, i) => {
+        ctx.fillRect(349, 68 + i * 26, value * 1.4, 11);
+        ctx.lineTo(24 + spacing * i, 268 - value * 1.93);
     });
+    ctx.strokeStyle = '#f1ad78';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#f84731';
+    ctx.fillRect(18, 266, 4.75 * experiment.progress, 7);
+    texture.needsUpdate = true;
 }
 
-function displayMap() {
-    return painted(512, 290, (ctx, w, h) => {
-        ctx.fillStyle = '#0a212a';
+// A physical indicator for the visitor simulation. Liquid height maps to
+// percentage complete. The platform keeps the specimen at the meniscus.
+function buildIndicator(scene, sample, screen, softSpot, random) {
+    const cremaMap = painted(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#b76f38';
         ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#d7fdff';
-        ctx.font = 'bold 24px monospace';
-        ctx.fillText('SIM  /  SAMPLE', 18, 35);
-        for (let y = 60; y < h; y += 36) {
-            ctx.fillStyle = '#5fa6ba45';
-            ctx.fillRect(20, y, w - 40, 1);
+        for (let i = 0; i < 5800; i++) {
+            ctx.fillStyle = i % 3 ? '#e8ac6875' : '#75461d7a';
+            const r = 0.4 + random() ** 4 * 2.6;
+            ctx.fillRect(random() * w, random() * h, r, r);
         }
-        ctx.lineWidth = 4;
-        for (let i = 0; i < 2; i++) {
-            ctx.strokeStyle = i ? '#ffbc6a' : '#7dfefa';
+        for (let i = 0; i < 98; i++) {
+            ctx.strokeStyle = i % 4 ? '#efd17c45' : '#42210238';
+            ctx.lineWidth = random() * 2.5;
+            const a = random() * 6.28;
             ctx.beginPath();
-            for (let x = 0; x < 314; x++) {
-                ctx.lineTo(
-                    x + 18,
-                    211 -
-                        35 * Math.sin(x / 39 + i) -
-                        92 * Math.exp(-Math.pow((x - 174 - 22 * i) / 29, 2)) +
-                        i * 19
-                );
-            }
+            ctx.arc(128, 128, random() * 120 + 4, a, a + random() * 1.57);
             ctx.stroke();
         }
-        for (let i = 0; i < 8; i++) {
-            ctx.fillStyle = i === 4 ? '#ffc38c' : '#76e0ee';
-            ctx.fillRect(365, 70 + i * 24, 90 + 30 * Math.cos(i), 10);
-        }
     });
+    const liquid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.445, 0.445, 1, 64),
+        new THREE.MeshStandardMaterial({
+            color: 0x56220a,
+            roughness: 0.24,
+            metalness: 0.18,
+        })
+    );
+    const crema = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.449, 0.449, 0.014, 64),
+        new THREE.MeshStandardMaterial({
+            map: cremaMap,
+            roughness: 0.73,
+            emissive: 0x7f4312,
+            emissiveIntensity: 0.18,
+        })
+    );
+    const beam = new THREE.Mesh(
+        new THREE.TorusGeometry(0.431, 0.0034, 5, 80),
+        new THREE.MeshBasicMaterial({
+            color: 0xffbd65,
+            opacity: 0.48,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            transparent: true,
+            toneMapped: false,
+        })
+    );
+    beam.rotation.x = pi / 2;
+    const count = 256;
+    const dust = new THREE.BufferGeometry();
+    const positions = new Float32Array(3 * count);
+    for (let i = 0; i < count; i++) {
+        const a = random() * 2 * pi,
+            r = 0.177 + random() * 0.241;
+        positions[i * 3] = Math.sin(a) * r;
+        positions[i * 3 + 1] = random();
+        positions[i * 3 + 2] = Math.cos(a) * r;
+    }
+    dust.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particles = new THREE.Points(
+        dust,
+        new THREE.PointsMaterial({
+            color: 0xffdcaa,
+            size: 0.018,
+            map: softSpot,
+            transparent: true,
+            opacity: 0.87,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+        })
+    );
+    scene.add(liquid, crema, beam, particles);
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let value = 0,
+        from = 0,
+        target = 0,
+        lastTime = 0,
+        start = 0;
+    function setExperiment(data, animate) {
+        const experiment = data.currentExperiment;
+        if (!experiment) return;
+        const hypothesis = data.hypotheses?.find(h => h.id === experiment.hypothesisId);
+        drawDisplay(screen, experiment, hypothesis?.scores);
+        target = THREE.MathUtils.clamp(experiment.progress / 100, 0, 1);
+        if (!animate || !lastTime || data.labClock === 0) value = target;
+        from = value;
+        start = lastTime;
+    }
+    function update(time) {
+        if (motion.matches) from = target;
+        lastTime = time;
+        value = THREE.MathUtils.lerp(
+            from,
+            target,
+            THREE.MathUtils.smoothstep(time - start, 0, 1.45)
+        );
+        // Leave enough headroom for the specimen under the lid even at 100%.
+        const depth = 0.012 + 0.391 * value * value;
+        const level = 1.197 + depth;
+        liquid.scale.y = depth;
+        liquid.position.y = level - depth / 2;
+        crema.position.y = level;
+        crema.rotation.y = time * 0.085;
+        sample.position.y = Math.max(1.359, level + 0.077);
+        particles.position.y = level;
+        particles.scale.y = 1.815 - level;
+        particles.rotation.y = -time * 0.169;
+        dust.setDrawRange(0, Math.round(77 + 163 * value));
+        beam.position.y = sample.position.y + 0.023 + 0.081 * Math.sin(1.15 * time);
+    }
+    return { update, setExperiment };
 }
-
 export function buildRoom(scene) {
-    const brushed = painted(256, 256, (ctx, w, h) => {
-        ctx.fillStyle = '#fafafa';
-        ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 2450; i++) {
-            ctx.fillStyle = i % 2 ? '#a6cff813' : '#110a020b';
-            ctx.fillRect(Math.sin(i * 3.8) * w, i % h, 50 + (i % 83), 1);
+    const atmosphere = buildAtmosphere(scene);
+    const groups = {};
+    let section = 'room',
+        seed = 31982;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    function stage(name) {
+        section = name;
+        if (!groups[name]) {
+            groups[name] = new THREE.Group();
+            scene.add(groups[name]);
         }
+    }
+    stage('room');
+
+    const brushed = painted(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#f7f4f2';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 13568; i++) {
+            ctx.fillStyle = random() > 0.49 ? '#7460561a' : '#fff4eb13';
+            ctx.fillRect(random() * w, random() * h, random() * 94 - 47, 1);
+        }
+    });
+    const bloom = painted(8, 128, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        for (const [t, a] of [
+            [0, 0],
+            [0.29, 0.14],
+            [0.45, 0.47],
+            [0.488, 0.95],
+            [0.512, 0.95],
+            [0.55, 0.47],
+            [0.71, 0.14],
+            [1, 0],
+        ])
+            g.addColorStop(t, 'rgba(255,255,255,' + a + ')');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
     });
     const materials = {
-        matte: new THREE.MeshStandardMaterial({ roughness: 0.64, metalness: 0.15 }),
-        steel: new THREE.MeshStandardMaterial({ roughness: 0.315, metalness: 0.73, map: brushed }),
-        gloss: new THREE.MeshStandardMaterial({ roughness: 0.19, metalness: 0.45 }),
+        cement: concrete(painted, random),
+        matte: new THREE.MeshStandardMaterial({ roughness: 0.67, metalness: 0.11 }),
+        steel: new THREE.MeshStandardMaterial({
+            roughness: 0.219,
+            metalness: 0.85,
+            map: brushed,
+            envMap: scene.environment,
+            envMapIntensity: 1.13,
+        }),
+        brass: new THREE.MeshStandardMaterial({
+            roughness: 0.142,
+            metalness: 0.94,
+            map: brushed,
+            envMap: scene.environment,
+            envMapIntensity: 1.13,
+        }),
+        gloss: new THREE.MeshStandardMaterial({
+            roughness: 0.111,
+            metalness: 0.41,
+            envMap: scene.environment,
+            envMapIntensity: 1.51,
+        }),
         lit: new THREE.MeshBasicMaterial({ toneMapped: false }),
-        glass: new THREE.MeshStandardMaterial({
-            roughness: 0.07,
-            metalness: 0.24,
+        glow: new THREE.MeshBasicMaterial({
+            map: bloom,
             transparent: true,
-            opacity: 0.26,
             depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            toneMapped: false,
+        }),
+        glass: new THREE.MeshStandardMaterial({
+            roughness: 0.092,
+            metalness: 0.79,
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+            envMap: scene.environment,
+            envMapIntensity: 2.91,
+        }),
+        leaf: new THREE.MeshStandardMaterial({
+            roughness: 0.52,
+            side: THREE.DoubleSide,
+            vertexColors: true,
         }),
     };
+    // Grazing, narrow reflections from windows and luminaires. The prefiltered
+    // dome supplies broad lighting; these sharper highlights follow the view.
+    const brushedResponse = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+            vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
+            float panel=abs(fract(reflected.x * 2.27 + reflected.z * .84 + .25)-.5);
+            float trim=abs(fract(reflected.x * 3.28 - reflected.z * .52 + .47)-.5);
+            float gleam=(.66*exp(-panel*27.) + .39*exp(-trim*65.)) * (1.-smoothstep(.44,.85,abs(reflected.y)));
+            outgoingLight*=.43+.49*smoothstep(.08,.42,trim);
+            outgoingLight+=diffuseColor.rgb*vec3(1.,.82,.61)*gleam;
+            #include <opaque_fragment>
+        `
+        );
+    };
+    materials.brass.onBeforeCompile = brushedResponse;
+    materials.steel.onBeforeCompile = brushedResponse;
+    const profile = [
+        [0.452, 0.5],
+        [0.496, 0.5],
+        [0.5, 0.472],
+        [0.5, -0.472],
+        [0.496, -0.5],
+        [0.452, -0.5],
+        [0.448, -0.468],
+        [0.448, 0.47],
+        [0.452, 0.5],
+    ].reverse();
     const shapes = {
         box: new THREE.BoxGeometry(),
-        soft: new RoundedBoxGeometry(1, 1, 1, 1, 0.056),
-        tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
-        rim: new THREE.TorusGeometry(0.5, 0.021, 6, 40),
-        ball: new THREE.SphereGeometry(0.5, 12, 8),
+        soft: new RoundedBoxGeometry(1, 1, 1, 1, 0.06),
+        tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
+        hopper: new THREE.CylinderGeometry(0.5, 0.192, 1, 28),
+        drum: new THREE.CylinderGeometry(0.5, 0.5, 1, 96),
+        rim: new THREE.TorusGeometry(0.5, 0.011, 6, 64),
+        band: new THREE.LatheGeometry(
+            profile.map(([x, y]) => new THREE.Vector2(x, y)),
+            96
+        ),
+        ball: new THREE.SphereGeometry(0.5, 16, 9),
+        blade: blade(),
+        stem: new THREE.CylinderGeometry(0.5, 0.5, 1, 4, 1, true),
+        ribbon: new THREE.CylinderGeometry(0.5, 0.5, 1, 96, 1, true),
+        strip: new THREE.PlaneGeometry(),
     };
+
     const batches = new Map();
     const transform = new THREE.Object3D();
     const basis = new THREE.Matrix4();
     const at = (x = 0, z = 0, angle = 0, y = 0) => basis.makeRotationY(angle).setPosition(x, y, z);
     function part(shape, x, y, z, w, h, d, colour, finish = 'matte', rx = 0, ry = 0, rz = 0) {
-        const key = shape + finish;
+        const key = section + shape + finish;
         if (!batches.has(key))
             batches.set(key, {
                 geometry: shapes[shape],
+                group: groups[section],
                 material: materials[finish],
                 instances: [],
             });
         transform.position.set(x, y, z);
-        transform.rotation.set(rx, ry, rz);
+        transform.rotation.set(rx, ry, rz, shape === 'stem' ? 'YXZ' : 'XYZ');
         transform.scale.set(w, h, d);
         transform.updateMatrix();
         batches
@@ -203,366 +361,18 @@ export function buildRoom(scene) {
         mesh.applyMatrix4(basis);
         scene.add(mesh);
     }
-    const floor = floorMap();
-    panel(
-        floor,
-        0,
-        0,
-        0,
-        16,
-        16,
-        -pi / 2,
-        new THREE.MeshStandardMaterial({ map: floor, roughness: 0.46, metalness: 0.14 })
-    );
-    box(0, -0.16, 0, 48, 0.3, 48, charcoal);
-
-    const screen = displayMap();
-    function monitor(x, y, z, w = 0.72) {
-        box(x, y + 0.12, z - 0.05, 0.07, 0.25, 0.06, nickel, 'steel');
-        soft(x, y + 0.018, z, 0.32, 0.036, 0.2, black, 'gloss');
-        soft(x, y + 0.35, z, w, 0.58 * w + 0.04, 0.06, black, 'gloss', -0.16);
-        panel(screen, x, y + 0.353, z + 0.032, w - 0.036, 0.56 * w, -0.16);
-        box(x, y + 0.014, z + 0.26, 0.47, 0.028, 0.15, black);
-        for (let i = 0; i < 5; i++)
-            box(x, y + 0.029, z + 0.205 + i * 0.026, 0.42, 0.005, 0.013, slate);
-    }
-    function vial(x, y, z, height = 0.21, colour = teal) {
-        tube(x, y + height * 0.42, z, 0.088, height * 0.84, colour, 'gloss');
-        tube(x, y + height * 0.5, z, 0.09, height * 0.36, white, 'matte');
-        tube(x, y + height * 0.94, z, 0.074, height * 0.13, black);
-    }
-    function rack(x, y, z, tint = teal) {
-        box(x, y + 0.046, z, 0.98, 0.092, 0.31, slate, 'steel');
-        for (let i = 0; i < 8; i++) {
-            vial(
-                x - 0.42 + i * 0.12,
-                y + 0.062,
-                z - 0.075,
-                0.22 + 0.035 * (i % 3),
-                i % 3 ? tint : nickel
-            );
-            vial(x - 0.42 + i * 0.12, y + 0.062, z + 0.075, 0.17, i % 2 ? tint : gold);
-        }
-    }
-    function flask(x, y, z, h, colour) {
-        const d = h * 0.55;
-        tube(x, y + h * 0.32, z, d, h * 0.64, 0x90ccd8, 'glass');
-        tube(x, y + h * 0.19, z, d * 0.94, h * 0.36, colour, 'gloss');
-        tube(x, y + h * 0.78, z, d * 0.31, h * 0.36, 0x9ee9ff, 'glass');
-        part('ball', x, y + h * 0.63, z, d, h * 0.38, d, 0xbdfbff, 'glass');
-        ring(x, y + h * 0.94, z, d * 0.31, nickel);
-        ring(x, y + h * 0.04, z, d, nickel);
-    }
-    function bench(length, depth = 1.15) {
-        const count = Math.round(length / 0.93),
-            width = length / count;
-        box(0, 0.45, 0, length - 0.12, 0.89, depth - 0.16, black);
-        box(0, 0.94, 0, length, 0.1, depth, nickel, 'steel');
-        box(0, 1, 0, length, 0.04, depth, 0x283338, 'gloss');
-        for (const sign of [-1, 1]) {
-            box(0, 0.874, sign * (depth / 2 - 0.028), length - 0.13, 0.027, 0.025, teal, 'lit');
-            for (let i = 0; i < count; i++) {
-                const x = -length / 2 + (i + 0.5) * width;
-                for (let j = 0; j < 2; j++) {
-                    const y = 0.31 + 0.36 * j;
-                    soft(
-                        x,
-                        y,
-                        sign * (depth / 2 - 0.07),
-                        width - 0.023,
-                        0.345,
-                        0.06,
-                        slate,
-                        'steel'
-                    );
-                    box(
-                        x,
-                        y + 0.108,
-                        sign * (depth / 2 - 0.025),
-                        width * 0.41,
-                        0.023,
-                        0.05,
-                        nickel,
-                        'steel'
-                    );
-                }
-            }
-        }
-    }
-    function grinder(x, y, z) {
-        tube(x, y + 0.055, z, 0.39, 0.11, black);
-        tube(x, y + 0.32, z, 0.23, 0.52, nickel);
-        tube(x, y + 0.62, z, 0.37, 0.14, charcoal);
-        tube(x, y + 0.85, z, 0.39, 0.34, 0xb7e6ed, 'glass');
-        tube(x, y + 0.78, z, 0.36, 0.2, 0x4f2c1d, 'matte');
-        tube(x, y + 1.03, z, 0.41, 0.04, black);
-    }
-    function espresso() {
-        soft(0, 1.08, 0, 1.94, 0.12, 0.71, nickel, 'steel');
-        soft(0, 1.44, -0.21, 1.93, 0.72, 0.32, black, 'gloss');
-        soft(0, 1.78, 0, 1.97, 0.49, 0.78, 0x8c6351, 'steel');
-        box(0, 1.561, 0.355, 1.84, 0.03, 0.02, 0xffffbe, 'lit');
-        for (let i = -1; i < 2; i++) {
-            const x = i * 0.55;
-            tube(x, 1.779, 0.41, 0.189, 0.069, nickel, 'steel', pi / 2);
-            tube(x, 1.779, 0.45, 0.142, 0.01, white, 'lit', pi / 2);
-            box(x, 1.779, 0.46, 0.008, 0.11, 0.01, red, 'lit', 0, 0, 0.48);
-            tube(x, 1.495, 0.18, 0.15, 0.17, nickel);
-            tube(x + 0.12, 1.435, 0.27, 0.05, 0.4, black, 'gloss', pi / 2, -0.83);
-            tube(x, 1.205, 0.23, 0.161, 0.128, white, 'matte');
-            tube(x, 1.271, 0.23, 0.125, 0.006, 0x613621, 'matte');
-            ring(x + 0.085, 1.21, 0.23, 0.079, white, 'matte', 0);
-            for (let k = 0; k < 3; k++)
-                tube(x, 2.052 + k * 0.082, 0.06, 0.17, 0.082, white, 'matte');
-        }
-        for (let i = -16; i <= 16; i++) box(i * 0.05, 1.143, 0.15, 0.021, 0.01, 0.36, black);
-        grinder(-1.42, 1.02, 0);
-        grinder(1.42, 1.02, 0);
-    }
-
-    function instrument(x, y, z, size, tint) {
-        soft(x, y + 0.36 * size, z, size, 0.72 * size, size * 0.7, 0xc5cacf, 'steel');
-        soft(
-            x,
-            y + 0.39 * size,
-            z + size * 0.35,
-            0.88 * size,
-            0.51 * size,
-            0.04,
-            charcoal,
-            'gloss'
-        );
-        for (let i = 0; i < 6; i++)
-            box(
-                x - size * 0.23,
-                y + (0.23 + i * 0.058) * size,
-                z + size * 0.373,
-                0.3 * size,
-                0.016,
-                0.02,
-                black
-            );
-        panel(screen, x + size * 0.17, y + 0.433 * size, z + 0.38 * size, size * 0.37, size * 0.22);
-        box(x + size * 0.26, y + size * 0.23, z + 0.38 * size, 0.13, 0.018, 0.025, tint, 'lit');
-        tube(x, y + 0.757 * size, z, size * 0.61, 0.09, charcoal);
-        ring(x, y + 0.81 * size, z, 0.54 * size, nickel);
-        tube(x, y + 0.82 * size, z, size * 0.45, 0.015, 0x364f50, 'gloss');
-    }
-
-    // Rear bays: glass sample storage, a walnut espresso bar, and sensory instruments.
-    box(0, 2.95, -6.19, 23, 5.91, 0.69, black);
-    // Louvered extraction plenum runs above the glass storage bays.
-    for (let i = -6; i <= 6; i++) {
-        const x = i * 1.72;
-        box(x, 4.32, -5.71, 1.7, 1.22, 0.27, slate, 'steel');
-        for (let j = 0; j < 9; j++)
-            box(x, 3.98 + j * 0.09, -5.53, 1.47, 0.066, 0.14, black, 'gloss', -0.33);
-        box(x, 4.97, -5.4, 1.64, 0.063, 0.13, 0xb3dcf0, 'lit');
-    }
-    box(0, 3.75, -5.49, 22.3, 0.125, 0.92, nickel, 'steel');
-    box(0, 3.86, -5.12, 22.3, 0.06, 0.065, charcoal);
-    for (let i = 0; i < 3; i++) {
-        tube(0, 5.27 + i * 0.21, -5.55, 0.18, 22, nickel, 'steel', 0, pi / 2);
-        for (let j = -4; j <= 4; j++)
-            tube(j * 2.3, 5.27 + i * 0.21, -5.55, 0.211, 0.067, black, 'steel', 0, pi / 2);
-    }
-    for (let bay = -1; bay <= 1; bay++) {
-        at(bay * 5.17, -5.76);
-        const accent = bay === 0 ? gold : teal;
-        box(0, 2.26, 0.08, 5.06, 2.52, 0.1, bay ? slate : 0x744934, 'matte');
-        if (!bay) {
-            for (let i = -22; i <= 22; i++)
-                box(i * 0.113, 2.285, 0.166, 0.062, 2.37, 0.089, 0x925532);
-        } else {
-            for (let i = -2; i < 3; i++) {
-                box(i * 0.98, 2.11, 0.22, 0.925, 1.84, 0.19, black, 'gloss');
-                box(i * 0.98, 2.12, 0.578, 0.9, 1.73, 0.026, 0x8ac5dc, 'glass');
-                box(i * 0.98 + 0.38, 2.16, 0.57, 0.024, 0.86, 0.06, nickel, 'steel');
-                for (let j = 0; j < 3; j++) {
-                    box(i * 0.98, 1.48 + j * 0.5, 0.452, 0.92, 0.026, 0.27, nickel, 'steel');
-                    box(i * 0.98, 1.495 + j * 0.5, 0.554, 0.88, 0.014, 0.032, 0x5cbcc7, 'lit');
-                    for (let k = -2; k <= 2; k++) {
-                        vial(
-                            i * 0.98 + k * 0.135,
-                            1.5 + j * 0.5,
-                            0.449,
-                            0.295 - 0.035 * ((k + 3 * j + 3) % 3),
-                            k % 2 ? accent : gold
-                        );
-                    }
-                }
-            }
-        }
-        const name = ['01   /   ENCAPSULATION', 'F U S E    /    COFFEE BAR', '02   /   SENSORY'][
-            bay + 1
-        ];
-        const sign = painted(1024, 100, (ctx, w, h) => {
-            ctx.fillStyle = bay ? '#13232a' : '#221a17';
-            ctx.fillRect(0, 0, w, h);
-            ctx.font = 'bold 51px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = bay ? '#adf3fc' : '#ffe9cc';
-            ctx.fillText(name, w / 2, 69);
-        });
-        panel(sign, 0, 3.23, 0.55, 4.82, 0.47);
-        box(0, 3.55, 0.25, 5.08, 0.18, 0.77, slate, 'steel');
-        box(0, 3.46, 0.63, 4.8, 0.036, 0.037, accent, 'lit');
-        for (const side of [-1, 1]) {
-            box(side * 2.52, 1.82, 0.29, 0.09, 3.68, 0.69, nickel, 'steel');
-            box(side * 2.52, 2.12, 0.65, 0.027, 2.63, 0.03, accent, 'lit');
-        }
-        at(bay * 5.17, -4.53);
-        bench(5.16);
-        if (!bay) espresso();
-        else {
-            instrument(-1.52, 1.02, 0, 0.87, accent);
-            rack(-0.25, 1.02, 0.2, accent);
-            monitor(1.48, 1.02, -0.16, 0.95);
-            for (let i = 0; i < 4; i++)
-                flask(0.26 + i * 0.163, 1.02, -0.07, 0.34 + 0.13 * (i % 2), i % 2 ? teal : gold);
-        }
-    }
-
-    // Side wings repeat the back-wall finish, with a naturally lit corridor beyond glass.
-    for (const side of [-1, 1]) {
-        const turn = (-side * pi) / 2;
-        at(8.2 * side, 0, turn);
-        box(0, 1.9, -2.7, 20, 4, 0.12, charcoal);
-        box(0, 0.01, -1, 18, 0.02, 2.74, slate, 'steel');
-        for (let col = -2; col <= 3; col++) {
-            const x = col * 2.32;
-            box(x, 1.71, 0, 2.29, 3.42, 0.03, 0xb1efff, 'glass');
-            box(x + 1.14, 1.8, 0, 0.09, 3.6, 0.14, slate, 'steel');
-            box(x, 1.11, 0, 2.26, 0.11, 0.05, 0x89abb0, 'glass');
-            box(x, 3.46, 0, 2.32, 0.11, 0.2, nickel, 'steel');
-            box(x, 2.74, -2.55, 2, 0.1, 0.2, teal, 'lit');
-            box(x, 0.45, -2.55, 1.87, 0.9, 0.48, slate, 'steel');
-            if (col % 2) {
-                box(x, 1.7, -1.9, 0.34, 3.4, 0.25, slate);
-                box(x, 1.7, -1.76, 0.044, 3, 0.04, white, 'lit');
-            }
-        }
-        at(7.02 * side, -0.63, turn);
-        bench(6.7, 1.34);
-        for (let i = -1; i <= 1; i++) {
-            const x = i * 2.23;
-            if (i === 0) {
-                monitor(x - 0.5, 1.02, -0.15, 1.02);
-                monitor(x + 0.58, 1.02, -0.15, 0.98);
-            } else {
-                instrument(x - 0.2, 1.02, -0.05, 1, teal);
-                rack(x + 0.35, 1.02, 0.43, i === side ? teal : gold);
-                flask(x + 0.64, 1.02, -0.3, 0.66, teal);
-            }
-        }
-        // Polished ducts & service drops.
-        for (const h of [2.57, 2.78, 2.94])
-            tube(0, h, -0.8, h === 2.57 ? 0.19 : 0.085, 8, nickel, 'steel', 0, pi / 2);
-        for (const x of [-2.95, -1.26, 1.26, 2.95]) {
-            tube(x, 2.16, -0.7, 0.064, 2.32, nickel);
-            tube(x, 2.16, -0.56, 0.038, 2.1, 0xb4724c);
-            box(x, 2.19, -0.73, 0.13, 0.1, 0.08, red, 'lit');
-        }
-        box(0, 2.1, -0.61, 6.8, 0.082, 0.32, slate, 'steel');
-        box(0, 2.04, -0.437, 6.67, 0.036, 0.052, teal, 'lit');
-        at(side * 4.55, 4.55, pi);
-        bench(4.14, 1.27);
-        if (side === 1) {
-            // Pilot mixer with concentric steel vessels.
-            for (const x of [-1.12, 0.13]) {
-                tube(x, 1.48, 0, 0.74, 0.9, nickel);
-                tube(x, 1.48, 0, 0.78, 0.48, slate);
-                for (const y of [1.1, 1.86, 1.66]) ring(x, y, 0, 0.747, white);
-                part('ball', x, 1.92, 0, 0.73, 0.3, 0.73, nickel, 'steel');
-                tube(x, 2.12, 0, 0.21, 0.24, charcoal);
-                tube(x, 2.23, 0, 0.26, 0.046, teal, 'lit');
-                box(x, 1.52, -0.4, 0.31, 0.2, 0.07, black, 'gloss');
-                panel(screen, x, 1.52, -0.445, 0.26, 0.16);
-            }
-            tube(-0.49, 2.16, 0, 0.076, 1.23, nickel, 'steel', 0, pi / 2);
-            monitor(1.37, 1.02, -0.05, 0.87);
-        } else {
-            monitor(-0.94, 1.02, -0.23, 0.98);
-            monitor(0.12, 1.02, -0.23, 0.98);
-            rack(1.18, 1.02, 0.21);
-            for (let i = 0; i < 4; i++) {
-                flask(0.85 + i * 0.247, 1.02, -0.28, 0.39 + 0.23 * (i % 2), i === 2 ? gold : teal);
-            }
-            box(-0.4, 1.055, 0.42, 1.3, 0.068, 0.055, nickel, 'steel');
-        }
-    }
-
-    // A transparent instrument drum captures the current specimen.
-    at();
-    const drum = [
-        [0, 0.19, 2.67, black],
-        [0.19, 0.035, 2.66, teal, 'lit'],
-        [0.225, 0.65, 2.58, slate],
-        [0.875, 0.084, 2.77, nickel],
-        [0.959, 0.074, 2.79, black],
-        [1.033, 0.03, 2.73, white, 'lit'],
-        [1.063, 0.043, 2.68, nickel],
-        [1.106, 0.052, 1.74, charcoal],
-        [1.158, 0.04, 1.58, teal, 'lit'],
-        [1.198, 0.09, 1.46, nickel],
-        [1.288, 0.812, 1.34, 0x7debed, 'glass'],
-        [2.1, 0.026, 1.31, 0x72eeee, 'glass'],
-    ];
-    for (const [y, h, d, c, f = 'steel'] of drum) tube(0, y + h / 2, 0, d, h, c, f);
-    ring(0, 2.097, 0, 1.349, white, 'lit');
-    ring(0, 2.124, 0, 1.358, nickel);
-    ring(0, 2.153, 0, 1.336, slate);
-    for (let i = 0; i < 16; i++) {
-        const a = (2 * pi * i) / 16;
-        at(0, 0, a);
-        box(0, 0.54, 1.263, 0.41, 0.53, 0.088, charcoal, 'gloss');
-        box(0, 0.71, 1.316, 0.23, 0.047, 0.008, i % 4 === 0 ? gold : teal, 'lit');
-        if (i % 4 === 0) {
-            tube(0, 1.694, 0.672, 0.035, 0.812, nickel);
-            tube(0, 2.131, 0.672, 0.089, 0.128, nickel);
-        } else if (i % 2 === 1) {
-            vial(0, 1.115, 1.044, 0.34, i === 1 || i === 9 ? gold : teal);
-            tube(0, 1.135, 1.046, 0.21, 0.054, black);
-        }
-    }
-    at();
-    const sample = new THREE.Mesh(
-        new RoundedBoxGeometry(0.43, 0.43, 0.43, 3, 0.064),
-        new THREE.MeshStandardMaterial({ color: 0xf2eadd, roughness: 0.47 })
-    );
-    sample.position.y = 1.685;
-    sample.rotation.set(0.55, 0.8, 0.42);
-    scene.add(sample);
-    ring(0, 1.3, 0, 0.94, white, 'lit');
-    const brand = painted(512, 224, (ctx, w, h) => {
-        ctx.fillStyle = '#faf0da';
-        ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#e63726';
-        ctx.font = '900 185px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('FUSE', w / 2, 178, 420);
-    });
-    const logo = new THREE.Mesh(
-        plane,
-        new THREE.MeshStandardMaterial({ map: brand, roughness: 0.45 })
-    );
-    logo.position.z = 0.216;
-    logo.scale.set(0.303, 0.136, 1);
-    sample.add(logo);
-
-    // Permanent task lighting. Bake the static geometry into instanced batches.
-    for (const { geometry, material, instances } of batches.values()) {
-        const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
-        instances.forEach(([matrix, colour], i) => {
-            mesh.setMatrixAt(i, matrix);
-            mesh.setColorAt(i, colour);
-        });
-        mesh.receiveShadow = true;
-        mesh.castShadow = material !== materials.glass && material !== materials.lit;
-        scene.add(mesh);
-    }
 
     const haloMap = painted(256, 256, ctx => pool(ctx, 128, 128, 128, 128, 'white'));
+    materials.shade = new THREE.MeshBasicMaterial({
+        map: haloMap,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+        toneMapped: false,
+    });
+    function stamp(x, y, z, w, d) {
+        part('strip', x, y + 0.002, z, w, d, 1, 0x100906, 'shade', -pi / 2);
+    }
     function glow(x, y, z, w, h, color, opacity) {
         const light = new THREE.Sprite(
             new THREE.SpriteMaterial({
@@ -577,62 +387,502 @@ export function buildRoom(scene) {
         );
         light.position.set(x, y, z);
         light.scale.set(w, h, 1);
-        scene.add(light);
+        groups[section].add(light);
     }
-    for (let i = -1; i <= 1; i++) {
-        glow(i * 5.17, 3.47, -4.99, 6, 0.67, i ? teal : gold, 0.39);
-        glow(i * 5.17, 4.98, -5.15, 7, 1.05, 0xa9dcff, 0.32);
-        glow(i * 5.17, 2.33, -4.94, 6, 2.4, i ? teal : gold, 0.13);
-    }
-    for (const side of [-1, 1]) {
-        glow(side * 7.11, 2.09, -0.46, 1.34, 4, teal, 0.19);
-        glow(side * 5.51, 0.45, 0.41, 4, 2.2, teal, 0.09);
-    }
-    glow(0, 1.31, 0.7, 2.9, 1.1, teal, 0.36);
-    glow(0, 2.11, 0.69, 2.2, 0.27, teal, 0.19);
+    buildArchitecture(scene, { stage, at, part, box, tube, ring, random, glow });
+    const screen = painted(512, 290, ctx => ctx.fillRect(0, 0, 512, 290));
 
-    // Procedural studio reflection dome. The few bright panels give steel and
-    // glass edges their shape without downloading an external HDRI.
-    const env = painted(512, 256, (ctx, w, h) => {
-        ctx.fillStyle = '#273440';
-        ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#13191d';
-        ctx.fillRect(0, h * 0.52, w, h * 0.48);
+    function monitor(x, y, z, w = 0.72) {
+        stamp(x, y, z, 0.825, 0.511);
+        box(x, y + 0.12, z - 0.05, 0.07, 0.25, 0.06, nickel, 'steel');
+        soft(x, y + 0.018, z, 0.32, 0.036, 0.2, black, 'gloss');
+        soft(x, y + 0.35, z, w, 0.58 * w + 0.04, 0.06, black, 'gloss', -0.16);
+        panel(screen, x, y + 0.353, z + 0.032, w - 0.036, 0.56 * w, -0.16);
+        box(x, y + 0.014, z + 0.26, 0.47, 0.028, 0.15, black);
+        for (let i = 0; i < 5; i++)
+            box(x, y + 0.029, z + 0.205 + i * 0.026, 0.42, 0.005, 0.013, slate);
+    }
+
+    function flask(x, y, z, h, colour) {
+        const d = h * 0.55;
+        stamp(x, y, z, 2.34 * d, 2.8 * d);
+        tube(x, y + h * 0.32, z, d, h * 0.64, 0xedd7c9, 'glass');
+        tube(x, y + h * 0.19, z, d * 0.94, h * 0.36, colour, 'gloss');
+        tube(x, y + h * 0.78, z, d * 0.31, h * 0.36, 0xf9eae1, 'glass');
+        part('ball', x, y + h * 0.63, z, d, h * 0.38, d, 0xecd5c5, 'glass');
+        ring(x, y + h * 0.94, z, d * 0.31, nickel);
+        ring(x, y + h * 0.04, z, d, nickel);
+    }
+
+    function grinder(x, y, z) {
+        tube(x, y + 0.055, z, 0.39, 0.11, black);
+        tube(x, y + 0.32, z, 0.23, 0.52, nickel);
+        tube(x, y + 0.62, z, 0.37, 0.14, charcoal);
+        box(x, y + 0.408, z + 0.112, 0.209, 0.236, 0.074, black, 'gloss');
+        panel(screen, x, y + 0.444, z + 0.152, 0.142, 0.079);
+        tube(x, y + 0.331, z + 0.148, 0.044, 0.035, bronze, 'brass', pi / 2);
+        part('hopper', x, y + 0.808, z, 0.41, 0.316, 0.41, 0xcfc1a2, 'glass');
+        part('hopper', x, y + 0.757, z, 0.321, 0.22, 0.321, 0x471c0a, 'gloss');
+        tube(x, y + 0.992, z, 0.39, 0.096, 0xf7d8ba, 'glass');
+        ring(x, y + 0.677, z, 0.334, nickel);
+        tube(x, y + 1.03, z, 0.41, 0.04, black);
+    }
+    function espresso() {
+        soft(0, 1.08, 0, 1.94, 0.12, 0.71, nickel, 'steel');
+        soft(0, 1.44, -0.21, 1.93, 0.72, 0.32, nickel, 'brass');
+        soft(0, 1.766, 0, 1.97, 0.321, 0.78, 0xa0331e, 'brass');
+        soft(0, 1.766, 0.394, 1.892, 0.262, 0.032, bronze, 'brass');
+        for (const side of [-1, 1]) {
+            soft(side * 0.932, 1.396, 0.018, 0.15, 0.687, 0.564, 0xa63924, 'brass');
+            tube(side * 0.893, 1.428, 0.334, 0.043, 0.595, nickel, 'brass');
+            tube(side * 0.748, 1.777, 0.437, 0.092, 0.102, black, 'gloss', pi / 2);
+        }
+        for (let i = 0; i < 2; i++) {
+            box(0, 1.935 + i * 0.034, 0.05, 1.737, 0.019, 0.483, nickel, 'steel');
+            panel(screen, (i - 0.5) * 0.58, 1.778, 0.413, 0.197, 0.069);
+        }
+        box(0, 1.601, 0.355, 1.84, 0.018, 0.02, 0xffffbe, 'lit');
+        for (let i = -1; i < 2; i++) {
+            const x = i * 0.55;
+            tube(x, 1.779, 0.41, 0.189, 0.069, nickel, 'steel', pi / 2);
+            tube(x, 1.779, 0.45, 0.142, 0.01, white, 'lit', pi / 2);
+            box(x, 1.779, 0.46, 0.008, 0.11, 0.01, red, 'lit', 0, 0, 0.48);
+            tube(x, 1.514, 0.18, 0.163, 0.198, nickel);
+            tube(x + 0.12, 1.431, 0.27, 0.05, 0.4, black, 'gloss', pi / 2, -0.83);
+            tube(x, 1.205, 0.23, 0.161, 0.128, white, 'matte');
+            tube(x, 1.271, 0.23, 0.125, 0.006, 0x613621, 'matte');
+            ring(x + 0.085, 1.21, 0.23, 0.079, white, 'matte', 0);
+            for (let k = 0; k < 3; k++) {
+                const u = x + 0.191 * (k - 1);
+                tube(u, 2.039, 0.04, 0.163, 0.132, white, 'gloss');
+                ring(u + 0.085, 2.043, 0.04, 0.083, white, 'gloss', 0);
+                tube(u, 2.107, 0.04, 0.13, 0.005, 0x926743, 'matte');
+            }
+        }
+        for (let i = -16; i <= 16; i++) box(i * 0.05, 1.143, 0.15, 0.021, 0.01, 0.36, black);
+        grinder(-1.42, 1.02, 0);
+        grinder(1.42, 1.02, 0);
+    }
+
+    function bench(length, depth = 1.03) {
+        const count = Math.round(length / 0.76),
+            width = length / count;
+        box(0, 0.46, 0, length - 0.07, 0.9, depth - 0.16, black);
+        box(0, 0.975, 0, length, 0.09, depth, bronze, 'brass');
+        box(0, 1.014, 0, length, 0.013, depth + 0.002, 0xa59181, 'steel');
+        for (const sign of [-1, 1]) {
+            for (const y of [0.078, 0.901]) {
+                box(0, y, sign * (depth / 2 - 0.042), length - 0.09, 0.022, 0.027, red, 'lit');
+                if (sign > 0)
+                    part('strip', 0, y, depth / 2 + 0.001, length - 0.072, 0.248, 1, red, 'glow');
+            }
+            for (let i = 0; i < count; i++) {
+                const x = -length / 2 + (i + 0.5) * width;
+                const tint = i % 2 ? 0xae9b89 : 0xa48c7c;
+                box(
+                    x,
+                    0.487,
+                    sign * (depth / 2 - 0.065),
+                    width - 0.009,
+                    0.787,
+                    0.07,
+                    tint,
+                    'steel'
+                );
+                box(
+                    x + width * 0.36,
+                    0.71,
+                    sign * (depth / 2 - 0.018),
+                    0.014,
+                    0.19,
+                    0.014,
+                    0x634231,
+                    'brass'
+                );
+            }
+        }
+    }
+
+    function rack(x, y, z, width = 0.58) {
+        const scale = width / 0.58;
+        stamp(x, y, z, width * 1.62, 0.39);
+        box(x, y + 0.019, z, width, 0.038, 0.154, nickel, 'brass');
+        for (const offset of [-1, 1])
+            box(
+                x + offset * (width / 2 - 0.009),
+                y + 0.083,
+                z,
+                0.017,
+                0.149,
+                0.136,
+                bronze,
+                'steel'
+            );
+        box(x, y + 0.135, z, width, 0.013, 0.152, bronze, 'brass');
+        for (let i = 0; i < 7; i++) {
+            const u = x + ((i - 3) * width) / 7.5;
+            const h = scale * (0.246 + 0.017 * (i % 2));
+            tube(u, y + 0.03 + h * 0.5, z, 0.054 * scale, h, 0xe2e6ed, 'glass');
+            tube(
+                u,
+                y + 0.033 + h * 0.29,
+                z,
+                0.046 * scale,
+                h * 0.58,
+                i % 3 ? 0x613018 : 0xbf6734,
+                'gloss'
+            );
+            ring(u, y + 0.026 + h, z, 0.058 * scale, white);
+            tube(u, y + 0.026 + h, z, 0.058 * scale, 0.012, 0xefc497, 'brass');
+        }
+    }
+
+    function jar(x, y, z, h = 0.27, d = 0.135) {
+        stamp(x, y, z, d * 2.5, d * 2.5);
+        tube(x, y + 0.48 * h, z, d, h * 0.96, 0xefdcd5, 'glass');
+        const fill = 0.11 + 0.61 * random();
+        tube(
+            x,
+            y + 0.5 * h * fill,
+            z,
+            d * 0.93,
+            h * fill,
+            random() > 0.42 ? 0x462118 : 0xbe793e,
+            'gloss'
+        );
+        tube(x, y + 0.964 * h, z, d * 1.03, 0.085 * h, random() > 0.45 ? bronze : black, 'steel');
+        ring(x, y + 0.024, z, d, nickel);
+    }
+
+    function storage(side) {
+        at(side * 3.88, -5.431);
+        for (const x of [-1.29, 1.29]) {
+            for (const z of [-0.228, 0.221]) {
+                tube(x, 2.76, z, 0.019, 2.724, black);
+                tube(x, 2.808, z, 0.036, 0.13, bronze);
+            }
+        }
+        for (let j = 0; j < 3; j++) {
+            const y = 1.61 + 0.61 * j;
+            box(0, y, 0, 2.84, 0.046, 0.516, 0x623b26, 'steel');
+            box(0, y - 0.028, 0.187, 2.7, 0.015, 0.023, 0xffc16e, 'lit');
+            box(0, y + 0.022, 0.259, 2.79, 0.011, 0.018, 0xe5b989, 'brass');
+            part('strip', 0, y - 0.088, -0.279, 2.875, 0.711, 1, 0xff983e, 'glow');
+            if (j < 2) {
+                for (let k = 0; k < 15; k++) {
+                    const x = (k - 7) * 0.164;
+                    if (random() > 0.083) {
+                        if (k % 5 === 1) flask(x, y + 0.027, 0, 0.35 + random() * 0.148, gold);
+                        else
+                            jar(
+                                x,
+                                y + 0.027,
+                                0,
+                                0.197 + random() * 0.197,
+                                0.102 + random() * 0.048
+                            );
+                    }
+                }
+            } else {
+                for (let k = 0; k < 3; k++)
+                    jar((k - 1) * 0.145, y + 0.027, 0.02, 0.2 + 0.041 * k, 0.126);
+            }
+        }
+        for (let j = 0; j < 6; j++) {
+            jar(-1.09 + j * 0.155, 1.02, 0.08, 0.192 + 0.14 * random(), 0.126);
+        }
+        rack(0.28, 1.02, 0.389);
+        flask(0.89, 1.02, 0.26, 0.429, 0x81411b);
+    }
+
+    function microscope(x, y, z) {
+        stamp(x, y, z, 0.68, 0.868);
+        soft(x, y + 0.032, z, 0.33, 0.064, 0.446, white, 'matte');
+        box(x, y + 0.076, z - 0.168, 0.223, 0.046, 0.147, black);
+        soft(x, y + 0.228, z - 0.151, 0.099, 0.365, 0.098, white, 'matte', -0.126);
+        soft(x, y + 0.417, z - 0.054, 0.159, 0.093, 0.273, white, 'matte', -0.058);
+        tube(x, y + 0.336, z + 0.053, 0.135, 0.062, black);
+        for (const sign of [-1, 1]) {
+            tube(
+                x + sign * 0.036,
+                y + 0.283,
+                z + 0.05,
+                0.03,
+                0.092,
+                nickel,
+                'steel',
+                0,
+                sign * 0.37
+            );
+            tube(x + sign * 0.045, y + 0.486, z + 0.055, 0.05, 0.127, black, 'steel', 0.52);
+            tube(x + sign * 0.048, y + 0.544, z + 0.093, 0.061, 0.041, black, 'matte', 0.52);
+        }
+        box(x, y + 0.206, z + 0.036, 0.302, 0.019, 0.218, black);
+        tube(x, y + 0.21, z + 0.043, 0.087, 0.016, 0xffebc4, 'lit');
+        tube(x, y + 0.267, z - 0.125, 0.09, 0.18, black, 'matte', 0, pi / 2);
+        tube(x, y + 0.097, z + 0.072, 0.12, 0.064, nickel);
+    }
+
+    function scanner(x, y, z) {
+        soft(x, y + 0.059, z, 1.17, 0.118, 0.67, nickel, 'steel');
+        soft(x, y + 0.866, z, 1.148, 0.236, 0.648, white);
+        box(x, y + 0.45, z - 0.238, 1.097, 0.819, 0.104, black);
+        for (const side of [-1, 1]) {
+            soft(x + side * 0.502, y + 0.45, z, 0.143, 0.82, 0.643, white, 'matte');
+            box(x + side * 0.42, y + 0.492, z + 0.232, 0.024, 0.5, 0.021, 0xffd491, 'lit');
+        }
+        tube(x, y + 0.198, z, 0.493, 0.124, bronze);
         for (let i = 0; i < 8; i++) {
-            ctx.fillStyle = i % 3 ? '#bbecff' : '#ffe6b4';
-            ctx.fillRect(64 * i + 8, 48, 51, 29);
-            ctx.fillRect(64 * i + 23, 95, 9, 34);
+            const a = (pi * i) / 4;
+            jar(x + Math.cos(a) * 0.17, y + 0.266, z + Math.sin(a) * 0.17, 0.163, 0.078);
+        }
+        tube(x, y + 0.666, z, 0.11, 0.197, nickel);
+        panel(screen, x - 0.212, y + 0.85, z + 0.331, 0.31, 0.151);
+        box(x + 0.234, y + 0.847, z + 0.327, 0.189, 0.014, 0.024, red, 'lit');
+    }
+
+    // Espresso bar with warm-lit storage, dark stone grinders and chrome rail.
+    at(0, -5.221);
+    bench(12.772);
+    espresso();
+    for (const side of [-1, 1]) {
+        storage(side);
+        at(side * 5.958, -0.29, (-side * pi) / 2);
+        bench(8.774);
+        if (side === -1) {
+            monitor(2.979, 1.021, -0.173, 0.89);
+            microscope(0.761, 1.02, 0.237);
+            monitor(0.164, 1.02, -0.216, 0.698);
+            rack(1.928, 1.02, 0.291);
+            rack(-0.737, 1.02, 0.319);
+            microscope(-1.857, 1.02, 0.078);
+            monitor(-2.784, 1.02, -0.089, 0.812);
+        } else {
+            scanner(-2.49, 1.02, -0.147);
+            monitor(-1.338, 1.02, 0.025, 0.713);
+            rack(0.388, 1.02, 0.218);
+            scanner(1.68, 1.02, -0.04);
+            microscope(3.538, 1.02, 0.024);
+        }
+        for (let n = 0; n < 7; n++) {
+            const x = -3.97 + n * 1.13;
+            for (let j = 0; j < 2; j++) {
+                flask(x + 0.18 * j, 1.02, -0.25, 0.337 + 0.046 * j, j ? 0x571b13 : 0xa9763c);
+            }
+        }
+    }
+    at();
+
+    // The foreground bench frames the experiment without blocking the aisle.
+    at(-2.46, 2.943, 0.087);
+    bench(2.047, 0.912);
+    rack(0.551, 1.02, -0.198, 0.69);
+    jar(0.192, 1.02, 0.161, 0.308, 0.168);
+    jar(0.462, 1.02, 0.223, 0.344, 0.174);
+    jar(0.73, 1.02, 0.116, 0.278, 0.148);
+    flask(-0.157, 1.02, 0.127, 0.378, 0x721b11);
+    microscope(-0.726, 1.02, -0.04);
+    at();
+
+    // Brushed bronze island. Narrow emissive bands sit under real metal lips,
+    // with a soft halo on a separate, unlit cylindrical sleeve.
+    const drum = (y, h, d, c, f = 'steel') => part('drum', 0, y + h / 2, 0, d, h, d, c, f);
+    const ribbon = (y, h, d, c) => part('ribbon', 0, y, 0, d, h, d, c, 'glow');
+    const metal = 0xc4aca0;
+    drum(0, 0.089, 2.695, black);
+    drum(0.025, 0.02, 2.699, red, 'lit');
+    drum(0.089, 0.748, 2.747, metal);
+    drum(0.837, 0.031, 2.76, black);
+    drum(0.868, 0.022, 2.78, red, 'lit');
+    drum(0.89, 0.06, 2.76, bronze, 'brass');
+    drum(0.95, 0.084, 2.859, metal, 'brass');
+    drum(1.034, 0.005, 2.851, 0x978373, 'brass');
+    stamp(0, 1.039, 0, 1.91, 1.91);
+    ribbon(0.055, 0.278, 2.751, red);
+    ribbon(0.88, 0.136, 2.794, 0xfe160c);
+    drum(0.877, 0.006, 2.799, 0xffd4b7, 'lit');
+
+    // Chamber foot, illuminated sample platter, crystal dome and spun lid.
+    drum(1.039, 0.086, 1.166, bronze, 'brass');
+    drum(1.125, 0.038, 1.062, black);
+    drum(1.163, 0.021, 1.016, 0xffe2a6, 'lit');
+    drum(1.184, 0.012, 0.972, nickel, 'brass');
+    drum(1.196, 0.032, 0.54, metal);
+    drum(1.228, 0.016, 0.54, white);
+    drum(1.818, 0.022, 0.951, 0xffe6ae, 'lit');
+    drum(1.84, 0.072, 0.996, metal, 'brass');
+    drum(1.912, 0.029, 0.885, black);
+    part('ball', 0, 1.931, 0, 0.88, 0.151, 0.88, metal, 'brass');
+    drum(1.986, 0.041, 0.464, bronze);
+    drum(2.026, 0.027, 0.432, nickel, 'brass');
+    ribbon(1.176, 0.196, 1.075, 0xffb86b);
+    ribbon(1.833, 0.135, 1.008, 0xffba69);
+
+    // Reflections in the glass include the bright mullions, a fine seam and
+    // a scattering of tiny airborne flecks. Alpha preserves the actual cube.
+    const crystal = painted(1024, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#fff3df0f';
+        ctx.fillRect(0, 0, w, h);
+        for (const [x, strength] of [
+            [0.025, 0.32],
+            [0.069, 0.12],
+            [0.163, 0.9],
+            [0.172, 0.35],
+            [0.255, 0.44],
+            [0.734, 0.3],
+            [0.812, 0.27],
+            [0.897, 0.36],
+            [0.918, 0.21],
+        ]) {
+            const pos = x * w;
+            const g = ctx.createLinearGradient(pos - 13, 0, pos + 13, 0);
+            g.addColorStop(0, '#fff7e300');
+            g.addColorStop(0.56, '#fff7e3a8');
+            g.addColorStop(1, '#fff7e300');
+            ctx.fillStyle = g;
+            ctx.globalAlpha = strength;
+            ctx.fillRect(pos - 13, 0, 26, h);
+            ctx.fillStyle = '#ffead2bb';
+            ctx.fillRect(pos - 1, 0, 2, h);
+        }
+        for (let i = 0; i < 1764; i++) {
+            const r = random() ** 3 * 2 + 0.39;
+            ctx.globalAlpha = 0.068 + random() * 0.35;
+            ctx.fillStyle = '#fff2db';
+            ctx.fillRect(random() * w, random() * h, r, r);
         }
     });
-    env.mapping = THREE.EquirectangularReflectionMapping;
-    scene.environment = env;
-    scene.environmentIntensity = 1.22;
-    scene.background = new THREE.Color(0x121a21);
-    scene.add(new THREE.HemisphereLight(0xdeefff, 0x493935, 0.98));
-    const sun = new THREE.DirectionalLight(0xfff2df, 2.26);
-    sun.position.set(4, 11, 5);
+    const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.459, 0.459, 0.645, 96, 1, true),
+        new THREE.MeshBasicMaterial({
+            map: crystal,
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+        })
+    );
+    glass.position.y = 1.506;
+    scene.add(glass);
+    const sampleMap = painted(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#dfd2bb';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 12119; i++) {
+            const r = random() ** 3 * 3 + 1;
+            ctx.fillStyle = i % 3 ? '#fff5d36b' : '#825d374b';
+            ctx.fillRect(random() * w, random() * h, r, r);
+        }
+    });
+    const sample = new THREE.Mesh(
+        new RoundedBoxGeometry(0.235, 0.226, 0.235, 3, 0.016),
+        new THREE.MeshStandardMaterial({
+            map: sampleMap,
+            bumpMap: sampleMap,
+            bumpScale: 0.00112,
+            roughness: 0.74,
+        })
+    );
+    sample.position.y = 1.359;
+    sample.rotation.y = 0.26;
+    sample.castShadow = true;
+    scene.add(sample);
+    const indicator = buildIndicator(scene, sample, screen, haloMap, random);
+    // Objects visitors see closest to the camera.
+    at(0, 0, 0.34);
+    rack(-0.844, 1.039, 0.31, 0.477);
+    jar(-0.784, 1.039, 0.622, 0.24, 0.138);
+    jar(-0.614, 1.039, 0.582, 0.197, 0.127);
+    flask(-0.892, 1.039, 0.034, 0.448, 0x855033);
+    flask(0.678, 1.039, 0.287, 0.406, 0x7c2d08);
+    flask(0.924, 1.039, 0.162, 0.293, 0x462018);
+    flask(0.924, 1.039, 0.453, 0.326, 0xad591b);
+    stamp(0.792, 1.039, 0.718, 0.68, 0.496);
+    soft(0.792, 1.076, 0.718, 0.378, 0.073, 0.288, nickel, 'brass');
+    tube(0.792, 1.127, 0.718, 0.254, 0.035, nickel, 'steel');
+    box(0.796, 1.081, 0.868, 0.192, 0.032, 0.007, 0x120e0c);
+    box(0.864, 1.081, 0.874, 0.034, 0.013, 0.004, 0xffad57, 'lit');
+    at(-0.062, 1.087, 0.023);
+    stamp(0, 1.039, 0, 0.761, 0.576);
+    soft(0, 1.063, 0, 0.47, 0.046, 0.307, 0x261e18, 'matte');
+    box(0.003, 1.064, 0.005, 0.451, 0.026, 0.302, 0xb79d7e);
+    const bookTitle = painted(256, 92, (ctx, w, h) => {
+        ctx.fillStyle = '#1e1814';
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = 'italic 900 72px sans-serif';
+        ctx.fillStyle = '#ea2718';
+        ctx.textAlign = 'center';
+        ctx.fillText('FUSE', 128, 69);
+    });
+    panel(bookTitle, 0, 1.087, 0, 0.183, 0.075, -pi / 2);
+    tube(0.309, 1.051, 0.004, 0.018, 0.28, black, 'brass', pi / 2);
+    at();
+
+    // Permanent task lighting. Bake the static geometry into instanced batches.
+    for (const { geometry, material, instances, group } of batches.values()) {
+        const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
+        instances.forEach(([matrix, colour], i) => {
+            mesh.setMatrixAt(i, matrix);
+            mesh.setColorAt(i, colour);
+        });
+        mesh.receiveShadow = true;
+        mesh.castShadow = ![
+            materials.glass,
+            materials.lit,
+            materials.glow,
+            materials.shade,
+        ].includes(material);
+        group.add(mesh);
+    }
+
+    // The skyline faces west. Real directional shadows from the glazing,
+    // instruments and benches extend away from the sunset.
+    scene.background = new THREE.Color(0x30211c);
+    scene.add(new THREE.HemisphereLight(0xfff3e9, 0xcb927f, 0.612));
+    const sun = new THREE.DirectionalLight(0xffc88d, 5.12);
+    sun.position.set(-8, 3, -2);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, {
-        left: -11,
-        right: 11,
-        top: 11,
-        bottom: -11,
+        left: -8,
+        right: 8,
+        top: 6,
+        bottom: -5,
         near: 0.1,
-        far: 28,
+        far: 23,
     });
-    sun.shadow.bias = -0.00032;
-    sun.shadow.normalBias = 0.026;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.bias = -0.00036;
+    sun.shadow.normalBias = 0.009;
+    const shadowSize = window.matchMedia('(max-width: 640px)').matches ? 1024 : 1536;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     scene.add(sun);
+    const bounce = new THREE.DirectionalLight(0xe0edff, 0.481);
+    bounce.position.set(2.5, 1.5, 3.18);
+    scene.add(bounce);
     for (const [x, y, z, color, power, reach] of [
-        [0, 3.06, -3.34, 0xffa555, 34, 6.3],
-        [-5.2, 3.18, -2.8, 0x68dfff, 29, 6.9],
-        [5.2, 3.18, -2.8, 0x71e6ff, 29, 6.9],
-        [0, 1.93, 0.3, 0x7cfbff, 6, 4],
+        [0, 2.94, 0.35, 0xffebcb, 11.41, 5.24],
+        [0, 1.57, 0.308, 0xffc07a, 0.36, 1.5],
+        [-3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
+        [3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
+        [0, 2.33, -4.335, 0xff7259, 2.63, 3.02],
     ]) {
         const light = new THREE.PointLight(color, power, reach);
         light.position.set(x, y, z);
         scene.add(light);
+    }
+    for (const side of [-1, 1]) {
+        for (const y of [1.56, 2.17, 2.78]) {
+            glow(side * 3.88, y, -5.122, 4.2, 0.375, 0xff8d32, 0.259);
+        }
+        glow(side * 3.81, 0.865, -4.64, 5.7, 0.165, 0xff3323, 0.193);
+    }
+    glow(0, 1.17, 0.566, 1.61, 0.196, 0xffb165, 0.276);
+    glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
+
+    function update(time, camera, renderer) {
+        groups.roof.visible = camera.position.y < 3.75;
+        groups.east.visible = camera.position.x < 6.2;
+        groups.west.visible = camera.position.x > -6.2;
+        atmosphere.update(time, camera, renderer);
+        indicator.update(time);
     }
 
     // Dynamic character shadows are soft decals, so the directional shadow map
@@ -655,5 +905,5 @@ export function buildRoom(scene) {
         scene.add(mesh);
         return mesh;
     }
-    return { sample, shadow };
+    return { sample, shadow, update, setExperiment: indicator.setExperiment };
 }

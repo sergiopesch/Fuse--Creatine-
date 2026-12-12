@@ -2,20 +2,59 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { finishBlock } from './mineral.js';
 
-const byId = id => document.getElementById(id);
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const clamp = THREE.MathUtils.clamp;
-const defaultPose = { yaw: 0.44, pitch: 0.24, roll: 0.045, zoom: 1, light: 0 };
-const coffeePose = { yaw: 0.32, pitch: 0.115, roll: 0.245, zoom: 1, light: 0 };
+// A deterministic cloud of airborne crystals. Scrubbing back assembles the same grains.
+function crystals() {
+    const count = 3200;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    let state = 7745;
+    const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < count; i++) {
+        const a = random() * Math.PI * 2;
+        const d = Math.sqrt(random()) * 1.32;
+        positions.set([Math.cos(a) * d, Math.sin(a) * d, random() * 2.55 - 1], i * 3);
+        seeds.set([random(), random(), random()], i * 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 3));
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { travel: { value: 0 }, dissolution: { value: 0 }, resolution: { value: 1 } },
+        vertexShader: `
+            attribute vec3 seed;
+            uniform float travel,dissolution,resolution;
+            varying float alpha;
+            varying vec3 tone;
+            void main() {
+                vec3 p=position;
+                float t=travel+1.45*dissolution;
+                float theta=(seed.x-.5)*t*4.;
+                p.xy=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*p.xy;
+                p.xy*=1.+.48*dissolution;
+                p.y+=(seed.z-.45)*dissolution*1.6;
+                float edge=1.-smoothstep(1.35,1.65,length(p.xy));
+                float activeCloud=mix(step(.62,seed.y),1.,smoothstep(.05,.41,dissolution));
+                alpha=edge*activeCloud*(.29+.68*seed.z)*(1.-smoothstep(.58,1.,dissolution));
+                tone=mix(vec3(.89,.43,.11),vec3(1.,.97,.81),seed.z);
+                gl_PointSize=max(1.,resolution*(.001+pow(seed.x,9.)*.008));
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+            }
+        `,
+        fragmentShader: `
+            varying float alpha;
+            varying vec3 tone;
+            void main(){
+                float d=length(gl_PointCoord-.5);
+                gl_FragColor=vec4(tone,alpha*(1.-smoothstep(.18,.50,d)));
+            }
+        `,
+    });
+    return new THREE.Points(geometry, material);
+}
 
-export async function createStudio(onFailure) {
-    const modal = byId('blockStudio');
-    const stage = byId('studioStage');
-    const hero = byId('hero');
-    const photo = byId('campaign');
-    const live = byId('liveShot');
-    const mount = byId('liveMount');
-    const spinButton = byId('playSpin');
+export async function createStudio(mount, onFailure) {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('webgl2', {
         alpha: true,
@@ -24,213 +63,52 @@ export async function createStudio(onFailure) {
     });
     if (!context) throw new Error('WebGL 2 unavailable');
     const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
-    renderer.setClearColor(0, 0);
+    const camera = new THREE.OrthographicCamera(-1.7, 1.7, 1.7, -1.7, 0.1, 20);
+    camera.position.z = 6;
     const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
-    camera.position.z = 8;
-    const file = await new GLTFLoader().loadAsync('/assets/models/fuse.glb');
+    const file = await new GLTFLoader().loadAsync('/assets/models/fuse.glb').catch(error => {
+        renderer.dispose();
+        throw error;
+    });
     const block = file.scene;
-    const lightBlock = finishBlock(block);
-    scene.add(block);
-
+    const light = finishBlock(block);
+    const dust = crystals();
+    scene.add(block, dust);
     let lost = false;
-    renderer.debug.onShaderError = () => {
+    const lose = () => {
         lost = true;
+        canvas.remove();
+        renderer.dispose();
         onFailure();
     };
-    canvas.addEventListener('webglcontextlost', () => {
-        lost = true;
-        onFailure();
-    });
-    const current = { ...defaultPose };
-    const target = { ...defaultPose };
-    let spinning = false;
-    let heroVisible = false;
-    let inStudio = false;
-    let frame = 0;
-    let lastTime = 0;
-    let drag = null;
-    let viewSize = 1;
-    let aspect = 1;
-
-    function active() {
-        return (
-            !lost &&
-            !document.hidden &&
-            (inStudio || (heroVisible && live.classList.contains('ready') && !live.hidden))
+    renderer.debug.onShaderError = lose;
+    canvas.addEventListener('webglcontextlost', lose, { once: true });
+    mount.append(canvas);
+    let lastTurn, lastSink;
+    function resize(size) {
+        const edge = Math.round(Math.min(2048, size * Math.min(2, window.devicePixelRatio)));
+        if (!edge || canvas.width === edge) return;
+        renderer.setSize(edge, edge, false);
+        dust.material.uniforms.resolution.value = edge;
+        lastTurn = null;
+    }
+    function paint(turn, sink, dissolve) {
+        if (lost) return false;
+        if (turn === lastTurn && sink === lastSink) return true;
+        lastTurn = turn;
+        lastSink = sink;
+        const spin = Math.sin(turn * Math.PI);
+        block.rotation.set(
+            0.13 + 0.18 * turn + 0.58 * spin - 0.73 * sink,
+            0.32 + turn * (Math.PI * 2 - 0.58) - 1.4 * sink,
+            0.34 - 0.07 * turn - 0.54 * spin - 0.83 * sink,
+            'ZXY'
         );
-    }
-    function schedule() {
-        if (!frame && active()) frame = requestAnimationFrame(paint);
-    }
-    function paint(now) {
-        frame = 0;
-        if (!active()) return;
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-        if (spinning) target.yaw += dt * 0.43;
-        const alpha = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * (drag ? 32 : 10));
-        let keepDrawing = spinning;
-        for (const name of Object.keys(target)) {
-            const delta = target[name] - current[name];
-            if (Math.abs(delta) > 0.0006) {
-                current[name] += delta * alpha;
-                keepDrawing = true;
-            } else {
-                current[name] = target[name];
-            }
-        }
-        block.rotation.set(current.pitch, current.yaw, current.roll, 'ZXY');
-        lightBlock(current.light);
-        const half = viewSize / (2 * current.zoom);
-        camera.left = -half * aspect;
-        camera.right = half * aspect;
-        camera.top = half;
-        camera.bottom = -half;
-        camera.updateProjectionMatrix();
+        light(turn, dissolve);
+        dust.material.uniforms.travel.value = turn;
+        dust.material.uniforms.dissolution.value = dissolve;
         renderer.render(scene, camera);
-        if (keepDrawing) schedule();
+        return !lost;
     }
-
-    function resize() {
-        // Follow object-fit: cover at each breakpoint, including the right-aligned phone crop.
-        const { width: w, height: h } = photo.getBoundingClientRect();
-        const width = Math.max(w, h * 1.5);
-        const height = width / 1.5;
-        const [left, top] = getComputedStyle(photo)
-            .objectPosition.split(' ')
-            .map(v => parseFloat(v) / 100);
-        mount.style.left = width * 0.681 + (w - width) * left + 'px';
-        mount.style.top = height * 0.264 + (h - height) * top + 'px';
-        mount.style.width = height * 0.39 + 'px';
-        if (lost) return;
-        const dest = inStudio ? stage : mount;
-        const { clientWidth: x, clientHeight: y } = dest;
-        if (!x || !y) return;
-        const dpr = Math.min(
-            devicePixelRatio || 1,
-            2.5,
-            3840 / x,
-            3840 / y,
-            Math.sqrt((3840 * 2160) / (x * y))
-        );
-        const px = Math.round(x * dpr);
-        const py = Math.round(y * dpr);
-        if (canvas.width !== px || canvas.height !== py) renderer.setSize(px, py, false);
-        aspect = x / y;
-        viewSize = inStudio ? 3.23 / Math.min(1, aspect) : 3.92;
-        schedule();
-    }
-
-    function spin(value) {
-        spinning = value;
-        spinButton.setAttribute('aria-pressed', String(value));
-        spinButton.setAttribute('aria-label', value ? 'Pause rotation' : 'Start rotation');
-        schedule();
-    }
-    function setLight(value) {
-        target.light = value;
-        modal.classList.toggle('day', value === 1);
-        for (const button of modal.querySelectorAll('[data-light]')) {
-            button.setAttribute('aria-pressed', String(+button.dataset.light === value));
-        }
-        schedule();
-    }
-    function zoom(value) {
-        target.zoom = clamp(value, 0.85, 2.6);
-        byId('zoomOut').disabled = target.zoom <= 0.85;
-        byId('zoomIn').disabled = target.zoom >= 2.6;
-        schedule();
-    }
-    function reset() {
-        spin(false);
-        current.yaw = Math.atan2(Math.sin(current.yaw), Math.cos(current.yaw));
-        Object.assign(target, defaultPose);
-        zoom(1);
-        setLight(0);
-    }
-    function rotate(yaw, pitch = 0) {
-        spin(false);
-        target.yaw += yaw;
-        target.pitch = clamp(target.pitch + pitch, -Math.PI / 2, Math.PI / 2);
-        schedule();
-    }
-
-    byId('zoomIn').onclick = () => zoom(target.zoom * 1.25);
-    byId('zoomOut').onclick = () => zoom(target.zoom / 1.25);
-    byId('turnLeft').onclick = () => rotate(-Math.PI / 6);
-    byId('turnRight').onclick = () => rotate(Math.PI / 6);
-    byId('resetPose').onclick = reset;
-    spinButton.onclick = () => spin(!spinning);
-    for (const button of modal.querySelectorAll('[data-light]')) {
-        button.onclick = () => setLight(+button.dataset.light);
-    }
-    modal.addEventListener('keydown', event => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        const actions = {
-            ArrowLeft: () => rotate(-0.21),
-            ArrowRight: () => rotate(0.21),
-            ArrowUp: () => rotate(0, -0.18),
-            ArrowDown: () => rotate(0, 0.18),
-            '+': () => zoom(target.zoom * 1.25),
-            '-': () => zoom(target.zoom / 1.25),
-            Home: reset,
-        };
-        if (Object.hasOwn(actions, event.key)) {
-            event.preventDefault();
-            actions[event.key]();
-        }
-    });
-    stage.addEventListener('pointerdown', event => {
-        if (!inStudio || !event.isPrimary || event.button !== 0) return;
-        stage.setPointerCapture(event.pointerId);
-        spin(false);
-        drag = { x: event.clientX, y: event.clientY };
-    });
-    stage.addEventListener('pointermove', event => {
-        if (!drag || !stage.hasPointerCapture(event.pointerId)) return;
-        const scale = 5 / Math.min(stage.clientHeight, stage.clientWidth);
-        rotate((event.clientX - drag.x) * scale, (event.clientY - drag.y) * scale);
-        drag = { x: event.clientX, y: event.clientY };
-    });
-    stage.addEventListener('lostpointercapture', () => {
-        drag = null;
-    });
-    hero.addEventListener('pointermove', event => {
-        if (inStudio || !active() || event.pointerType !== 'mouse' || reducedMotion.matches) return;
-        const box = mount.getBoundingClientRect();
-        target.yaw =
-            coffeePose.yaw + clamp((event.clientX - box.x) / box.width - 0.5, -1, 1) * 0.21;
-        target.pitch =
-            coffeePose.pitch + clamp((event.clientY - box.y) / box.height - 0.5, -1, 1) * 0.14;
-        schedule();
-    });
-    hero.addEventListener('pointerleave', () => {
-        if (!inStudio) {
-            Object.assign(target, coffeePose);
-            schedule();
-        }
-    });
-
-    const observer = new ResizeObserver(resize);
-    observer.observe(photo);
-    observer.observe(stage);
-    new IntersectionObserver(([entry]) => {
-        heroVisible = entry.isIntersecting;
-        schedule();
-    }).observe(hero);
-    document.addEventListener('visibilitychange', schedule);
-    reducedMotion.addEventListener('change', () => spin(false));
-    window.addEventListener('resize', resize);
-
-    function present(open) {
-        inStudio = open;
-        drag = null;
-        reset();
-        if (!open) Object.assign(target, coffeePose);
-        Object.assign(current, target);
-        (open ? stage : mount).append(canvas);
-        resize();
-    }
-    return { present, resize };
+    return { resize, paint };
 }

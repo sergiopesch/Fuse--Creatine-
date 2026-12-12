@@ -25,44 +25,6 @@
     });
     window.matchMedia('(max-width: 820px)').addEventListener('change', () => setMenu(false));
 
-    const photo = byId('campaign');
-    const counter = byId('photoIndex');
-    const shots = [
-        [photo.src, photo.alt],
-        ['/assets/fuse-block.webp', 'Close-up of the proposed FUSE block on roasted coffee beans'],
-        ['/assets/fuse-beaker.webp', 'A FUSE concept block beside a glass beaker of coffee'],
-    ];
-    let current = 0;
-    let requested = 0;
-    async function showPhoto(step) {
-        const index = (requested + step + shots.length) % shots.length;
-        requested = index;
-        const next = new Image();
-        next.src = shots[index][0];
-        try {
-            await next.decode();
-        } catch {
-            if (requested === index) {
-                counter.textContent = 'Photo unavailable';
-                requested = current;
-            }
-            return;
-        }
-        if (requested !== index) return;
-        current = index;
-        photo.alt = shots[index][1];
-        photo.src = next.src;
-        counter.textContent = String(index + 1).padStart(2, '0') + ' / 03';
-        photo.classList.add('reveal');
-    }
-    photo.addEventListener('animationend', () => photo.classList.remove('reveal'));
-    byId('previousPhoto').addEventListener('click', () => showPhoto(-1));
-    byId('nextPhoto').addEventListener('click', () => showPhoto(1));
-    document.querySelector('.gallery').addEventListener('keydown', event => {
-        if (event.key === 'ArrowLeft') showPhoto(-1);
-        if (event.key === 'ArrowRight') showPhoto(1);
-    });
-
     const range = byId('doseRange');
     function updateAmount() {
         byId('doseValue').textContent = range.value + ' g';

@@ -8,7 +8,9 @@
 
 The site presents the block as a design concept. Its appearance, dimensions and behaviour in coffee still need physical validation. Keep concept labels visible when reusing images. The lab’s six researchers and Pipette are fictional characters. Their AI portraits illustrate the simulation and must never be presented as staff photographs or endorsements.
 
-Use [the square Cycles still](../../assets/models/block-3840.webp) for high-resolution artwork and the 480 or 800 px variants on the page. The interactive model uses adjustable lighting and adaptive resolution, so its appearance can differ from the still. The [research illustrations](../../assets/science/) and [portraits](../../assets/lab/portraits/) are separate from the [Blender exports](../../README.md#regenerating-the-models).
+Follow one block from the dark cup and splash into a close-up over cream-coloured powder, then inside amber coffee. Keep the sequence legible in the illustrated version for reduced motion. The **Inside the lab** image introduces the sunset over London. In the full-screen lab, leave space for the animated agents and their names. Agent close-ups and the **Lab notebook** drawer reveal the detail.
+
+Use [the square Cycles still](../../assets/models/block-3840.webp) for high-resolution artwork. The live scene adapts to the screen. The [research illustrations](../../assets/science/) and [portraits](../../assets/lab/portraits/) are separate from the [Blender exports](../../README.md#regenerating-the-models).
 
 ## Active Work
 
@@ -16,7 +18,7 @@ Use [the square Cycles still](../../assets/models/block-3840.webp) for high-reso
 - [ ] Create brand asset inventory
 - [ ] Begin packaging concept exploration
 
-## Recent Completions
+## Earlier design work
 
 - ✅ Product showcase view polished into a premium dark product stage using the high-fidelity product cutout, red-accent headline treatment, and concise development-focus spec tiles
 - ✅ Product block form translated into an interactive 3D website viewer

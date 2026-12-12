@@ -8,7 +8,9 @@
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 
-Product and lab scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile controls and WebGL fallbacks.
+One 3D block follows the homepage scroll from the cup splash through the powder close-up and into coffee. Keep the illustrated sequence usable with reduced motion or without WebGL 2. **Enter the lab** leads to `/research-lab`, where the full-screen scene, agent close-ups, 2D map and **Lab notebook** share one visitor simulation.
+
+Both scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile interactions and fallbacks.
 
 ## Active Work
 
@@ -27,7 +29,7 @@ Product and lab scenes share a locally bundled Three.js runtime. After editing `
 
 Patched WebAuthn and dependency parser/tooling vulnerabilities in both root and CLI lockfiles. Removed previously tracked generated `node_modules`; use `npm ci` at the repository root (the CLI is an npm workspace). Lint, all 46 Jest tests and CLI compilation passed locally. Production passkey use still requires deployment verification with the configured origin and user credential.
 
-## Recent Completions
+## Earlier implementations
 
 - ✅ Research Lab upgraded with genagents-inspired cognition: per-agent scratch identity, memory retrieval scored by recency/importance/relevance, structured action/observation/reflection memories, hierarchical experiment plans, lab object affordances, simulated batch telemetry, visible cognition panels, and a daily Vercel cron discovery endpoint
 - ✅ Research Lab formulation discovery board added with dissolution speed, taste neutrality, manufacturing path, Legal/IP safety, evidence gates, next physical test, and discovery replay beacons

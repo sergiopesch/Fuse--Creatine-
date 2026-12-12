@@ -6,9 +6,17 @@ Each decision follows: **Date | Decision | Rationale | Impact**
 
 ---
 
-## 2026-12-12 | Separate studio stills and interactive views
+## 2026-12-12 | Let the page scroll drive the block
 
-Keep Blender exports in the repository so a normal Node build needs no rendering tools. Reserve the 3840 px Cycles image for download and use smaller stills on the page. Load the shared Three.js code through dynamic imports and scale the canvas to the device. A missing model or unavailable WebGL 2 should leave the product image and the 2D lab usable. Switching views must preserve the visitor’s selection and simulated progress.
+Use one moving block to connect the splash, powder close-up and view inside the coffee. Ordinary scrolling lets visitors reverse the sequence or move straight to the research. Keep the same content and lab link available in an illustrated layout for reduced motion and devices without WebGL 2.
+
+Give the simulated lab the full viewport so visitors can follow the agents at work. Let them select an agent for a close-up and open the **Lab notebook** drawer for controls and results. Camera changes, selection and notebook navigation must leave the visitor’s experiment intact.
+
+---
+
+## 2026-12-12 | Separate Blender exports and live rendering
+
+Keep Blender exports in the repository so a normal Node build needs no rendering tools. Keep the 3840 px Cycles still for high-resolution artwork and use smaller images on the page. Load the shared Three.js code through dynamic imports and scale the canvas to the device. A missing model should leave the illustrated homepage and 2D lab usable.
 
 ---
 

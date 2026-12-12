@@ -59,6 +59,7 @@ const fragmentShader = `
     uniform sampler2D mineral;
     uniform mat3 turn;
     uniform float daylight;
+    uniform float dissolution;
     varying vec3 surface;
     varying vec3 face;
 
@@ -71,6 +72,14 @@ const fragmentShader = `
     }
 
     void main() {
+        if (dissolution > 0.) {
+            // The coffee reaches the underside first, breaking apart the surface
+            // at different depths instead of fading the whole model uniformly.
+            vec2 uv=surface.xy+surface.z*vec2(.56,.39);
+            float scatter=texture2D(mineral,uv*.07).a+texture2D(mineral,uv*.39).a;
+            float height=.5+.32*surface.y+.06*surface.x;
+            if (height - scatter*.24 < dissolution*1.5-.55) discard;
+        }
         vec3 unitNormal = normalize(face);
         vec3 N = normalize(turn * unitNormal);
         vec3 base = vec3(.86, .737, .58);
@@ -81,7 +90,7 @@ const fragmentShader = `
         #else
             vec3 w = pow(abs(unitNormal), vec3(6.));
             w /= w.x + w.y + w.z;
-            vec3 p = surface * .83;
+            vec3 p = surface * .53;
             vec4 x = sampleFace(p.zy);
             vec4 y = sampleFace(p.xz);
             vec4 z = sampleFace(p.xy);
@@ -89,29 +98,29 @@ const fragmentShader = `
                 vec3(y.x, 0., y.y) * w.y + vec3(z.xy, 0.) * w.z;
             vec2 flecks = x.ba * w.x + y.ba * w.y + z.ba * w.z;
             vec4 fine = sampleFace((p.xy + p.z * vec2(.56,.48)) * 3.37);
-            N = normalize(N + turn * (grain + vec3(fine.xy,0.) * .44));
-            base *= clamp(1. + (flecks.x - .70) * 1.82 + (fine.b - .70) * .88, .28, 1.35);
+            N = normalize(N + turn * (grain * 1.38 + vec3(fine.xy,0.) * .54));
+            base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * .88, .28, 1.48);
             metallicGlint = flecks.y * flecks.y;
             #ifdef STAMP
                 // The die recess is 0.027 model units deep. The bottom and
                 // inner walls receive less fill than the top of the bevel.
-                ao = mix(.52, 1., smoothstep(.721, .750, surface.z));
+                ao = mix(.32, 1., smoothstep(.721, .750, surface.z));
                 base *= vec3(.92,.84,.69);
             #endif
         #endif
 
-        vec3 lamp = normalize(mix(vec3(.58,.82,.56),vec3(-.45,.86,.49),daylight));
+        vec3 lamp = normalize(mix(vec3(.63,.82,.37),vec3(-.98,.79,.32),daylight));
         vec3 edge = normalize(mix(vec3(-1.,.52,-.22),vec3(.98,.6,-.32),daylight));
-        vec3 gold = mix(vec3(1.,.49,.11),vec3(.78,.92,1.),daylight);
-        vec3 fill = mix(vec3(.22,.17,.135),vec3(.31,.35,.42),daylight);
+        vec3 gold = mix(vec3(1.,.49,.11),vec3(1.,.66,.34),daylight);
+        vec3 fill = mix(vec3(.22,.15,.115),vec3(.31,.218,.138),daylight);
         vec3 diffuse = fill * (.87 + .33 * N.y)
             + vec3(1.12,1.055,.96) * max(0., dot(N,lamp) * .85 + .15)
-            + gold * 1.34 * pow(max(0.,dot(N,edge)), 3.)
+            + gold * 1.06 * pow(max(0.,dot(N,edge)), 3.)
             + gold * .15 * max(0.,-N.y);
         float spec = max(dot(N,normalize(lamp + vec3(0.,0.,1.))),0.);
         float edgeLight = pow(1.-clamp(N.z,0.,1.), 3.);
         float sparkle = pow(spec,16.) * (.055 + 1.4 * metallicGlint);
-        vec3 colour = ao * (base * diffuse + sparkle + edgeLight * (.22 + gold * .62));
+        vec3 colour = ao * (base * diffuse + sparkle + edgeLight * (.14 + gold * .39));
         // A soft shoulder preserves the surface detail on the lit upper edge.
         vec3 over = max(colour - .68, vec3(0.));
         colour = min(colour,vec3(.68)) + .32 * (vec3(1.) - exp(-over/.32));
@@ -123,6 +132,7 @@ const fragmentShader = `
 export function finishBlock(root) {
     const turn = new THREE.Matrix3();
     const daylight = { value: 0 };
+    const dissolution = { value: 0 };
     const mineral = grainTexture();
     root.traverse(mesh => {
         if (!mesh.isMesh) return;
@@ -135,12 +145,13 @@ export function finishBlock(root) {
             defines,
             vertexShader,
             fragmentShader,
-            uniforms: { mineral: { value: mineral }, daylight, turn: { value: turn } },
+            uniforms: { mineral: { value: mineral }, daylight, dissolution, turn: { value: turn } },
         });
     });
-    return light => {
+    return (light, amount) => {
         root.updateMatrix();
         turn.setFromMatrix4(root.matrix);
         daylight.value = light;
+        dissolution.value = amount;
     };
 }

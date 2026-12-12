@@ -17,12 +17,27 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 [The graphics build](../scripts/graphics.js) uses esbuild to bundle `graphics/studio.js` and `graphics/lab.js` as ES modules with a shared, hashed Three.js chunk. Both local startup and the static build generate `js/generated/`. Serve the entries, shared chunk and licence notices together. Three.js and its glTF loader are [MIT licensed](../assets/vendor/three-LICENSE.txt). WebGL 2 is the browser rendering API.
 
-- **Product.** [Blender](../graphics/blender/block.py) exports `assets/models/fuse.glb` before applying Cycles materials for the transparent WebP stills. The 3840 × 3840 still is a download. The browser applies its own procedural surface in `graphics/mineral.js` and sizes the canvas to its container and pixel density. `js/studio-loader.js` imports the viewer on request or on first pointer movement over the hero with a fine, hovering pointer, normal motion and data saving off. Touch users can open it explicitly.
-- **Lab.** After the first simulation response, `js/research-lab.js` can import the 3D scene. `graphics/lab-room.js` builds the room and `graphics/lab.js` animates the seven named characters from [the team export](../graphics/blender/team.py). Keep character IDs aligned with the API and `assets/lab/portraits/`. The fictional AI portraits are separate from the Blender models. Both views use the same simulation state.
+### Homepage
+
+Scroll position drives one block through three scenes. It moves from the splash above the cup into a close-up over cream-coloured powder, then beneath the surface of the amber coffee. The illustrated sequence keeps the story readable with reduced motion or without WebGL 2. The **Enter the lab** button in the lab preview links to `/research-lab`.
+
+[Blender](../graphics/blender/block.py) exports `assets/models/fuse.glb` before applying Cycles materials to render transparent WebP stills. The 3840 × 3840 image is a source asset. The live scene loads dynamically and adapts its rendering resolution to the device.
+
+### Research lab
+
+`graphics/lab-room.js` combines the architecture and atmosphere modules to build a full-viewport room overlooking London at sunset. `graphics/lab.js` animates the seven fictional agents from [the team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the separate AI portraits in `assets/lab/portraits/`.
+
+The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
+
+`js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
 
 ### Visual checks
 
-Run [the browser suite](../README.md#check-a-change), then check the viewer on a touch screen and with a keyboard. Switch lighting, rotate, zoom, reset and download the still. In the lab, pause, select an agent, switch views and confirm that the step and selection stay put. Repeat with WebGL 2 disabled or the generated modules blocked. The still, 2D map, roster and simulation controls should remain usable.
+Run [the browser suite](../README.md#check-a-change), then check these interactions on a phone and with a keyboard.
+
+1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**.
+2. Pause the simulation, focus an agent and open the notebook. Move between tabs, close with Escape and check that focus returns to the opener. Check that the selected agent and paused step survive switching views.
+3. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 
@@ -73,9 +88,9 @@ Vercel Serverless Functions:
 
 ### Web UI
 
-- `index.html` — Marketing landing page
+- `index.html` — Scrolling product concept, research sources, guide and signup
 - `dashboard.html` — Company dashboard (biometric-protected)
-- `research-lab.html` — Living research lab world with moving scientist agents, social conversations, formulation hypotheses, disputes, evidence gates, memory stream, and experiment queue
+- `research-lab.html` — Interactive research simulation with agent close-ups and a lab notebook
 - `admin.html` — Admin analytics
 - `terms.html` and `privacy.html` — Project terms, data use and consent controls
 

@@ -91,8 +91,7 @@ summary {
 .wordmark,
 h1,
 h2,
-h3,
-.concept strong {
+h3 {
     font: 400 1em/1.05 var(--display);
     text-transform: uppercase;
     letter-spacing: -0.02em;
@@ -116,13 +115,8 @@ h1 span {
 .links,
 .actions,
 .actions a,
-.hero-foot,
-.hero-foot a,
-.gallery,
 .legal,
 .update-button,
-.science-head,
-.science-head a,
 summary {
     display: flex;
     align-items: center;
@@ -139,18 +133,14 @@ summary {
 }
 .links a,
 .actions a,
-.hero-foot a,
 .legal a,
 .legal button {
     padding-block: 10px;
 }
 .links a:hover,
 .actions a:hover,
-.hero-foot a:hover,
-.gallery button:hover,
 .legal a:hover,
-.legal button:hover,
-.science a:hover {
+.legal button:hover {
     color: var(--fuse-red);
 }
 .update-button {
@@ -192,95 +182,12 @@ summary {
     display: none;
 }
 
-/* The photo carries the background. The gallery only fetches another shot on request. */
-.hero {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    align-items: center;
-    background: #020101;
-    min-height: clamp(620px, min(61.7vw, 100svh), 1080px);
-    overflow: hidden;
-}
-.photograph {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(92%, 1660px);
-    z-index: -1;
-}
-.photograph img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 38%;
-    display: block;
-}
-.introduction {
-    padding-block: calc(var(--bar) + 24px) calc(var(--bar) + 32px);
-}
-h1 {
-    font-size: clamp(82px, 10.95vw, 195px);
-    line-height: 1.025;
-    letter-spacing: -0.012em;
-    margin-left: -0.02em;
-    transform-origin: left;
-    transform: scaleX(0.93);
-}
-.introduction p {
-    color: #e1dfdf;
-    font-size: clamp(18px, 1.88vw, 31px);
-    max-width: 20em;
-    line-height: 1.36;
-    letter-spacing: -0.024em;
-    margin: 0.85em 0 1.45em;
-    text-wrap: pretty;
-}
-.actions {
-    gap: clamp(26px, 3.25vw, 58px);
-}
-.actions a {
-    gap: 0.6em;
-    font-weight: 650;
-    font-size: clamp(16px, 1.4vw, 24px);
-    letter-spacing: -0.03em;
-}
-.actions a .icon {
-    stroke-width: 1.85;
-}
-.hero-foot {
-    position: absolute;
-    inset: auto 0 clamp(18px, 2.35vw, 48px);
-    justify-content: space-between;
-    font-size: clamp(14px, 1.12vw, 19px);
-    font-weight: 500;
-}
-.hero-foot a {
-    gap: 0.7em;
-}
-.hero-foot a .arrow {
-    transform: rotate(90deg);
-}
-.gallery {
-    gap: 0.6em;
-    margin-right: max(0px, 102px - var(--gutter));
-    font-variant-numeric: tabular-nums;
-    font-weight: 700;
-}
-.gallery button,
 .dismiss {
     display: grid;
     place-items: center;
     width: 44px;
     height: 44px;
 }
-#previousPhoto .arrow {
-    transform: rotate(180deg);
-}
-.gallery .icon {
-    width: 24px;
-    height: 24px;
-}
-
 /* Editorial sections */
 .paper {
     color-scheme: light;
@@ -290,42 +197,8 @@ h1 {
 h2 {
     font-size: clamp(58px, 6.35vw, 118px);
 }
-.concept,
-.science,
 .faq {
     padding-block: clamp(50px, 5vw, 92px);
-}
-.concept {
-    display: grid;
-    grid-template-columns: 33% 1fr;
-    gap: 5%;
-    align-items: center;
-}
-.concept figure {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    place-items: center;
-}
-.concept figure::before {
-    content: '';
-    position: absolute;
-    bottom: -2%;
-    width: 95%;
-    height: 18%;
-    right: 19%;
-    background: radial-gradient(ellipse, #54331682, transparent 69%);
-    transform: rotate(-5deg);
-    filter: blur(8px);
-    z-index: -1;
-}
-.concept img {
-    width: 74%;
-    height: auto;
-    filter: drop-shadow(-5px 8px 5px #774f2429);
-}
-.concept h2 {
-    margin-bottom: 0.38em;
 }
 details {
     border-bottom: 1px solid #15131080;
@@ -363,52 +236,11 @@ details p button {
     text-decoration: underline;
     text-underline-offset: 0.2em;
 }
-.concept strong,
-h3 {
-    font-size: clamp(21px, 1.94vw, 34px);
-}
-.concept strong {
-    flex: 0 0 25%;
-}
-.concept summary {
-    font-weight: 450;
-    font-size: clamp(15px, 1.18vw, 20px);
-}
-.science-head {
-    justify-content: space-between;
-    gap: 3vw;
-    padding-bottom: 2em;
-    border-bottom: 1px solid #aaa;
-}
-.science-head h2 {
-    white-space: nowrap;
-}
-.science-head p {
-    max-width: 36ch;
-    font-size: clamp(17px, 1.45vw, 25px);
-}
-.science-head a {
-    gap: 0.25em;
-    font-weight: 650;
-    border-bottom: 1px solid;
-    white-space: nowrap;
-}
 .questions,
 .research-notes {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     margin-block: 2em;
-}
-.questions article {
-    padding-inline: 3vw;
-    border-left: 1px solid #858585;
-}
-.questions article:first-child {
-    padding-left: 0;
-    border: 0;
-}
-.questions article:last-child {
-    padding-right: 0;
 }
 .questions p,
 .research-notes p {
@@ -558,46 +390,8 @@ html:has(#waitlistModal[open]) {
 }
 
 @media (max-width: 1000px) {
-    .photograph {
-        width: 98%;
-    }
-    .photograph img {
-        object-position: 26% center;
-        mask-image: linear-gradient(to right, transparent 20%, #0008 42%, black 57%);
-    }
-    .introduction p {
-        font-size: 18px;
-        max-width: 42vw;
-    }
-    .concept {
-        grid-template-columns: 26% 1fr;
-        gap: 4%;
-    }
-    .concept img {
-        width: 95%;
-    }
-    .concept strong {
-        flex-basis: 27%;
-    }
-    .questions {
-        font-size: 0.94rem;
-    }
-    .actions {
-        gap: 22px;
-    }
-    .actions .update-button {
-        font-size: 16px;
-        padding-inline: 1em;
-    }
     .bar .links {
         gap: 18px;
-    }
-    .science-head {
-        flex-wrap: wrap;
-    }
-    .science-head p {
-        order: 3;
-        max-width: 55ch;
     }
 }
 
@@ -654,27 +448,14 @@ html:has(#waitlistModal[open]) {
     #mobileToggle[aria-expanded='true'] span:last-child {
         transform: translateY(-4px) rotate(-45deg);
     }
-    .concept,
     .faq {
         grid-template-columns: 1fr;
         gap: 30px;
-    }
-    .concept img {
-        width: min(50%, 240px);
-    }
-    .concept figure::before {
-        width: min(65%, 300px);
-        right: 50%;
-        transform: translateX(36%) rotate(-5deg);
     }
     .questions,
     .research-notes {
         grid-template-columns: 1fr;
         gap: 1.6em;
-    }
-    .questions article {
-        padding: 0;
-        border: 0;
     }
     footer .bar {
         flex-wrap: wrap;
@@ -697,85 +478,8 @@ html:has(#waitlistModal[open]) {
     }
 }
 @media (max-width: 720px) {
-    .hero {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        padding-top: var(--bar);
-        min-height: auto;
-    }
-    .photograph {
-        position: relative;
-        height: clamp(280px, 85vw, 445px);
-        order: 1;
-        margin: 0 auto;
-        width: 100%;
-    }
-    .photograph img {
-        object-position: 100% center;
-        mask-image: linear-gradient(transparent, black 10%, black 86%, transparent);
-    }
-    .introduction {
-        padding-block: 7vw 0;
-        text-align: center;
-    }
-    h1 {
-        font-size: clamp(64px, 18vw, 106px);
-        line-height: 1.03;
-        transform: none;
-    }
-    .introduction p {
-        font-size: clamp(16px, 4.4vw, 20px);
-        margin: 1.25em auto;
-        max-width: 23em;
-        line-height: 1.46;
-    }
-    .actions {
-        gap: 6vw;
-        justify-content: center;
-    }
-    .actions .update-button {
-        font-size: clamp(15px, 4.35vw, 19px);
-        padding-inline: 1.1em;
-    }
-    .actions a {
-        font-size: clamp(14px, 4vw, 18px);
-        gap: 0.35em;
-    }
-    .hero-foot {
-        position: static;
-        order: 2;
-        margin-block: -12px 12px;
-    }
-    .gallery {
-        margin-right: 54px;
-        gap: 0;
-    }
-    .hero-foot a {
-        gap: 5px;
-        font-size: 13px;
-    }
     h2 {
         font-size: clamp(38px, 11.5vw, 66px);
-    }
-    .concept summary {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 8px;
-    }
-    .concept summary .icon {
-        grid-column: 2;
-        grid-row: 1/3;
-    }
-    .science-head {
-        gap: 22px 12px;
-        padding-bottom: 1.5em;
-    }
-    .science-head p {
-        font-size: 16px;
-    }
-    .science-head a {
-        font-size: 0.9rem;
     }
     .questions p {
         margin-top: 0.45em;
@@ -801,33 +505,10 @@ html:has(#waitlistModal[open]) {
     .actions .update-button {
         padding-inline: 0.9em;
     }
-    .hero-foot a {
-        font-size: 0;
-    }
-    .hero-foot a .arrow {
-        width: 23px;
-        height: 23px;
-    }
-    .gallery {
-        margin-inline: auto;
-    }
 }
 @media (prefers-reduced-motion: no-preference) {
     html {
         scroll-behavior: smooth;
-    }
-    .photograph img.reveal {
-        animation: reveal 0.4s ease-out;
-    }
-    @keyframes reveal {
-        from {
-            opacity: 0.55;
-            transform: scale(1.02);
-        }
-        to {
-            opacity: 1;
-            transform: none;
-        }
     }
 }
 @media (prefers-reduced-motion: reduce) {

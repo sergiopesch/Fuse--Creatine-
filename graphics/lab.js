@@ -1,153 +1,22 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildRoom } from './lab-room.js';
+import { createScientist } from './lab-motion.js';
 
-// Walkable positions around the sample rail. The active pair meets at the
-// experiment bench. Other agents move along the aisle towards their next task.
-const stations = {
-    encapsulation: [-4.28, -2.89],
-    coffee: [0, -2.98],
-    sensory: [4.36, -2.97],
-    claims: [4.44, 0.43],
-    pilot: [3.18, 2.7],
-    'central-rail': [-0.22, 1.89],
-    evidence: [-4.26, 0.52],
+const { clamp, lerp, smoothstep, radToDeg } = THREE.MathUtils;
+const { sin, cos } = Math;
+// An oblique, eye-level establishing shot with the island in the foreground.
+const HOME_YAW = 0.452;
+const HOME_PITCH = 0.081;
+const focusYaw = {
+    theo: 0.145,
+    mira: 0.72,
+    pipette: 0.32,
+    ava: -1.19,
+    nina: -1.06,
+    jules: 0.53,
+    max: 0.37,
 };
-const { clamp, lerp } = THREE.MathUtils;
-const pi = Math.PI;
-const shortest = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-const smooth = t => t * t * (3 - 2 * t);
-
-function positions(data) {
-    const { currentExperiment: current, agents } = data;
-    const results = new Map();
-    const pair = data.conversations[0];
-    const lead = agents.find(a => a.id === current.leadAgentId);
-    const support = agents.find(a => a.id === pair?.to && a !== lead);
-    const desk = stations[current.stationId];
-    [lead, support].forEach((agent, index) => {
-        if (!agent) return;
-        const offset = index ? 1 : -1;
-        const x = desk[0] + offset * (desk[0] === 0 ? 1.48 : 1.03);
-        const z = desk[1] + offset * (desk[1] > 0 && desk[1] < 1 ? 0.47 : 0.14);
-        results.set(agent.id, [clamp(x, -5.65, 5.65), z, -offset * 0.95]);
-    });
-    for (const agent of agents) {
-        if (results.has(agent.id)) continue;
-        const [x, z] = stations[agent.stationId];
-        const [tx, tz] = stations[agent.targetStationId] || [x, z];
-        const step = (0.38 + 0.78 * agent.motion.phase) / Math.max(1, Math.hypot(tx - x, tz - z));
-        let nextX = x + (tx - x) * step,
-            nextZ = z + (tz - z) * step;
-        if (agent.id === 'pipette') {
-            nextX = -1.64 + 0.82 * agent.motion.phase;
-            nextZ = 2.24;
-        } else if (agent.stationId === 'coffee') {
-            // Keep the instrument drum out of the sightline to the coffee bar.
-            nextX = tx > 0 ? 1.48 : -1.48;
-            nextZ = -2.74;
-        } else if (agent.stationId === 'pilot') {
-            nextX = clamp(nextX, 2.54, 3.1);
-            nextZ = 2.57;
-        } else if (agent.stationId === 'evidence') {
-            nextX = clamp(nextX, -5.48, -4.03);
-        } else if (agent.stationId === 'claims') {
-            nextX = clamp(nextX, 4.9, 5.48);
-        }
-        results.set(agent.id, [nextX, nextZ, clamp(Math.atan2(tx - nextX, tz - nextZ), -1.1, 1.1)]);
-    }
-    return results;
-}
-
-function character(model, room, id, index) {
-    const joints = {};
-    for (const joint of [
-        'head',
-        'armL',
-        'armR',
-        'legL',
-        'legR',
-        'shinL',
-        'shinR',
-        'forearmL',
-        'forearmR',
-    ]) {
-        const node = model.getObjectByName(id + '_' + joint);
-        if (node) joints[joint] = { node, rest: node.rotation.clone() };
-    }
-    const shadow = room.shadow();
-    const phase = index * 1.724;
-    let stride = phase;
-    let from, destination, travel, elapsed, via;
-    function move(next, snap) {
-        const p = model.position;
-        destination = next;
-        from = [p.x, p.z, model.rotation.y];
-        // If a direct walk crosses the central island route via a side aisle.
-        const dx = next[0] - p.x,
-            dz = next[1] - p.z;
-        const t = clamp(-(p.x * dx + p.z * dz) / (dx * dx + dz * dz || 1), 0, 1);
-        via = Math.hypot(p.x + t * dx, p.z + t * dz) < 1.8;
-        travel = clamp((Math.hypot(dx, dz) + (via ? 2 : 0)) * 0.72, 1.1, 6.8);
-        elapsed = snap ? travel : 0;
-    }
-    function pose(dt, time) {
-        elapsed = Math.min(travel, elapsed + dt);
-        const progress = elapsed / travel;
-        const t = smooth(progress);
-
-        const [x0, z0, angle0] = from;
-        const [x1, z1, angle1] = destination;
-        let x = lerp(x0, x1, t),
-            z = lerp(z0, z1, t);
-        const metres = Math.hypot(x1 - x0, z1 - z0);
-        const walking = Math.min(1, progress * 6, (1 - progress) * 6, metres / 0.73);
-        let heading = metres > 0.42 ? Math.atan2(x1 - x0, z1 - z0) : angle0;
-        if (via) {
-            const start = Math.atan2(z0, x0);
-            const arc = shortest(start, Math.atan2(z1, x1));
-            const a = start + t * arc;
-            // Shrink to the marked circular aisle, then head out to the bench.
-            const r = lerp(Math.hypot(x0, z0), Math.hypot(x1, z1), t);
-            const radius = lerp(r, 2.39, Math.sin(t * pi));
-            x = radius * Math.cos(a);
-            z = radius * Math.sin(a);
-            const dr =
-                (Math.hypot(x1, z1) - Math.hypot(x0, z0)) * (1 - Math.sin(t * pi)) +
-                (2.39 - r) * pi * Math.cos(t * pi);
-            heading = Math.atan2(
-                dr * Math.cos(a) - radius * arc * Math.sin(a),
-                dr * Math.sin(a) + radius * arc * Math.cos(a)
-            );
-        }
-        const turn = angle0 + shortest(angle0, heading) * smooth(Math.min(progress * 6, 1));
-        model.rotation.y =
-            turn + shortest(turn, angle1) * smooth(clamp((progress - 0.8) * 5, 0, 1));
-        // Derive each stride from actual distance so feet slow with the walk.
-        if (walking) stride += (Math.hypot(x - model.position.x, z - model.position.z) * pi) / 0.59;
-        const swing = Math.sin(stride);
-        const walk = swing * walking,
-            breathe = Math.sin(time * 1.5 + phase);
-        model.position.set(x, 0.004 + 0.038 * Math.abs(walk) + 0.004 * (1 + breathe), z);
-        shadow.position.set(x, 0.013, z + 0.016);
-        const rot = (key, pitch, yaw = 0) => {
-            const joint = joints[key];
-            if (!joint) return;
-            joint.node.rotation.x = joint.rest.x + pitch;
-            joint.node.rotation.y = joint.rest.y + yaw;
-        };
-        rot('head', 0.072 * Math.sin(time * 0.8 + phase), 0.24 * breathe);
-        rot('armL', -0.34 * walk + 0.034 * breathe);
-        rot('armR', 0.34 * walk - 0.042 * breathe);
-        rot('forearmR', -(0.3 + 0.24 * Math.sin(time * 1.1 + phase)) * (1 - walking));
-        rot('forearmL', -0.14 * (1 - walking));
-        rot('legL', 0.33 * walk);
-        rot('legR', -0.33 * walk);
-        rot('shinL', 0.36 * Math.max(0, -walk));
-        rot('shinR', 0.36 * Math.max(0, walk));
-    }
-    return { id, model, move, pose };
-}
 
 export async function mountLab(canvas, labels, onLoss) {
     const context = canvas.getContext('webgl2', {
@@ -164,11 +33,19 @@ export async function mountLab(canvas, labels, onLoss) {
     renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.12, 80);
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.055, 100);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const info = context.getExtension('WEBGL_debug_renderer_info');
+    const software =
+        !!info &&
+        /swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    const room = buildRoom(scene);
     let gltf;
     try {
-        gltf = await new GLTFLoader().loadAsync('/assets/lab/team.glb');
+        [gltf] = await Promise.all([
+            new GLTFLoader().loadAsync('/assets/lab/team.glb'),
+            scene.userData.skylineReady,
+        ]);
     } catch (error) {
         renderer.dispose();
         throw error;
@@ -178,84 +55,226 @@ export async function mountLab(canvas, labels, onLoss) {
         renderer.dispose();
         throw new Error('Incomplete lab team');
     }
-    const room = buildRoom(scene);
-    const team = models.map((node, i) => {
-        scene.add(node);
-        return character(node, room, labels[i].dataset.agent, i);
+    const team = models.map((model, i) => {
+        scene.add(model);
+        return createScientist(model, room, labels[i].dataset.agent, i);
     });
-    const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.43, 0.47, 56),
-        new THREE.MeshBasicMaterial({ color: 0xff624e, toneMapped: false })
-    );
-    halo.rotation.x = -pi / 2;
-    scene.add(halo);
-
-    let yaw = -0.075,
-        pitch = 0.607,
-        zoom = 1;
-    let running = false,
+    const composition = team.map((agent, i) => ({
+        agent,
+        label: labels[i],
+        point: new THREE.Vector3(),
+    }));
+    const look = new THREE.Vector3();
+    let active = true,
         visible = true,
-        active = true,
-        selected = team[0],
-        lastTick = -1;
+        running = false,
+        lost = false;
     let frame = 0,
         previous = 0,
         time = 0,
-        dirty = true;
-    const look = new THREE.Vector3();
-    const point = new THREE.Vector3();
+        dirty = true,
+        lastTick = -1;
+    let experiment,
+        speaker,
+        selected = team[0],
+        target;
+    let yaw = HOME_YAW,
+        pitch = HOME_PITCH,
+        zoom = 1,
+        mode = 'home';
+    let moving,
+        travel,
+        drifting = false;
+    // Give high-density displays the full 4K frame. If a GPU struggles during
+    // continuous motion, reduce its pixel budget until the simulation pauses.
+    const uhd = 3840 * 2160;
+    let motionBudget = uhd;
+    let slowFrames = 0;
+    const pose = { x: 0, y: 0, z: 0, distance: 0, yaw, pitch, offset: 0, fov: 0 };
+    const goal = { ...pose };
+    let started = false;
+    const attention = new Map();
+    // Soft portrait bounce follows a selected scientist into the shadow of a shelf.
+    const bounce = new THREE.PointLight(0xffeee0, 0, 3.9, 2);
+    scene.add(bounce);
 
-    function draw(now) {
-        frame = 0;
-        if (!active || !visible || document.hidden) return;
-        const animate = running && !motion.matches;
-        if (animate) frame = requestAnimationFrame(draw);
-        if (!dirty && now - previous < 1000 / 30 - 1) return;
-        const dt = animate && previous ? Math.min(0.8, (now - previous) / 1000) : 0;
-        previous = now;
-        time += dt;
-        dirty = false;
-        room.sample.rotation.y = 0.28 + time * 0.45;
-        room.sample.position.y = 1.685 + 0.035 * Math.sin(time * 1.35);
-        team.forEach(agent => agent.pose(dt, time));
-        const pos = selected.model.position;
-        halo.position.set(pos.x, 0.018, pos.z);
-        const closeness = clamp((zoom - 1) * 0.7, 0, 1);
-        const distance = (17.04 * Math.max(1, 1.295 / camera.aspect)) / zoom;
-        look.set(pos.x * closeness, 1.03, pos.z * closeness);
-        const elevation = clamp(pitch - 0.16 * closeness, 0.265, 1.16);
-        const horizontal = distance * Math.cos(elevation);
-        camera.position
-            .set(
-                horizontal * Math.sin(yaw),
-                distance * Math.sin(elevation),
-                horizontal * Math.cos(yaw)
-            )
-            .add(look);
-        camera.lookAt(look);
-        renderer.render(scene, camera);
-        team.forEach(({ id, model }, i) => {
-            const label = labels[i];
-            point.copy(model.position);
-            point.y += id === 'pipette' ? 1.2 : 2.03;
-            point.project(camera);
-            const x = (0.5 + point.x / 2) * 100,
-                y = (0.5 - point.y / 2) * 100;
-            label.hidden = x < 1 || x > 99 || y < 2 || y > 96;
-            label.style.setProperty('--scene-x', clamp(x, 6, 94) + '%');
-            label.style.setProperty('--scene-y', clamp(y, 7, 94) + '%');
-        });
+    function schedule() {
+        if (!frame && active && !lost && visible && !document.hidden)
+            frame = requestAnimationFrame(draw);
     }
     function invalidate() {
         dirty = true;
-        if (!frame && active && visible && !document.hidden) frame = requestAnimationFrame(draw);
+        schedule();
+    }
+    function destination() {
+        const aspect = camera.aspect;
+        const portrait = smoothstep(1.35 - aspect, 0, 0.82);
+        const high = smoothstep(pitch, 0.28, 1.26);
+        const horizon = clamp(2 * Math.atan(0.635 / aspect), 0.525, 0.815);
+        const centered = target?.model.position;
+        const isBot = target?.id === 'pipette';
+        const distance = lerp(6.23, Math.max(13.6, 11.8 / aspect), high);
+        const detailSize = lerp(isBot ? 1.81 : 2.76, isBot ? 2.88 : 3.8, portrait);
+        const close = smoothstep(zoom, 1, 2.34);
+        goal.x = centered ? centered.x : lerp(-0.21 - 0.77 * portrait, 0, high);
+        goal.z = centered ? centered.z : lerp(-0.15, -0.74, high);
+        goal.y = centered
+            ? lerp(isBot ? 0.68 : 1.32, isBot ? 0.825 : target.height - 0.168, close)
+            : lerp(1.62, 0.68, high);
+        // Keep the lens on the aisle side of the worktop. At higher angles,
+        // allow a wider sweep once the lens has cleared the instruments.
+        const span = target ? 1.49 : lerp(0.918, 1.49, high);
+        const leftBench = target?.id === 'max' || target?.id === 'jules';
+        goal.yaw = clamp(yaw, leftBench ? lerp(-0.08, -span, high) : -span, span);
+        goal.pitch = pitch;
+        goal.distance = centered ? detailSize : distance;
+        goal.offset = centered ? lerp(0.079, 0.175, portrait) * (1 - 0.47 * close) : 0;
+        const normalFov = lerp(horizon, 0.91, portrait);
+        goal.fov = radToDeg(lerp(normalFov, centered ? normalFov : 0.82, high));
+        if (mode === 'close') goal.fov *= 0.74;
+        if (mode === 'home' && running && !motion.matches) {
+            // Very slow lateral dolly instead of continuous automatic rotation.
+            goal.yaw += sin(time * 0.125) * 0.012;
+            goal.pitch += sin(time * 0.17) * 0.003;
+        }
+    }
+    function stageCamera(now) {
+        destination();
+        if (!started || motion.matches) moving = null;
+        const t = moving ? smoothstep(now - moving.start, 0, moving.duration) : 1;
+        for (const key in goal)
+            pose[key] = moving ? lerp(moving.from[key], goal[key], t) : goal[key];
+        if (t === 1) {
+            moving = null;
+            delete canvas.dataset.moving;
+        }
+        started = true;
+        const elevation = pose.pitch;
+        const forward = pose.distance * cos(elevation);
+        look.set(pose.x, pose.y, pose.z);
+        camera.position
+            .set(forward * sin(pose.yaw), pose.distance * sin(elevation), forward * cos(pose.yaw))
+            .add(look);
+        if (target && !moving && elevation < 0.55) {
+            // Keep a close orbit in the room, including along the work surfaces.
+            camera.position.x = clamp(camera.position.x, -5.31, 5.31);
+            camera.position.z = Math.max(-4.54, camera.position.z);
+        }
+        // Pass over the crystal housing when crossing from one aisle to another.
+        const clearance =
+            1 - smoothstep(Math.hypot(camera.position.x, camera.position.z), 0.67, 1.65);
+        camera.position.y = Math.max(camera.position.y, 2.22 * clearance);
+        camera.lookAt(look);
+        camera.fov = pose.fov;
+        camera.zoom = lerp(travel ?? zoom, zoom, t);
+        if (!moving) travel = null;
+        camera.updateProjectionMatrix();
+        camera.projectionMatrix.elements[9] = -2 * pose.offset;
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        camera.updateMatrixWorld();
+    }
+    function positionLabels() {
+        for (const slot of composition) {
+            const { agent, point } = slot;
+            point.copy(agent.model.position);
+            point.y += agent.height + 0.084;
+            point.project(camera);
+        }
+        // On shallow angles a bench can appear behind another worker. Prefer
+        // the nearer label instead of covering a face with a second button.
+        composition.sort((a, b) => a.point.z - b.point.z);
+        const occupied = [];
+        const width = canvas.clientWidth,
+            height = canvas.clientHeight;
+        for (const { agent, label, point } of composition) {
+            const x = 0.5 + 0.5 * point.x;
+            const y = 0.5 - 0.5 * point.y;
+            label.hidden =
+                point.z < 0 ||
+                point.z > 1 ||
+                x < 0.024 ||
+                x > 0.976 ||
+                y < 0.03 ||
+                y > 0.89 ||
+                (!!target && agent !== target) ||
+                occupied.some(
+                    p =>
+                        Math.abs(p.x - point.x) * width < 104 &&
+                        Math.abs(p.y - point.y) * height < 56
+                );
+            if (label.hidden) continue;
+            occupied.push(point);
+            label.style.setProperty('--scene-x', clamp(100 * x, 4, 96).toFixed(2) + '%');
+            label.style.setProperty('--scene-y', clamp(100 * y, 5, 94).toFixed(2) + '%');
+        }
+    }
+    function draw(now) {
+        frame = 0;
+        if (
+            !active ||
+            lost ||
+            !visible ||
+            document.hidden ||
+            !canvas.clientWidth ||
+            !canvas.clientHeight
+        )
+            return;
+        const animate = running && !motion.matches;
+        const fps = software ? (moving ? 22 : 15) : moving ? 60 : 32;
+        if (!dirty && now - previous < 1000 / fps - 1) {
+            schedule();
+            return;
+        }
+        const dt = animate && previous ? clamp((now - previous) * 0.001, 0, 0.38) : 0;
+        if (!software && dt && canvas.width * canvas.height > 2200000) {
+            slowFrames = Math.max(0, slowFrames + (dt > 0.05 ? 1 : -1));
+            if (slowFrames >= 12) {
+                motionBudget = Math.max(2073600, Math.floor(canvas.width * canvas.height * 0.55));
+                slowFrames = 0;
+                resize();
+            }
+        }
+        previous = now;
+        time += dt;
+        dirty = false;
+        room.sample.rotation.y = 0.28 + time * 0.15;
+        const progress =
+            moving && !motion.matches ? smoothstep(now - moving.start, 0, moving.duration) : 1;
+        let fill = 0;
+        for (const agent of team) {
+            const weight = lerp(
+                moving?.attention.get(agent) ?? 0,
+                agent === target ? 1 : 0,
+                progress
+            );
+            attention.set(agent, weight);
+            fill += weight;
+            agent.pose(
+                time,
+                speaker === agent.id,
+                agent.id === experiment,
+                weight,
+                focusYaw[agent.id]
+            );
+        }
+        stageCamera(now);
+        bounce.intensity = fill * 2.7;
+        bounce.position.copy(camera.position).lerp(look, 0.34);
+        bounce.position.y += 0.34;
+        room.update?.(time, camera, renderer);
+        renderer.render(scene, camera);
+        positionLabels();
+        if (animate || moving) schedule();
     }
     function resize() {
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2, 3840 / w, 2160 / h);
+        const animate = running && !motion.matches;
+        const pixels = software ? (animate ? 825000 : 1570000) : animate ? motionBudget : uhd;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h)));
         if (
+            started &&
             canvas.width === Math.round(w * dpr) &&
             canvas.height === Math.round(h * dpr) &&
             camera.aspect === w / h
@@ -263,94 +282,153 @@ export async function mountLab(canvas, labels, onLoss) {
             return;
         renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
         camera.aspect = w / h;
-        camera.updateProjectionMatrix();
         invalidate();
     }
-    function view(action) {
+    function publish() {
+        canvas.dataset.camera = mode;
+        canvas.dataset.zoom = zoom.toFixed(2);
+        if (target) canvas.dataset.focusAgent = target.id;
+        else delete canvas.dataset.focusAgent;
+        invalidate();
+    }
+    function reset() {
+        target = null;
+        yaw = HOME_YAW;
+        pitch = HOME_PITCH;
+        zoom = 1;
+    }
+    function view(action, agentId) {
+        const zooming = action === 'plus' || action === 'minus';
         switch (action) {
-            case 'left':
-                yaw = clamp(yaw - 0.22, -0.95, 0.95);
-                break;
-            case 'right':
-                yaw = clamp(yaw + 0.22, -0.95, 0.95);
-                break;
-            case 'plus':
-                zoom = Math.min(4.4, zoom * 1.42);
-                break;
-            case 'minus':
-                zoom = Math.max(1, zoom / 1.42);
-                break;
-            case 'home':
-                yaw = -0.075;
-                pitch = 0.607;
+            case 'focus':
+                target = team.find(agent => agent.id === agentId) || selected;
+                mode = 'focus';
+                yaw = focusYaw[target.id];
+                pitch = target.id === 'pipette' ? 0.215 : 0.18;
                 zoom = 1;
                 break;
+            case 'overhead':
+                reset();
+                mode = 'overhead';
+                yaw = 0.015;
+                pitch = 1.376;
+                break;
+            case 'close':
+            case 'home':
+                reset();
+                mode = action;
+                break;
+            case 'left':
+            case 'right':
+                if (!target) mode = 'orbit';
+                yaw = clamp(yaw + (action === 'left' ? -1 : 1) * 0.22, -1.49, 1.49);
+                break;
+            case 'plus':
+            case 'minus':
+                zoom = clamp(zoom * (action === 'plus' ? 1.28 : 1 / 1.28), 0.71, 2.6);
+                break;
+            default:
+                return;
         }
-        invalidate();
+        if (!motion.matches && started) {
+            moving = {
+                from: { ...pose },
+                attention: new Map(attention),
+                start: performance.now(),
+                duration: zooming ? 325 : 890,
+            };
+            travel = camera.zoom;
+            canvas.dataset.moving = 'true';
+        }
+        publish();
     }
     const events = new AbortController();
     const options = { signal: events.signal };
-    let start;
+    const pointers = new Map();
+    let drag;
+    function gesture() {
+        const [a, b] = pointers.values();
+        if (!a) return;
+        drag = {
+            x: a.x,
+            y: a.y,
+            yaw,
+            pitch,
+            zoom,
+            gap: b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 0,
+        };
+    }
     canvas.addEventListener(
         'pointerdown',
         event => {
-            if (!event.isPrimary || event.button !== 0) return;
+            if (event.button !== 0 || pointers.size > 1) return;
             canvas.setPointerCapture(event.pointerId);
-            start = { x: event.clientX, y: event.clientY, yaw, pitch };
+            pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            drifting = pointers.size > 1;
+            gesture();
         },
         options
     );
     canvas.addEventListener(
         'pointermove',
         event => {
-            if (!start || !canvas.hasPointerCapture(event.pointerId)) return;
-            yaw = clamp(
-                start.yaw - (2 * (event.clientX - start.x)) / canvas.clientWidth,
-                -0.95,
-                0.95
-            );
-            if (event.pointerType !== 'touch')
-                pitch = clamp(
-                    start.pitch + (event.clientY - start.y) / canvas.clientHeight,
-                    0.29,
-                    1.16
-                );
-            invalidate();
+            if (!pointers.has(event.pointerId)) return;
+            pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            const [a, b] = pointers.values();
+            const dx = a.x - drag.x,
+                dy = a.y - drag.y;
+            if (!drifting && Math.hypot(dx, dy) < 5) return;
+            drifting = true;
+            moving = null;
+            travel = null;
+            if (b) {
+                zoom = clamp((drag.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / drag.gap, 0.71, 2.6);
+            } else {
+                mode = target ? 'focus' : 'orbit';
+                yaw = clamp(drag.yaw - (2.6 * dx) / canvas.clientWidth, -1.49, 1.49);
+                pitch = clamp(drag.pitch + (1.66 * dy) / canvas.clientHeight, 0.046, 1.445);
+            }
+            publish();
         },
         options
     );
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
     canvas.addEventListener(
         'pointerup',
         event => {
-            if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+            if (!pointers.has(event.pointerId) || drifting || pointers.size !== 1) return;
             const rect = canvas.getBoundingClientRect();
-            let nearest = -1,
-                best = Infinity;
-            team.forEach(({ id, model }, i) => {
-                point.copy(model.position);
-                point.y += id === 'pipette' ? 0.61 : 1.02;
-                point.project(camera);
-                const d = Math.hypot(
-                    event.clientX - rect.left - (0.5 + point.x / 2) * rect.width,
-                    (event.clientY - rect.top - (0.5 - point.y / 2) * rect.height) * 0.58
-                );
-                if (d < best && d < Math.max(20, rect.height * 0.056 * zoom)) {
-                    best = d;
-                    nearest = i;
-                }
-            });
-            if (nearest !== -1) labels[nearest].click();
+            pointer.set(
+                ((event.clientX - rect.left) * 2) / rect.width - 1,
+                1 - ((event.clientY - rect.top) * 2) / rect.height
+            );
+            raycaster.setFromCamera(pointer, camera);
+            const hit = raycaster.intersectObjects(models, true)[0];
+            if (!hit) return;
+            let root = hit.object;
+            while (root.parent !== scene && root.parent) root = root.parent;
+            labels[models.indexOf(root)]?.click();
         },
         options
     );
     canvas.addEventListener(
         'lostpointercapture',
-        () => {
-            start = null;
+        event => {
+            pointers.delete(event.pointerId);
+            gesture();
         },
         options
     );
-
+    canvas.addEventListener(
+        'wheel',
+        event => {
+            if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+            event.preventDefault();
+            view(event.deltaY > 0 ? 'minus' : 'plus');
+        },
+        { ...options, passive: false }
+    );
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
     const observer = new IntersectionObserver(([entry]) => {
@@ -370,11 +448,19 @@ export async function mountLab(canvas, labels, onLoss) {
         },
         options
     );
-    motion.addEventListener('change', invalidate, options);
+    motion.addEventListener(
+        'change',
+        () => {
+            previous = 0;
+            resize();
+            invalidate();
+        },
+        options
+    );
     canvas.addEventListener(
         'webglcontextlost',
         () => {
-            active = false;
+            lost = true;
             cancelAnimationFrame(frame);
             resizeObserver.disconnect();
             observer.disconnect();
@@ -384,30 +470,30 @@ export async function mountLab(canvas, labels, onLoss) {
         },
         options
     );
-
     return {
         update(data, agentId, playing) {
             const initial = lastTick < 0;
             if (lastTick === data.labClock && running === playing && agentId === selected.id)
                 return;
-            const reset = initial || data.labClock === 0;
+            if (lastTick !== data.labClock || running !== playing) {
+                room.setExperiment?.(data, !initial && playing && !motion.matches);
+            }
             if (lastTick !== data.labClock) {
-                const points = positions(data);
-                for (const agent of team)
-                    agent.move(
-                        points.get(agent.id),
-                        reset || !active || !playing || motion.matches
-                    );
+                if (data.labClock === 0) time = 0;
+                else if (!playing || motion.matches) time = data.labClock * 8.5;
                 lastTick = data.labClock;
+                experiment = data.currentExperiment?.leadAgentId;
+                speaker = data.conversations?.[0]?.from;
             }
             selected = team.find(agent => agent.id === agentId) || team[0];
-            halo.material.color.set(
-                data.agents.find(agent => agent.id === agentId)?.color || 0xff674f
-            );
-            if (running !== playing) previous = 0;
-            running = playing;
+            if (running !== playing) {
+                previous = 0;
+                running = playing;
+                if (!initial && active) resize();
+            }
             if (initial && active) {
                 resize();
+                publish();
                 cancelAnimationFrame(frame);
                 draw(performance.now());
             } else invalidate();
