@@ -1,20 +1,25 @@
 import chalk from 'chalk';
-import { readAllTeamContexts, readTeamContext, resolveTeamName } from '../lib/team-scanner';
+import { readAllTeamContexts, readTeamContext, resolveTeamName, TeamContext } from '../lib/team-scanner';
 import { getAllTasks } from '../lib/queue-manager';
 
-export function status(team?: string): void {
-  if (!team || team === 'all') {
-    showAllStatus();
+export function status(team: string | undefined, options: { json?: boolean }): void {
+  const teamName = team === undefined || team.toLowerCase() === 'all' ? undefined : resolveTeamName(team);
+  const tasks = getAllTasks(teamName);
+  const context = teamName && readTeamContext(teamName);
+  if (teamName && !context) throw new Error(`No context found for team: ${teamName}`);
+
+  const contexts = context ? [context] : readAllTeamContexts();
+  if (options.json) {
+    console.log(JSON.stringify({ teams: contexts, queue: tasks }, null, 2));
+  } else if (context) {
+    showTeamStatus(context, tasks);
   } else {
-    showTeamStatus(team);
+    showAllStatus(contexts, tasks);
   }
 }
 
-function showAllStatus(): void {
+function showAllStatus(contexts: TeamContext[], tasks: ReturnType<typeof getAllTasks>): void {
   console.log(chalk.bold.red('\n  FUSE CREATINE — Status Overview\n'));
-
-  const contexts = readAllTeamContexts();
-  const tasks = getAllTasks();
 
   // Queue summary
   console.log(chalk.bold('  Queue:') + ` ${tasks.pending.length} pending · ${tasks.active.length} active · ${tasks.completed.length} completed\n`);
@@ -32,6 +37,10 @@ function showAllStatus(): void {
   // Team statuses
   console.log(chalk.bold('  Teams:\n'));
 
+  const preview = (line: string, size: number) => {
+    const text = line.replace(/\*\*/g, '');
+    return text.length > size ? text.slice(0, size - 1).trimEnd() + '…' : text;
+  };
   const codeWidth = 5;
   const labelWidth = 16;
 
@@ -40,13 +49,13 @@ function showAllStatus(): void {
     const statusIcon = hasBlockers ? chalk.yellow('⚠') : chalk.green('✓');
     const code = chalk.gray(`[${ctx.code}]`.padEnd(codeWidth));
     const label = ctx.label.padEnd(labelWidth);
-    const state = ctx.currentState.split('\n')[0].substring(0, 60);
+    const state = preview(ctx.currentState.split('\n')[0], 60);
 
     console.log(`  ${statusIcon} ${code} ${chalk.bold(label)} ${chalk.gray(state)}`);
 
     if (hasBlockers) {
       for (const blocker of ctx.blockers) {
-        console.log(chalk.yellow(`           ↳ ${blocker.substring(0, 70)}`));
+        console.log(chalk.yellow(`           ↳ ${preview(blocker, 70)}`));
       }
     }
   }
@@ -54,22 +63,7 @@ function showAllStatus(): void {
   console.log();
 }
 
-function showTeamStatus(teamInput: string): void {
-  const teamName = resolveTeamName(teamInput);
-
-  if (!teamName) {
-    console.log(chalk.red(`  Unknown team: "${teamInput}"`));
-    console.log(chalk.gray('  Available teams: developers, product, marketing, sales, branding, legal, comms, digital-content, rnd'));
-    return;
-  }
-
-  const ctx = readTeamContext(teamName);
-
-  if (!ctx) {
-    console.log(chalk.red(`  No context found for team: ${teamName}`));
-    return;
-  }
-
+function showTeamStatus(ctx: TeamContext, tasks: ReturnType<typeof getAllTasks>): void {
   console.log(chalk.bold.red(`\n  ${ctx.label} Team`) + chalk.gray(` [${ctx.code}]`) + chalk.gray(` · ${ctx.orchestrationMode} mode · Updated ${ctx.lastUpdated}\n`));
 
   console.log(chalk.bold('  Current State:'));
@@ -100,8 +94,7 @@ function showTeamStatus(teamInput: string): void {
   }
 
   // Show team tasks from queue
-  const tasks = getAllTasks();
-  const teamTasks = [...tasks.pending, ...tasks.active].filter(t => t.team === teamName);
+  const teamTasks = [...tasks.pending, ...tasks.active];
   if (teamTasks.length > 0) {
     console.log(chalk.bold('  Queued Tasks:'));
     for (const task of teamTasks) {

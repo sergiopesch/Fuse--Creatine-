@@ -1,7 +1,7 @@
 import chalk from 'chalk';
-import { gitSync, gitStatus } from '../lib/git-utils';
+import { gitStatus, gitAdd, gitCommit, gitPush } from '../lib/git-utils';
 
-export function sync(options: { message?: string }): void {
+export function sync(options: { message?: string; push?: boolean }): void {
   console.log(chalk.bold.red('\n  FUSE CREATINE — Sync\n'));
 
   // Check status first
@@ -20,9 +20,8 @@ export function sync(options: { message?: string }): void {
 
   console.log(chalk.gray(`  Committing: "${message}"\n`));
 
-  const result = gitSync(message);
-
-  console.log(`  Commit: ${result.commit}`);
-  console.log(`  Push:   ${result.push}`);
+  gitAdd();
+  console.log('  Commit: ' + gitCommit(message));
+  if (options.push !== false) console.log('  Push:   ' + gitPush());
   console.log();
 }

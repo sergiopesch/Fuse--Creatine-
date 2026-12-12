@@ -274,7 +274,7 @@ const PasskeyAuth = (() => {
             }
         } catch (error) {
             if (error.message.includes('Failed to fetch')) {
-                throw new Error('Cannot connect to server. Please check your connection.');
+                throw new Error('Cannot connect to server. Please check your connection.', { cause: error });
             }
             throw error;
         }
@@ -324,13 +324,13 @@ const PasskeyAuth = (() => {
             });
         } catch (error) {
             if (error.name === 'NotAllowedError') {
-                throw new Error('Passkey creation was cancelled');
+                throw new Error('Passkey creation was cancelled', { cause: error });
             }
             if (error.name === 'InvalidStateError') {
-                throw new Error('This passkey is already registered');
+                throw new Error('This passkey is already registered', { cause: error });
             }
             if (error.name === 'NotSupportedError') {
-                throw new Error('Your device does not support passkeys');
+                throw new Error('Your device does not support passkeys', { cause: error });
             }
             throw error;
         }
@@ -425,7 +425,7 @@ const PasskeyAuth = (() => {
             }
         } catch (error) {
             if (error.message.includes('Failed to fetch')) {
-                throw new Error('Cannot connect to server. Please check your connection.');
+                throw new Error('Cannot connect to server. Please check your connection.', { cause: error });
             }
             throw error;
         }
@@ -463,10 +463,10 @@ const PasskeyAuth = (() => {
             });
         } catch (error) {
             if (error.name === 'NotAllowedError') {
-                throw new Error('Authentication was cancelled');
+                throw new Error('Authentication was cancelled', { cause: error });
             }
             if (error.name === 'InvalidStateError') {
-                throw new Error('No passkey found. Please register first.');
+                throw new Error('No passkey found. Please register first.', { cause: error });
             }
             throw error;
         }

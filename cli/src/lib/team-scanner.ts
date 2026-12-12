@@ -23,7 +23,7 @@ function extractSection(content: string, heading: string): string {
 function extractListItems(section: string): string[] {
   const lines = section.split('\n');
   return lines
-    .filter(line => line.match(/^[-*\[\]✅⚠️🔄⏳]\s|^\d+\.\s/))
+    .filter(line => /^[-*✅⚠️🔄⏳]\s|^\d+\.\s/u.test(line) && !/^[-*]\s+\[x\]/i.test(line))
     .map(line => line.replace(/^[-*]\s*(\[.\])?\s*/, '').replace(/^\d+\.\s*/, '').trim())
     .filter(Boolean);
 }
@@ -49,10 +49,7 @@ export function readTeamContext(team: TeamName): TeamContext | null {
   const currentState = extractSection(content, 'Current State');
   const activeWork = extractListItems(extractSection(content, 'Active Work'));
   const blockersSection = extractSection(content, 'Blockers');
-  const blockers = blockersSection
-    .split('\n')
-    .filter(line => line.startsWith('- **'))
-    .map(line => line.replace(/^- /, '').trim());
+  const blockers = extractListItems(blockersSection);
   const prioritiesSection = extractSection(content, 'Priorities');
   const priorities = extractListItems(prioritiesSection);
 
@@ -88,8 +85,8 @@ export function readTeamFile(team: TeamName, filename: string): string | null {
   return fs.readFileSync(filePath, 'utf-8');
 }
 
-export function resolveTeamName(input: string): TeamName | null {
-  const lower = input.toLowerCase();
+export function resolveTeamName(input: string): TeamName {
+  const lower = input.trim().toLowerCase();
 
   // Exact match
   if (TEAMS.includes(lower as TeamName)) {
@@ -103,10 +100,6 @@ export function resolveTeamName(input: string): TeamName | null {
     }
   }
 
-  // Partial match
-  const match = TEAMS.find(t => t.startsWith(lower));
-  if (match) return match;
-
   // Label match
   for (const team of TEAMS) {
     if (TEAM_LABELS[team].toLowerCase() === lower) {
@@ -114,5 +107,10 @@ export function resolveTeamName(input: string): TeamName | null {
     }
   }
 
-  return null;
+  const matches = TEAMS.filter(t => t.startsWith(lower));
+  if (matches.length === 1) return matches[0];
+  if (lower && matches.length > 1) {
+    throw new Error(`Ambiguous team "${input}". Choose ${matches.join(' or ')}.`);
+  }
+  throw new Error(`Unknown team "${input}". Available teams: ${TEAMS.join(', ')}.`);
 }

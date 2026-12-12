@@ -1,8 +1,7 @@
 {
   "name": "fuse",
   "version": "1.0.0",
-  "description": "Britain's first coffee-optimized creatine with Instant Fusion Technology.",
-  "main": "index.js",
+  "description": "FUSE Creatine research website, simulation and CEO console",
   "workspaces": [
     "cli"
   ],
@@ -11,15 +10,19 @@
     "test:integration": "node scripts/test-signup-integration.js",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "lint": "eslint js/ api/ --ext .js",
+    "lint": "eslint js/ api/ scripts/dev.js scripts/build.js scripts/public-files.js scripts/test-signup-integration.js e2e/ playwright.config.js --ext .js",
     "lint:fix": "eslint js/ api/ --ext .js --fix",
-    "ci": "npm run lint && npm test",
+    "ci": "npm run lint && npm run build && npm test -- --runInBand && npm run test:cli",
     "format": "prettier --write \"js/**/*.js\" \"api/**/*.js\"",
     "format:check": "prettier --check \"js/**/*.js\" \"api/**/*.js\"",
     "fuse": "cd cli && npx ts-node src/index.ts",
     "fuse:build": "cd cli && npm run build",
     "fuse:status": "cd cli && npx ts-node src/index.ts status all",
-    "fuse:queue": "cd cli && npx ts-node src/index.ts queue list"
+    "fuse:queue": "cd cli && npx ts-node src/index.ts queue list",
+    "dev": "node --watch scripts/dev.js",
+    "build": "node scripts/build.js",
+    "test:cli": "npm run fuse:build && node --test cli/test/*.cjs",
+    "test:browser": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -34,15 +37,34 @@
   },
   "homepage": "https://github.com/sergiopesch/Fuse--Creatine-#readme",
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1048.0",
-    "@aws-sdk/lib-dynamodb": "^3.1048.0",
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
     "@simplewebauthn/server": "^13.2.2",
-    "@upstash/redis": "^1.36.1",
-    "@vercel/blob": "^2.0.1"
+    "@upstash/redis": "^1.41.1",
+    "@vercel/blob": "^2.9.0"
   },
   "devDependencies": {
-    "eslint": "^8.57.0",
-    "jest": "^29.7.0",
-    "prettier": "^3.2.5"
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66.0",
+    "eslint": "^10.17.0",
+    "express": "5.3.0",
+    "globals": "^17.15.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.2"
+  },
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "overrides": {
+    "cross-spawn@^7.0.0": "^7.1.1",
+    "@vercel/cli-config": {
+      "zod": "^4.6.6"
+    },
+    "glob": "^15.0.3",
+    "test-exclude": {
+      "minimatch": "^11.0.12"
+    }
   }
 }

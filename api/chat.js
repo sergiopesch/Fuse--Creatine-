@@ -10,15 +10,14 @@
 
 const { recordUsage, estimateTokens } = require('./_lib/cost-tracker');
 const { resilientFetch } = require('./_lib/circuit-breaker');
-// Import shared utilities to avoid code duplication
 const {
-    getClientIp: securityGetClientIp,
+    checkRateLimit,
+    getClientIp,
     getCorsOrigin,
+    getRequestHost,
     setSecurityHeaders,
 } = require('./_lib/security');
-
-const DEFAULT_OPENAI_MODEL = 'gpt-5-mini';
-const DEFAULT_ANTHROPIC_MODEL = 'claude-3-5-haiku-latest';
+const { resolveChatConfig } = require('./_lib/public-config');
 
 // ============================================================================
 // SECURITY LAYER 1: PROMPT INJECTION DETECTION PATTERNS
@@ -590,61 +589,6 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_LENGTH = 10;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 const RATE_LIMIT_MAX_REQUESTS = 20; // 20 requests per minute per IP
-const RATE_LIMIT_MAX_ENTRIES = 2000;
-
-// Rate limiting store
-const rateLimitStore = new Map();
-
-function resolveChatConfig() {
-    const configuredProvider = process.env.FUSE_CHAT_PROVIDER?.trim().toLowerCase();
-    const provider = configuredProvider || (process.env.OPENAI_API_KEY ? 'openai' : 'anthropic');
-    const model =
-        process.env.FUSE_CHAT_MODEL?.trim() ||
-        (provider === 'openai' ? DEFAULT_OPENAI_MODEL : DEFAULT_ANTHROPIC_MODEL);
-    const apiKey =
-        provider === 'openai'
-            ? process.env.OPENAI_API_KEY?.trim()
-            : process.env.ANTHROPIC_API_KEY?.trim();
-
-    return { provider, model, apiKey };
-}
-
-function validateProviderConfig({ provider, apiKey }) {
-    if (provider !== 'openai' && provider !== 'anthropic') {
-        return {
-            valid: false,
-            code: 'SERVICE_UNAVAILABLE',
-            message: `Unsupported chat provider: ${provider}`,
-        };
-    }
-
-    if (!apiKey) {
-        const envName = provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY';
-        return {
-            valid: false,
-            code: 'SERVICE_UNAVAILABLE',
-            message: `${envName} not configured`,
-        };
-    }
-
-    if (provider === 'openai' && !apiKey.startsWith('sk-')) {
-        return {
-            valid: false,
-            code: 'SERVICE_UNAVAILABLE',
-            message: 'Invalid OPENAI_API_KEY format. Expected sk-* prefix.',
-        };
-    }
-
-    if (provider === 'anthropic' && !apiKey.startsWith('sk-ant-')) {
-        return {
-            valid: false,
-            code: 'SERVICE_UNAVAILABLE',
-            message: 'Invalid ANTHROPIC_API_KEY format. Expected sk-ant-* prefix.',
-        };
-    }
-
-    return { valid: true };
-}
 
 function buildProviderRequest({ provider, model, apiKey, messages }) {
     if (provider === 'openai') {
@@ -659,6 +603,7 @@ function buildProviderRequest({ provider, model, apiKey, messages }) {
                 body: JSON.stringify({
                     model,
                     instructions: FUSE_KNOWLEDGE,
+                    store: false,
                     input: messages,
                     reasoning: { effort: 'minimal' },
                     text: { verbosity: 'low' },
@@ -690,29 +635,25 @@ function buildProviderRequest({ provider, model, apiKey, messages }) {
 function extractAssistantMessage(data, provider) {
     if (provider === 'openai') {
         if (typeof data?.output_text === 'string' && data.output_text.trim()) {
-            return data.output_text;
+            return data.output_text.trim();
         }
 
-        const textParts = [];
-        for (const item of data?.output || []) {
-            if (item.type !== 'message') continue;
-            for (const part of item.content || []) {
-                if (part.type === 'output_text' && typeof part.text === 'string') {
-                    textParts.push(part.text);
-                } else if (typeof part.text === 'string') {
-                    textParts.push(part.text);
-                }
-            }
-        }
-        return textParts.join('\n').trim();
+        if (!Array.isArray(data?.output)) return '';
+        return data.output
+            .filter(item => item?.type === 'message' && Array.isArray(item.content))
+            .flatMap(item => item.content)
+            .filter(part => part?.type === 'output_text' && typeof part.text === 'string')
+            .map(part => part.text)
+            .join('\n')
+            .trim();
     }
 
-    const firstContent = data?.content?.[0];
-    if (firstContent?.type === 'text' && typeof firstContent.text === 'string') {
-        return firstContent.text;
-    }
-
-    return '';
+    if (!Array.isArray(data?.content)) return '';
+    return data.content
+        .filter(part => part?.type === 'text' && typeof part.text === 'string')
+        .map(part => part.text)
+        .join('\n')
+        .trim();
 }
 
 function getUsageTokens(data) {
@@ -723,48 +664,6 @@ function getUsageTokens(data) {
 }
 
 /**
- * Get client IP from request
- * Uses shared utility from security module
- */
-const getClientIp = securityGetClientIp;
-
-/**
- * Prune old entries from rate limit store
- */
-function pruneRateLimitStore(now) {
-    if (rateLimitStore.size <= RATE_LIMIT_MAX_ENTRIES) return;
-    for (const [key, entry] of rateLimitStore.entries()) {
-        if (!entry || !entry.lastSeen || now - entry.lastSeen > RATE_LIMIT_WINDOW_MS) {
-            rateLimitStore.delete(key);
-        }
-        if (rateLimitStore.size <= RATE_LIMIT_MAX_ENTRIES) break;
-    }
-}
-
-/**
- * Check rate limit for a given key
- */
-function checkRateLimit(key, limit, windowMs) {
-    const now = Date.now();
-    const entry = rateLimitStore.get(key);
-    const timestamps = entry ? entry.timestamps : [];
-    const cutoff = now - windowMs;
-    const recent = timestamps.filter(ts => ts > cutoff);
-
-    if (recent.length >= limit) {
-        rateLimitStore.set(key, { timestamps: recent, lastSeen: now });
-        pruneRateLimitStore(now);
-        const retryAfterMs = recent[0] + windowMs - now;
-        return { limited: true, retryAfterMs };
-    }
-
-    recent.push(now);
-    rateLimitStore.set(key, { timestamps: recent, lastSeen: now });
-    pruneRateLimitStore(now);
-    return { limited: false, retryAfterMs: 0 };
-}
-
-/**
  * Validate message content
  */
 function validateMessage(content) {
@@ -772,13 +671,13 @@ function validateMessage(content) {
         return { valid: false, error: 'Message must be a string' };
     }
 
-    const trimmed = content.trim();
+    const trimmed = sanitizeInput(content);
 
     if (trimmed.length === 0) {
         return { valid: false, error: 'Message cannot be empty' };
     }
 
-    if (trimmed.length > MAX_MESSAGE_LENGTH) {
+    if (content.length > MAX_MESSAGE_LENGTH) {
         return {
             valid: false,
             error: `Message too long. Maximum ${MAX_MESSAGE_LENGTH} characters allowed.`,
@@ -797,6 +696,7 @@ function validateHistory(history) {
     }
 
     return history
+        .slice(-MAX_HISTORY_LENGTH)
         .filter(
             msg =>
                 msg &&
@@ -806,21 +706,18 @@ function validateHistory(history) {
                 msg.content.trim().length > 0 &&
                 msg.content.length <= MAX_MESSAGE_LENGTH
         )
-        .slice(-MAX_HISTORY_LENGTH)
         .map(msg => ({
             role: msg.role,
-            content: msg.content.trim(),
-        }));
+            content: sanitizeInput(msg.content),
+        }))
+        .filter(msg => msg.content);
 }
 
 /**
  * Main handler
  */
 module.exports = async (req, res) => {
-    const requestHost = Array.isArray(req.headers['x-forwarded-host'])
-        ? req.headers['x-forwarded-host'][0]
-        : req.headers['x-forwarded-host'] || req.headers.host || '';
-    const origin = getCorsOrigin(req.headers.origin, requestHost);
+    const origin = getCorsOrigin(req.headers.origin, getRequestHost(req));
     setSecurityHeaders(res, origin, 'POST, OPTIONS');
 
     // Handle preflight
@@ -834,6 +731,10 @@ module.exports = async (req, res) => {
             error: 'Method not allowed',
             code: 'METHOD_NOT_ALLOWED',
         });
+    }
+
+    if (req.headers.origin && !origin) {
+        return res.status(403).json({ error: 'Origin not allowed', code: 'CORS_ERROR' });
     }
 
     // Rate limiting
@@ -850,20 +751,6 @@ module.exports = async (req, res) => {
             error: 'Too many requests. Please slow down and try again.',
             code: 'RATE_LIMITED',
             retryAfter: Math.ceil(rateLimit.retryAfterMs / 1000),
-        });
-    }
-
-    const chatConfig = resolveChatConfig();
-    const providerValidation = validateProviderConfig(chatConfig);
-    if (!providerValidation.valid) {
-        console.error('[Chat API] Provider configuration error:', {
-            provider: chatConfig.provider,
-            model: chatConfig.model,
-            message: providerValidation.message,
-        });
-        return res.status(503).json({
-            error: 'Chat service is temporarily unavailable. Please try again later.',
-            code: providerValidation.code,
         });
     }
 
@@ -895,15 +782,19 @@ module.exports = async (req, res) => {
             });
         }
 
-        // ================================================================
-        // SECURITY CHECK: Analyze input for threats before LLM processing
-        // ================================================================
+        const chatConfig = resolveChatConfig();
+        if (!chatConfig.configured) {
+            return res.status(503).json({
+                error: 'Chat service is temporarily unavailable. Please try again later.',
+                code: 'SERVICE_UNAVAILABLE',
+            });
+        }
+
         const securityCheck = performSecurityCheck(validation.content);
 
         // If threat detected, respond without calling LLM
         if (!securityCheck.safe) {
             console.warn('[Security] Blocked request:', {
-                ip: clientIp,
                 threatLevel: securityCheck.threatLevel,
                 reason: securityCheck.reason,
                 shouldTerminate: securityCheck.shouldTerminate,
@@ -922,6 +813,11 @@ module.exports = async (req, res) => {
 
         // Build conversation with validated history
         const validatedHistory = validateHistory(conversationHistory);
+        // The browser may already have appended the pending user turn to history.
+        const last = validatedHistory.at(-1);
+        if (last?.role === 'user' && last.content === securityCheck.sanitizedInput) {
+            validatedHistory.pop();
+        }
 
         // Also check conversation history for injection attempts (multi-turn attacks)
         for (const historyMsg of validatedHistory) {
@@ -964,10 +860,11 @@ module.exports = async (req, res) => {
                 circuitOptions: {
                     failureThreshold: 5,
                     resetTimeoutMs: 30000,
-                    requestTimeoutMs: 15000,
+                    requestTimeoutMs: 13000,
                 },
+                timeoutMs: 11000,
                 retryOptions: {
-                    maxRetries: 2,
+                    maxRetries: 1,
                     shouldRetry: error => {
                         // Retry on network errors and 5xx, not on 4xx
                         if (error.message?.includes('timeout')) return true;
@@ -980,8 +877,8 @@ module.exports = async (req, res) => {
                     code: 'CIRCUIT_OPEN',
                 },
             });
-        } catch (circuitError) {
-            console.error('[Chat API] Circuit breaker error:', circuitError.message);
+        } catch {
+            console.error('[Chat API] Provider request failed.');
 
             // Record failed usage
             recordUsage({
@@ -1003,26 +900,11 @@ module.exports = async (req, res) => {
 
         // Handle API errors
         if (!response.ok) {
-            const errorText =
-                typeof response.text === 'function'
-                    ? await response.text()
-                    : JSON.stringify(response);
-            let errorData;
-            try {
-                errorData = JSON.parse(errorText);
-            } catch {
-                errorData = { raw: errorText };
-            }
-
+            // Provider error bodies may contain credentials or user messages.
             const responseStatus = response.status || 503;
-
             console.error('[Chat API] Provider API error:', {
                 provider: chatConfig.provider,
-                model: chatConfig.model,
                 status: responseStatus,
-                statusText: response.statusText,
-                error: errorData,
-                keyPrefix: chatConfig.apiKey.substring(0, 10) + '...',
             });
 
             // Record failed usage
@@ -1049,11 +931,16 @@ module.exports = async (req, res) => {
                         error: 'Invalid request. Please try rephrasing your message.',
                         code: 'BAD_REQUEST',
                     });
-                case 429:
+                case 429: {
+                    const retryAfter = response.headers?.get('retry-after');
+                    if (retryAfter && /^\d{1,6}$/.test(retryAfter)) {
+                        res.setHeader('Retry-After', retryAfter);
+                    }
                     return res.status(429).json({
                         error: 'Service is busy. Please try again in a moment.',
                         code: 'API_RATE_LIMITED',
                     });
+                }
                 case 500:
                 case 502:
                 case 503:
@@ -1070,18 +957,17 @@ module.exports = async (req, res) => {
         }
 
         // Parse and validate response
-        const data = await response.json();
+        let data;
+        try {
+            data = await response.json();
+        } catch {
+            data = null;
+        }
         const assistantMessage = extractAssistantMessage(data, chatConfig.provider);
 
         // Validate response structure
         if (!assistantMessage) {
-            console.error('[Chat API] Invalid response structure:', {
-                provider: chatConfig.provider,
-                hasData: !!data,
-                hasOutputText: typeof data?.output_text === 'string',
-                contentLength: data?.content?.length,
-                outputLength: data?.output?.length,
-            });
+            console.error('[Chat API] Invalid provider response.');
 
             return res.status(503).json({
                 error: 'Received an invalid response. Please try again.',
@@ -1124,11 +1010,7 @@ module.exports = async (req, res) => {
             role: 'assistant',
         });
     } catch (error) {
-        console.error('[Chat API] Unexpected error:', {
-            name: error.name,
-            message: error.message,
-            stack: error.stack,
-        });
+        console.error('[Chat API] Unexpected error.');
 
         // Check for network/fetch errors
         if (error.name === 'TypeError' && error.message.includes('fetch')) {

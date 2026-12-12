@@ -15,25 +15,26 @@ const {
     ALLOWED_ORIGINS,
     createSecuredHandler,
     addAuditEntry,
-    getCorsOrigin,
+    getHeaderValue,
     getRequestHost,
 } = require('./_lib/security');
+const { createHeaderFingerprint } = require('./_lib/biometric-utils');
 const { createRedisClient } = require('./_lib/redis-client');
 
 // ============================================================================
 // CONFIGURATION
 // ============================================================================
 
-const CEO_EMAIL = process.env.CEO_EMAIL || 'speschiera@gmail.com';
+const CEO_EMAIL = process.env.CEO_EMAIL?.trim();
 const SESSION_SECRET = process.env.ENCRYPTION_KEY || null;
 const RESEND_API_KEY = process.env.RESEND_API_KEY || null;
 
 const CONFIG = {
-    TOKEN_EXPIRY_SECONDS: 900,           // 15 minutes
-    TOKEN_LENGTH: 48,                     // bytes (96 hex chars)
+    TOKEN_EXPIRY_SECONDS: 900, // 15 minutes
+    TOKEN_LENGTH: 48, // bytes (96 hex chars)
     REDIS_PREFIX: 'magic:token:',
-    SESSION_DURATION: 30 * 60 * 1000,    // 30 minutes
-    RATE_LIMIT: { limit: 5, windowMs: 300000 }
+    SESSION_DURATION: 30 * 60 * 1000, // 30 minutes
+    RATE_LIMIT: { limit: 5, windowMs: 300000 },
 };
 
 // Initialize Redis (required for magic links to work)
@@ -66,8 +67,8 @@ async function storeToken(token) {
             JSON.stringify({ createdAt: Date.now() })
         );
         return true;
-    } catch (error) {
-        console.error('[MagicLink] Failed to store token:', error.message);
+    } catch {
+        console.error('[MagicLink] Failed to store token.');
         return false;
     }
 }
@@ -76,8 +77,8 @@ async function deleteToken(token) {
     if (!redis || !token) return;
     try {
         await redis.del(`${CONFIG.REDIS_PREFIX}${token}`);
-    } catch (error) {
-        console.error('[MagicLink] Failed to delete token:', error.message);
+    } catch {
+        console.error('[MagicLink] Failed to delete token.');
     }
 }
 
@@ -86,18 +87,8 @@ async function deleteToken(token) {
  * Returns true if valid, false otherwise
  */
 async function consumeToken(token) {
-    if (!redis) return false;
-    try {
-        const key = `${CONFIG.REDIS_PREFIX}${token}`;
-        const data = await redis.get(key);
-        if (!data) return false;
-        // Delete immediately (one-time use)
-        await redis.del(key);
-        return true;
-    } catch (error) {
-        console.error('[MagicLink] Token verification failed:', error.message);
-        return false;
-    }
+    // Atomic read-and-delete prevents concurrent requests consuming the same link.
+    return Boolean(await redis.getdel(`${CONFIG.REDIS_PREFIX}${token}`));
 }
 
 // ============================================================================
@@ -107,14 +98,13 @@ async function consumeToken(token) {
 /**
  * Generate a signed session token
  */
-function generateSessionToken() {
-    if (!SESSION_SECRET) return null;
-
+function generateSessionToken(req) {
     const payload = {
         issuedAt: Date.now(),
         expiresAt: Date.now() + CONFIG.SESSION_DURATION,
         nonce: crypto.randomBytes(16).toString('hex'),
         authMethod: 'magic-link',
+        deviceFingerprint: createHeaderFingerprint(req),
     };
 
     const data = JSON.stringify(payload);
@@ -131,19 +121,11 @@ function generateSessionToken() {
  * Send magic link email via Resend
  */
 async function sendEmail(magicLinkUrl) {
-    if (!RESEND_API_KEY) {
-        if (process.env.NODE_ENV !== 'production') {
-            console.log('[MagicLink] DEV MODE — Magic link URL:', magicLinkUrl);
-            return { sent: true };
-        }
-        console.warn('[MagicLink] RESEND_API_KEY not set — cannot send email');
-        return { sent: false, reason: 'RESEND_API_KEY not configured' };
-    }
-
     try {
         const fromEmail = process.env.RESEND_FROM_EMAIL || 'FUSE <onboarding@resend.dev>';
         const response = await fetch('https://api.resend.com/emails', {
             method: 'POST',
+            signal: AbortSignal.timeout(8000),
             headers: {
                 Authorization: `Bearer ${RESEND_API_KEY}`,
                 'Content-Type': 'application/json',
@@ -170,17 +152,12 @@ async function sendEmail(magicLinkUrl) {
         });
 
         if (!response.ok) {
-            const err = await response.json().catch(() => ({}));
-            console.error('[MagicLink] Resend error:', response.status, err);
-            const detail = err.message || err.name || `Resend API ${response.status}`;
-            return { sent: false, reason: `Email provider error: ${detail}` };
+            console.error('[MagicLink] Email provider returned status', response.status);
         }
-
-        console.log('[MagicLink] Email sent to:', CEO_EMAIL);
-        return { sent: true };
-    } catch (error) {
-        console.error('[MagicLink] Email failed:', error.message);
-        return { sent: false, reason: `Email send exception: ${error.message}` };
+        return { sent: response.ok };
+    } catch {
+        console.error('[MagicLink] Email request failed.');
+        return { sent: false };
     }
 }
 
@@ -192,24 +169,17 @@ function normalizeConfiguredOrigin(value) {
     if (!value) return null;
     try {
         const url = new URL(value.startsWith('http') ? value : `https://${value}`);
-        return url.origin;
+        if (
+            url.protocol === 'https:' ||
+            (process.env.NODE_ENV !== 'production' &&
+                url.protocol === 'http:' &&
+                ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+        ) {
+            return url.origin;
+        }
+        return null;
     } catch {
         return null;
-    }
-}
-
-function isTrustedMagicLinkOrigin(origin) {
-    if (ALLOWED_ORIGINS.includes(origin)) return true;
-    try {
-        const { hostname } = new URL(origin);
-        return (
-            hostname === 'localhost' ||
-            hostname === '127.0.0.1' ||
-            hostname === '::1' ||
-            hostname.endsWith('.vercel.app')
-        );
-    } catch {
-        return false;
     }
 }
 
@@ -222,19 +192,20 @@ function resolveOrigin(req) {
     );
     if (configuredOrigin) return configuredOrigin;
 
-    if (req.headers.origin) {
-        const origin = getCorsOrigin(req.headers.origin, getRequestHost(req));
-        if (origin) return origin;
+    // Only explicitly trusted destinations may receive a sign-in token.
+    const proto = (getHeaderValue(req.headers['x-forwarded-proto']) || 'https')
+        .split(',')[0]
+        .trim();
+    const origin = normalizeConfiguredOrigin(
+        req.headers.origin || `${proto}://${getRequestHost(req)}`
+    );
+    if (
+        origin &&
+        (ALLOWED_ORIGINS.includes(origin) ||
+            (process.env.NODE_ENV !== 'production' && origin === 'http://127.0.0.1:3000'))
+    ) {
+        return origin;
     }
-
-    const proto = (req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-    const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
-    const requestOrigin = `${proto}://${Array.isArray(host) ? host[0] : host}`;
-
-    if (isTrustedMagicLinkOrigin(requestOrigin)) {
-        return requestOrigin;
-    }
-
     throw new Error('Unable to resolve a trusted magic link origin');
 }
 
@@ -247,15 +218,22 @@ const magicLinkHandler = async (req, res, { clientIp, validatedBody }) => {
     const { action } = body;
 
     if (!action || !['send', 'verify'].includes(action)) {
-        return res.status(400).json({ success: false, error: 'Invalid action. Use "send" or "verify".' });
+        return res
+            .status(400)
+            .json({ success: false, error: 'Invalid action. Use "send" or "verify".' });
     }
 
-    // ── SEND ────────────────────────────────────────────────────────────
-    if (action === 'send') {
-        if (!redis) {
-            return res.status(503).json({ success: false, error: 'Magic links require Redis. Please configure Upstash Redis REST env vars.' });
-        }
+    if (
+        !redis ||
+        (SESSION_SECRET?.trim().length || 0) < 32 ||
+        (action === 'send' && (!RESEND_API_KEY?.trim() || !CEO_EMAIL))
+    ) {
+        return res
+            .status(503)
+            .json({ success: false, error: 'Magic links are temporarily unavailable.' });
+    }
 
+    if (action === 'send') {
         const token = generateToken();
         const stored = await storeToken(token);
         if (!stored) {
@@ -283,7 +261,7 @@ const magicLinkHandler = async (req, res, { clientIp, validatedBody }) => {
             action: 'MAGIC_LINK_SENT',
             ip: clientIp,
             success: emailResult.sent,
-            endpoint: '/api/magic-link'
+            endpoint: '/api/magic-link',
         });
 
         if (!emailResult.sent) {
@@ -311,15 +289,18 @@ const magicLinkHandler = async (req, res, { clientIp, validatedBody }) => {
     if (action === 'verify') {
         const token = typeof body.token === 'string' ? body.token.trim() : '';
 
-        if (!token || token.length < 32) {
+        if (token.length !== CONFIG.TOKEN_LENGTH * 2 || !/^[0-9a-f]+$/.test(token)) {
             return res.status(400).json({ success: false, error: 'Invalid token.' });
         }
 
-        if (!redis) {
-            return res.status(503).json({ success: false, error: 'Verification unavailable — Redis not configured.' });
+        let valid;
+        try {
+            valid = await consumeToken(token);
+        } catch {
+            return res
+                .status(503)
+                .json({ success: false, error: 'Verification temporarily unavailable.' });
         }
-
-        const valid = await consumeToken(token);
 
         if (!valid) {
             addAuditEntry({
@@ -335,28 +316,23 @@ const magicLinkHandler = async (req, res, { clientIp, validatedBody }) => {
         }
 
         // Token is valid — generate session
-        const sessionToken = generateSessionToken();
+        const sessionToken = generateSessionToken(req);
 
         addAuditEntry({
             action: 'MAGIC_LINK_VERIFIED',
             ip: clientIp,
             success: true,
             endpoint: '/api/magic-link',
-            authMethod: 'magic-link'
+            authMethod: 'magic-link',
         });
 
-        const response = {
+        return res.status(200).json({
             success: true,
             verified: true,
-            message: 'Magic link verified. Welcome!'
-        };
-
-        if (sessionToken) {
-            response.sessionToken = sessionToken;
-            response.expiresIn = Math.floor(CONFIG.SESSION_DURATION / 1000);
-        }
-
-        return res.status(200).json(response);
+            message: 'Magic link verified. Welcome!',
+            sessionToken,
+            expiresIn: Math.floor(CONFIG.SESSION_DURATION / 1000),
+        });
     }
 
     return res.status(400).json({ success: false, error: 'Invalid action.' });
@@ -366,17 +342,20 @@ const magicLinkHandler = async (req, res, { clientIp, validatedBody }) => {
 // EXPORT
 // ============================================================================
 
-module.exports = createSecuredHandler({
-    requireAuth: false,
-    allowedMethods: ['POST', 'OPTIONS'],
-    validationSchema: {
-        action: { required: true, type: 'string', enum: ['send', 'verify'] },
-        page: { type: 'string' },
-        token: { type: 'string' }
+module.exports = createSecuredHandler(
+    {
+        requireAuth: false,
+        allowedMethods: ['POST', 'OPTIONS'],
+        validationSchema: {
+            action: { required: true, type: 'string', enum: ['send', 'verify'] },
+            page: { type: 'string' },
+            token: { type: 'string' },
+        },
+        rateLimit: {
+            limit: CONFIG.RATE_LIMIT.limit,
+            windowMs: CONFIG.RATE_LIMIT.windowMs,
+            keyPrefix: 'magic-link',
+        },
     },
-    rateLimit: {
-        limit: CONFIG.RATE_LIMIT.limit,
-        windowMs: CONFIG.RATE_LIMIT.windowMs,
-        keyPrefix: 'magic-link'
-    }
-}, magicLinkHandler);
+    magicLinkHandler
+);

@@ -13,35 +13,35 @@ function searchFiles(dir: string, query: string, results: { file: string; matche
 
     if (entry.isDirectory()) {
       searchFiles(fullPath, query, results);
-    } else if (entry.name.endsWith('.md')) {
-      const content = fs.readFileSync(fullPath, 'utf-8');
-      const lowerContent = content.toLowerCase();
-      const lowerQuery = query.toLowerCase();
-
-      if (lowerContent.includes(lowerQuery)) {
-        // Find matching lines
-        const lines = content.split('\n');
-        const matches: string[] = [];
-
-        for (let i = 0; i < lines.length; i++) {
-          if (lines[i].toLowerCase().includes(lowerQuery)) {
-            matches.push(`  L${i + 1}: ${lines[i].trim().substring(0, 80)}`);
-          }
-        }
-
-        const relPath = path.relative(RESEARCH_DIR, fullPath);
-        results.push({ file: `research/${relPath}`, matches: matches.slice(0, 5) });
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      const matches: string[] = [];
+      const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
+      for (const [index, value] of lines.entries()) {
+        const line = value.trim();
+        const hit = line.toLowerCase().indexOf(query);
+        if (hit < 0) continue;
+        // Keep the actual hit visible even in long Markdown paragraphs.
+        const start = Math.max(0, hit - 36);
+        const end = Math.max(start + 100, hit + query.length);
+        const snippet = (start ? '…' : '') + line.slice(start, end) + (end < line.length ? '…' : '');
+        matches.push(`  L${index + 1}: ${snippet}`);
+        if (matches.length === 5) break;
+      }
+      if (matches.length) {
+        results.push({ file: path.relative(RESEARCH_DIR, fullPath), matches });
       }
     }
   }
 }
 
 export function research(query: string): void {
+  query = query.trim();
+  if (!query) throw new Error('Search query must not be blank.');
   console.log(chalk.bold.red(`\n  FUSE CREATINE — Research Search\n`));
   console.log(chalk.gray(`  Searching for: "${query}"\n`));
 
   const results: { file: string; matches: string[] }[] = [];
-  searchFiles(RESEARCH_DIR, query, results);
+  searchFiles(RESEARCH_DIR, query.toLowerCase(), results);
 
   if (results.length === 0) {
     console.log(chalk.yellow('  No results found in research/ folder.\n'));
@@ -51,7 +51,7 @@ export function research(query: string): void {
   console.log(chalk.bold(`  Found ${results.length} file(s):\n`));
 
   for (const result of results) {
-    console.log(chalk.bold(`  📄 ${result.file}`));
+    console.log(chalk.bold(`  📄 research/${result.file}`));
     for (const match of result.matches) {
       console.log(chalk.gray(match));
     }

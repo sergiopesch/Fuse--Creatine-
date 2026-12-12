@@ -46,7 +46,7 @@
         cleanupRegistry.intervals.forEach(id => {
             try {
                 clearInterval(id);
-            } catch (e) {
+            } catch {
                 /* ignore */
             }
         });
@@ -56,7 +56,7 @@
         cleanupRegistry.timeouts.forEach(id => {
             try {
                 clearTimeout(id);
-            } catch (e) {
+            } catch {
                 /* ignore */
             }
         });
@@ -597,12 +597,11 @@
         const gate = document.getElementById('biometricGate');
         const btnAuth = document.getElementById('btnAuthenticate');
         const btnSetup = document.getElementById('btnSetup');
-        const authTypeText = document.getElementById('authTypeText');
+        const retry = document.getElementById('retryAccess');
         const gateSubtitle = document.getElementById('gateSubtitle');
         const gateMessage = document.getElementById('gateMessage');
-        const _iconContainer = document.getElementById('biometricIcon');
 
-        if (!gate) return true; // No gate, allow access
+        if (!gate) return false;
 
         // CRITICAL: Attach event listeners IMMEDIATELY to ensure buttons always work
         // This prevents the "nothing happens" bug when async operations fail
@@ -616,14 +615,16 @@
         // Check biometric library loaded
         if (typeof BiometricAuth === 'undefined') {
             console.error('[Dashboard] BiometricAuth not loaded');
-            gate.classList.add('not-supported');
-            showStatus('Biometric library failed to load', 'error');
+            gateSubtitle.textContent = 'Sign-in unavailable';
+            retry.style.display = 'flex';
+            showStatus('Please reload the page to try again.', 'error');
             return false;
         }
 
         try {
             // Check for magic link token in URL (highest priority)
             const magicToken = BiometricAuth.getMagicLinkToken();
+            let linkFailed = false;
             if (magicToken) {
                 showStatus('Verifying magic link...', 'info');
                 try {
@@ -641,13 +642,14 @@
                 } catch (magicError) {
                     console.error('[Dashboard] Magic link verification failed:', magicError);
                     BiometricAuth.clearMagicLinkToken();
-                    showStatus(magicError.message || 'Magic link expired or invalid', 'error');
+                    linkFailed = true;
+                    showStatus('The link could not be verified. Request another link.', 'error');
                     // Continue to normal auth flow
                 }
             }
 
             // Check if already verified in this session
-            const sessionVerified = await BiometricAuth.isSessionVerified();
+            const sessionVerified = await BiometricAuth.isSessionVerified(true);
             if (sessionVerified) {
                 hideBiometricGate();
                 return true;
@@ -659,16 +661,11 @@
             state.authenticatorType = support.type || 'Biometric';
 
             if (!state.biometricSupported) {
-                console.warn('[Dashboard] Platform authenticator not available:', support);
-                gate.classList.add('not-supported');
-                showStatus('Biometric not available - use magic link to access', 'info');
+                showLockedIcon();
+                gateSubtitle.textContent = 'No biometric sign-in on this device';
+                gateMessage.textContent = 'Request a sign-in link at the owner’s registered email address.';
                 initMagicLink();
                 return false;
-            }
-
-            // Update UI with authenticator type
-            if (authTypeText) {
-                authTypeText.textContent = state.authenticatorType;
             }
 
             // Update icon based on type
@@ -678,7 +675,8 @@
             showStatus('Checking access...', 'info');
             const accessStatus = await BiometricAuth.checkAccessStatus();
 
-            hideStatus();
+            if (linkFailed) showStatus('The sign-in link could not be verified.', 'error');
+            else hideStatus();
 
             // Handle service errors (e.g., missing BLOB_READ_WRITE_TOKEN)
             if (accessStatus.serviceError) {
@@ -692,14 +690,10 @@
                     gateSubtitle.textContent = 'Service Unavailable';
                 }
                 if (gateMessage) {
-                    gateMessage.textContent =
-                        accessStatus.message ||
-                        'Authentication service is temporarily unavailable. Please try again later.';
+                    gateMessage.textContent = 'We couldn’t check this device. Try again or request a sign-in link.';
                 }
-                showStatus(
-                    'Authentication service error. Please check server configuration.',
-                    'error'
-                );
+                retry.style.display = 'flex';
+                initMagicLink();
                 return false;
             }
 
@@ -723,13 +717,12 @@
                     if (btnSetup) btnSetup.style.display = 'none';
                     showLockedIcon();
                     if (gateSubtitle) {
-                        gateSubtitle.textContent = 'Access Denied';
+                        gateSubtitle.textContent = 'New device';
                     }
                     if (gateMessage) {
                         gateMessage.textContent =
-                            'This dashboard is secured by another device. Only the owner can access it.';
+                            'Use a code from an authorised device or request a sign-in link by email.';
                     }
-                    showStatus("This dashboard is locked to its owner's device", 'error');
 
                     // Show link device option if available
                     const btnLinkDevice = document.getElementById('btnLinkDevice');
@@ -738,12 +731,7 @@
                         initDeviceLinking();
                     }
 
-                    // Always show magic link option for non-owner devices
-                    const btnMagicLink = document.getElementById('btnMagicLink');
-                    if (btnMagicLink) {
-                        btnMagicLink.style.display = 'flex';
-                        initMagicLink();
-                    }
+                    initMagicLink();
                     return false;
                 }
             } else {
@@ -762,8 +750,9 @@
             return false; // Don't allow access until verified
         } catch (error) {
             console.error('[Dashboard] Biometric initialization error:', error);
-            showStatus(`Initialization failed: ${error.message}`, 'error');
-            // Keep buttons functional so user can retry
+            gateSubtitle.textContent = 'Unable to check access';
+            retry.style.display = 'flex';
+            showStatus('Check your connection and browser storage settings.', 'error');
             return false;
         }
     }
@@ -852,7 +841,6 @@
                 showStatus(progress, 'info');
             });
 
-            console.log('[Dashboard] Auth result:', result);
 
             if (result.success) {
                 state.biometricVerified = true;
@@ -892,7 +880,7 @@
                 errorMessage.includes('CONFIG_ERROR')
             ) {
                 errorMessage =
-                    'Server configuration error. Please contact administrator to set up ENCRYPTION_KEY.';
+                    'Sign-in is temporarily unavailable. Contact the administrator or try again later.';
             } else if (errorMessage.includes('Unable to connect')) {
                 errorMessage = 'Cannot connect to server. Please check your internet connection.';
             } else if (errorMessage.includes('cancelled')) {
@@ -1016,6 +1004,7 @@
         const statusEl = document.getElementById('biometricStatus');
         if (statusEl) {
             statusEl.className = 'biometric-status';
+            document.getElementById('statusText').textContent = '';
         }
     }
 
@@ -1025,11 +1014,14 @@
     function hideBiometricGate() {
         const gate = document.getElementById('biometricGate');
         if (gate) {
+            gate.inert = true;
             gate.classList.add('hidden');
         }
 
         // Add verified class to body
         document.body.classList.add('biometric-verified');
+        document.getElementById('dashboardContent').hidden = false;
+        document.getElementById('greetingTitle').focus({ preventScroll: true });
         state.biometricVerified = true;
     }
 
@@ -1038,82 +1030,20 @@
      * Clicking the magic link button sends directly to the stored admin email - no input needed
      */
     function initMagicLink() {
-        const btnMagicLink = document.getElementById('btnMagicLink');
-        const btnMagicLinkAlt = document.getElementById('btnMagicLinkAlt');
-
-        // Determine page name for return URL
-        const pageName = 'dashboard';
-
-        if (btnMagicLink) {
-            btnMagicLink.addEventListener('click', () => handleSendMagicLink(pageName));
-        }
-
-        if (btnMagicLinkAlt) {
-            btnMagicLinkAlt.addEventListener('click', () => handleSendMagicLink(pageName));
-        }
-    }
-
-    /**
-     * Handle sending a magic link email
-     * Sends directly to the stored admin email - no user input needed
-     */
-    async function handleSendMagicLink(pageName) {
-        const btnMagicLink = document.getElementById('btnMagicLink');
-        const btnMagicLinkAlt = document.getElementById('btnMagicLinkAlt');
-
-        if (typeof BiometricAuth === 'undefined') {
-            showStatus('Authentication library not loaded. Please refresh.', 'error');
-            return;
-        }
-
-        // Disable buttons to prevent double-sends
-        const activeBtn = btnMagicLink?.style.display !== 'none' ? btnMagicLink : btnMagicLinkAlt;
-        if (activeBtn) {
-            activeBtn.disabled = true;
-            const btnText = activeBtn.querySelector('span');
-            if (btnText) btnText.textContent = 'Sending...';
-        }
-
-        try {
-            showStatus('Sending magic link to admin email...', 'info');
-
-            const result = await BiometricAuth.requestMagicLink(pageName);
-
-            if (result.success) {
-                showStatus(result.message || 'Magic link sent! Check your email.', 'success');
-
-                // Show confirmation UI — use the alt container when in the not-supported flow
-                const magicLinkInput = document.getElementById('magicLinkInputAlt') || document.getElementById('magicLinkInput');
-                if (magicLinkInput) {
-                    magicLinkInput.style.display = 'block';
-
-                    magicLinkInput.innerHTML = `
-                        <div class="magic-link-sent">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:48px;height:48px;color:var(--gate-success);margin:0 auto 16px;">
-                                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-                                <polyline points="22,6 12,13 2,6"/>
-                            </svg>
-                            <p class="link-instruction" style="color:var(--gate-success);font-weight:600;">Magic link sent!</p>
-                            <p class="link-instruction">Check your email and click the link to access this dashboard from this device.</p>
-                            <p class="link-instruction" style="font-size:12px;color:var(--gate-text-subtle);">Link expires in 15 minutes.</p>
-                        </div>
-                    `;
-                }
-
-                // Hide the button since we've shown confirmation
-                if (activeBtn) activeBtn.style.display = 'none';
+        const button = document.getElementById('btnMagicLink');
+        button.style.display = 'flex';
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            showStatus('Requesting a sign-in link…', 'info');
+            try {
+                await BiometricAuth.requestMagicLink();
+                showStatus('Check the owner’s inbox for the sign-in link.', 'success');
+                button.style.display = 'none';
+            } catch {
+                showStatus('Could not send the link. Try again later or contact the administrator.', 'error');
+                button.disabled = false;
             }
-        } catch (error) {
-            console.error('[Dashboard] Magic link send failed:', error);
-            showStatus(error.message || 'Failed to send magic link', 'error');
-
-            // Re-enable button for retry
-            if (activeBtn) {
-                activeBtn.disabled = false;
-                const btnText = activeBtn.querySelector('span');
-                if (btnText) btnText.textContent = 'Send Magic Link to Email';
-            }
-        }
+        });
     }
 
     /**
@@ -1180,6 +1110,7 @@
 
         const code = linkCodeInput?.value?.trim();
 
+        if (btnClaimLink?.disabled) return;
         if (!code || code.length !== 6) {
             showStatus('Please enter a valid 6-character code', 'error');
             return;
@@ -1308,13 +1239,13 @@
             subtitle = 'Ready to conquer the day';
         } else if (hour >= 12 && hour < 17) {
             greeting = 'Good Afternoon';
-            subtitle = 'Your workforce is performing';
+            subtitle = 'Workforce overview';
         } else if (hour >= 17 && hour < 21) {
             greeting = 'Good Evening';
             subtitle = 'Wrapping up the day strong';
         } else {
             greeting = 'Command Center';
-            subtitle = 'Night operations active';
+            subtitle = 'Workforce overview';
         }
 
         greetingTitle.textContent = greeting;
@@ -1336,23 +1267,6 @@
                 second: '2-digit',
             });
         }
-    }
-
-    // ============================================
-    // STATS UPDATE
-    // ============================================
-
-    function updateStats() {
-        const allAgents = document.querySelectorAll('.agent-mini-card');
-        const workingAgents = document.querySelectorAll('.agent-mini-card.working');
-
-        const total = allAgents.length;
-        const active = workingAgents.length;
-        const util = total > 0 ? Math.round((active / total) * 100) : 0;
-
-        if (elements.totalAgents) elements.totalAgents.textContent = total;
-        if (elements.activeAgents) elements.activeAgents.textContent = active;
-        if (elements.utilization) elements.utilization.textContent = `${util}%`;
     }
 
     // ============================================
@@ -1423,8 +1337,11 @@
         if (state.editMode) {
             showToast('info', 'Edit Mode', 'Drag sections to rearrange. Click again to save.');
         } else {
-            saveLayout();
-            showToast('success', 'Layout Saved', 'Your dashboard layout has been saved.');
+            if (saveLayout()) {
+                showToast('success', 'Layout saved', 'This browser will remember your layout.');
+            } else {
+                showToast('info', 'Layout updated', 'Changes apply to this view only.');
+            }
         }
     }
 
@@ -1436,6 +1353,8 @@
         const teamId = teamSection.dataset.team;
         const isCollapsed = teamSection.classList.toggle('collapsed');
 
+        teamSection.querySelector('.team-expand-btn')?.setAttribute('aria-expanded', String(!isCollapsed));
+        teamSection.querySelector('.agents-grid').inert = isCollapsed;
         if (isCollapsed) {
             state.collapsedTeams.add(teamId);
         } else {
@@ -1726,7 +1645,18 @@
     // LAYOUT PERSISTENCE
     // ============================================
 
+    document.addEventListener('fuseConsentUpdate', () => {
+        if (!window.FuseConsent?.hasConsent('functional')) {
+            try {
+                localStorage.removeItem(CONFIG.STORAGE_KEY);
+            } catch {
+                // Storage is unavailable in some private browsing contexts.
+            }
+        }
+    });
+
     function saveLayout() {
+        if (!window.FuseConsent?.hasConsent('functional')) return;
         const layout = {
             teamOrder: state.teamOrder,
             sidebarOrder: state.sidebarOrder,
@@ -1736,12 +1666,14 @@
 
         try {
             localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(layout));
+            return true;
         } catch (e) {
             console.warn('Could not save layout to localStorage:', e);
         }
     }
 
     function loadLayout() {
+        if (!window.FuseConsent?.hasConsent('functional')) return;
         try {
             const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
             if (!saved) return;
@@ -1762,12 +1694,24 @@
                 }
             }
 
+            if (Array.isArray(layout.sidebarOrder)) {
+                const sidebar = document.querySelector('.dashboard-sidebar');
+                const cards = Array.from(sidebar.querySelectorAll('.sidebar-card'));
+                layout.sidebarOrder.forEach(label => {
+                    const card = cards.find(item => item.querySelector('.card-title')?.textContent.trim() === label);
+                    if (card) sidebar.appendChild(card);
+                });
+                updateSidebarOrder();
+            }
+
             // Restore collapsed teams
             if (layout.collapsedTeams) {
                 layout.collapsedTeams.forEach(teamId => {
                     const team = document.querySelector(`[data-team="${teamId}"]`);
                     if (team) {
                         team.classList.add('collapsed');
+                        team.querySelector('.team-expand-btn')?.setAttribute('aria-expanded', 'false');
+                        team.querySelector('.agents-grid').inert = true;
                         state.collapsedTeams.add(teamId);
                     }
                 });
@@ -1790,7 +1734,8 @@
         // Check if modal already exists
         if (document.getElementById('agentModal')) return;
 
-        const modal = document.createElement('div');
+        const modal = document.createElement('dialog');
+        modal.setAttribute('aria-labelledby', 'modalTitle');
         modal.id = 'agentModal';
         modal.className = 'modal-overlay';
         modal.innerHTML = `
@@ -1809,13 +1754,13 @@
                             </span>
                         </p>
                     </div>
-                    <button class="modal-close" id="modalClose">
+                    <button class="modal-close" id="modalClose" aria-label="Close agent details">
                         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                     </button>
                 </div>
                 <div class="modal-body">
                     <div class="modal-section">
-                        <div class="modal-section-title">Performance</div>
+                        <div class="modal-section-title">Sample performance</div>
                         <div class="modal-stats-grid" id="modalStats">
                             <div class="modal-stat">
                                 <div class="modal-stat-value" id="modalTasksCompleted">0</div>
@@ -1832,7 +1777,7 @@
                         </div>
                     </div>
                     <div class="modal-section" id="modalTaskSection">
-                        <div class="modal-section-title">Current Task</div>
+                        <div class="modal-section-title">Sample task</div>
                         <div class="modal-current-task">
                             <div class="modal-task-title" id="modalTaskTitle">Task Name</div>
                             <div class="modal-task-description" id="modalTaskDescription">Task description</div>
@@ -1852,19 +1797,12 @@
                         <div class="modal-capabilities" id="modalCapabilities"></div>
                     </div>
                     <div class="modal-section">
-                        <div class="modal-section-title">Recent Activity</div>
+                        <div class="modal-section-title">Sample activity</div>
                         <div class="modal-activity-list" id="modalActivity"></div>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button class="modal-btn modal-btn-secondary" id="modalViewDetails">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-                        View in Command Center
-                    </button>
-                    <button class="modal-btn modal-btn-primary" id="modalAssignTask">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                        Assign Task
-                    </button>
+                    <button class="modal-btn modal-btn-secondary" id="modalViewDetails">Back to team</button>
                 </div>
             </div>
         `;
@@ -1875,34 +1813,16 @@
         const closeBtn = modal.querySelector('#modalClose');
         const overlay = modal;
         const viewDetailsBtn = modal.querySelector('#modalViewDetails');
-        const assignTaskBtn = modal.querySelector('#modalAssignTask');
 
         closeBtn.addEventListener('click', closeModal);
         overlay.addEventListener('click', e => {
             if (e.target === overlay) closeModal();
         });
 
-        viewDetailsBtn.addEventListener('click', () => {
-            const agentId = modal.dataset.agentId;
-            const teamId = modal.dataset.teamId;
-            if (agentId && teamId) {
-                window.location.href = '/dashboard#teamsContainer';
-            }
-        });
-
-        assignTaskBtn.addEventListener('click', () => {
-            const agentId = modal.dataset.agentId;
-            if (agentId) {
-                closeModal();
-                window.location.href = '/dashboard#teamsContainer';
-            }
-        });
-
-        // Keyboard support
-        document.addEventListener('keydown', e => {
-            if (e.key === 'Escape' && state.modalOpen) {
-                closeModal();
-            }
+        viewDetailsBtn.addEventListener('click', closeModal);
+        modal.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeModal();
         });
     }
 
@@ -1948,7 +1868,7 @@
         titleEl.textContent = agentData.name;
         teamEl.textContent = agentData.teamLabel;
         statusEl.className = `modal-status ${isWorking ? 'working' : 'idle'}`;
-        statusTextEl.textContent = isWorking ? 'Working' : 'Idle';
+        statusTextEl.textContent = isWorking ? 'Sample · working' : 'Sample · idle';
 
         // Update stats
         modal.querySelector('#modalTasksCompleted').textContent = agentData.stats.tasksCompleted;
@@ -1985,6 +1905,7 @@
 
         // Show modal
         modal.classList.add('active');
+        modal.showModal();
         state.modalOpen = true;
         document.body.style.overflow = 'hidden';
     }
@@ -1992,6 +1913,7 @@
     function closeModal() {
         const modal = document.getElementById('agentModal');
         if (modal) {
+            modal.close();
             modal.classList.remove('active');
             state.modalOpen = false;
             document.body.style.overflow = '';
@@ -2005,6 +1927,8 @@
     function toggleFab() {
         state.fabOpen = !state.fabOpen;
         elements.fabMain?.parentElement.classList.toggle('open', state.fabOpen);
+        elements.fabMain?.setAttribute('aria-expanded', String(state.fabOpen));
+        if (elements.fabMenu) elements.fabMenu.inert = !state.fabOpen;
     }
 
     // ============================================
@@ -2036,113 +1960,79 @@
     // HEALTH CHECK
     // ============================================
 
-    async function runHealthCheck() {
-        showToast('info', 'Health Check', 'Running system diagnostics...');
-
+    async function runHealthCheck(notify = true) {
+        const button = document.getElementById('checkHealth');
+        if (button.disabled) return;
+        button.disabled = true;
         const startTime = performance.now();
-
+        const latency = document.getElementById('apiLatencyValue');
+        let config;
         try {
-            const response = await fetch(`${CONFIG.API_ENDPOINT}?action=health`);
-            const latency = Math.round(performance.now() - startTime);
-
-            if (response.ok) {
-                const latencyEl = document.getElementById('apiLatencyValue');
-                if (latencyEl) {
-                    latencyEl.textContent = `${latency}ms`;
-                    latencyEl.className =
-                        latency < 100
-                            ? 'health-value good'
-                            : latency < 300
-                              ? 'health-value warning'
-                              : 'health-value error';
-                }
-
-                showToast(
-                    'success',
-                    'Health Check Complete',
-                    `System operational - ${latency}ms latency`
-                );
-            } else {
-                showToast('error', 'Health Check Failed', 'Unable to reach API');
-            }
-        } catch (error) {
-            const latency = Math.round(performance.now() - startTime);
-
-            const latencyEl = document.getElementById('apiLatencyValue');
-            if (latencyEl) {
-                latencyEl.textContent = `${latency}ms`;
-            }
-
-            showToast('info', 'Demo Mode', `Health check simulated - ${latency}ms`);
+            const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+            if (!response.ok) throw new Error();
+            const payload = await response.json();
+            if (!['ok', 'degraded'].includes(payload.status)) throw new Error();
+            config = payload;
+            latency.textContent = Math.round(performance.now() - startTime) + ' ms';
+        } catch {
+            latency.textContent = 'Unavailable';
+        } finally {
+            button.disabled = false;
         }
+        const status = config ? config.status === 'ok' ? 'online' : 'warning' : 'error';
+        elements.globalStatus.className = 'status-indicator ' + status;
+        elements.globalStatusText.textContent = {
+            online: 'Services configured',
+            warning: 'Setup incomplete',
+            error: 'Health check unavailable',
+        }[status];
+        latency.className = 'health-value ' + (config ? 'good' : 'error');
+        for (const service of ['chat', 'signup']) {
+            const label = document.getElementById(service + 'Config');
+            const configured = config?.[service]?.configured;
+            label.textContent = configured == null ? 'Unknown' : configured ? 'Ready' : 'Missing';
+            label.className = 'health-value ' + (configured ? 'good' : 'warning');
+        }
+        if (notify) showToast(status === 'online' ? 'success' : 'error', 'Health check', elements.globalStatusText.textContent);
     }
 
-    // ============================================
-    // SYNC ALL AGENTS
-    // ============================================
-
-    async function syncAllAgents() {
-        showToast('info', 'Syncing', 'Synchronizing all agent data...');
-
+    async function syncAllAgents(notify = true) {
+        const button = document.getElementById('refreshAgents');
+        if (button.disabled) return;
+        button.disabled = true;
+        const status = document.getElementById('agentSyncStatus');
         try {
-            const response = await fetch(`${CONFIG.API_ENDPOINT}?action=status`);
-
-            if (response.ok) {
-                const data = await response.json();
-
-                if (data.success && data.data) {
-                    if (elements.totalAgents)
-                        elements.totalAgents.textContent = data.data.totalAgents || 23;
-                    if (elements.activeAgents)
-                        elements.activeAgents.textContent = data.data.activeAgents || 17;
-
-                    const util =
-                        data.data.totalAgents > 0
-                            ? Math.round((data.data.activeAgents / data.data.totalAgents) * 100)
-                            : 0;
-                    if (elements.utilization) elements.utilization.textContent = `${util}%`;
-                }
-
-                showToast('success', 'Sync Complete', 'All agent data synchronized');
-            } else {
-                throw new Error('Sync failed');
+            const response = await fetch(CONFIG.API_ENDPOINT + '?action=status', {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok) throw new Error();
+            const { success, data } = await response.json();
+            if (!success || !Number.isInteger(data?.totalAgents) || !Number.isInteger(data?.activeAgents)) {
+                throw new Error();
             }
-        } catch (error) {
-            updateStats();
-            showToast('success', 'Sync Complete', 'Agent data refreshed');
-        }
-
-        state.lastUpdate = new Date();
-    }
-
-    // ============================================
-    // FETCH API STATUS
-    // ============================================
-
-    async function fetchApiStatus() {
-        try {
-            const response = await fetch(`${CONFIG.API_ENDPOINT}?action=api-keys`);
-
-            if (response.ok) {
-                const data = await response.json();
-
-                if (data.success && data.data) {
-                    Object.entries(data.data).forEach(([provider, config]) => {
-                        const statusEl = document.getElementById(`${provider}ApiStatus`);
-                        if (statusEl) {
-                            if (config.configured) {
-                                statusEl.textContent = 'Configured';
-                                statusEl.classList.add('configured');
-                            } else {
-                                statusEl.textContent = 'Not Set';
-                                statusEl.classList.remove('configured');
-                            }
-                        }
-                    });
-                }
+            elements.totalAgents.textContent = data.totalAgents;
+            elements.activeAgents.textContent = data.activeAgents;
+            elements.pendingTasks.textContent = data.tasksInProgress ?? '—';
+            document.getElementById('teamCount').textContent = data.teamCount ?? '—';
+            const utilisation = data.totalAgents ? Math.round(data.activeAgents / data.totalAgents * 100) : 0;
+            elements.utilization.textContent = utilisation + '%';
+            for (const provider of ['anthropic', 'openai', 'gemini']) {
+                const label = document.getElementById(provider + 'ApiStatus');
+                const configured = data.apiKeyConfig?.[provider]?.configured;
+                label.textContent = configured == null ? 'Unknown' : configured ? 'Configured' : 'Not set';
+                label.classList.toggle('configured', Boolean(configured));
             }
-        } catch (error) {
-            // Silent fail
+            state.lastUpdate = new Date();
+            status.textContent = 'Synced ' + state.lastUpdate.toLocaleTimeString('en-GB');
+            if (notify) showToast('success', 'Sync complete', 'Agent totals updated.');
+        } catch {
+            status.textContent = state.lastUpdate
+                ? 'Refresh failed. Showing data from ' + state.lastUpdate.toLocaleTimeString('en-GB')
+                : 'Agent data unavailable. Retry with Sync All.';
+            if (notify) showToast('error', 'Sync failed', 'Could not refresh agent data.');
+        } finally {
+            button.disabled = false;
         }
     }
 
@@ -2188,11 +2078,7 @@
         if (!header) return;
 
         const section = header.closest('.team-section');
-        const teamId = section?.dataset.team;
-
-        if (teamId) {
-            window.location.href = '/dashboard#teamsContainer';
-        }
+        if (section) toggleTeamCollapse(section);
     }
 
     // ============================================
@@ -2238,6 +2124,8 @@
             // Add expand button
             const expandBtn = document.createElement('button');
             expandBtn.className = 'team-expand-btn';
+            expandBtn.setAttribute('aria-label', 'Toggle ' + header.querySelector('.team-name').textContent);
+            expandBtn.setAttribute('aria-expanded', 'true');
             expandBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>`;
             header.appendChild(expandBtn);
         });
@@ -2249,6 +2137,15 @@
 
     function addZoomIndicators() {
         document.querySelectorAll('.agent-mini-card').forEach(card => {
+            card.tabIndex = 0;
+            card.setAttribute('role', 'button');
+            card.setAttribute('aria-haspopup', 'dialog');
+            card.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    card.click();
+                }
+            });
             // Check if already has indicator
             if (card.querySelector('.zoom-indicator')) return;
 
@@ -2256,34 +2153,6 @@
             indicator.className = 'zoom-indicator';
             indicator.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>`;
             card.appendChild(indicator);
-        });
-    }
-
-    // ============================================
-    // STAT CARD CLICKS
-    // ============================================
-
-    function initStatCardClicks() {
-        document.querySelectorAll('.stat-card').forEach((card, index) => {
-            card.addEventListener('click', () => {
-                switch (index) {
-                    case 0: // Total Agents
-                        window.location.href = '/dashboard#teamsContainer';
-                        break;
-                    case 1: // Active Now
-                        if (elements.statusFilter) {
-                            elements.statusFilter.value = 'working';
-                            filterAgents('working');
-                        }
-                        break;
-                    case 2: // Pending Tasks
-                        window.location.href = '/dashboard#teamsContainer';
-                        break;
-                    case 3: // Teams
-                        showToast('info', 'Teams', '7 teams currently operational');
-                        break;
-                }
-            });
         });
     }
 
@@ -2306,6 +2175,13 @@
     // ============================================
 
     function initDashboard() {
+        document.getElementById('dashboardSignOut').addEventListener('click', () => {
+            BiometricAuth.clearSession();
+            window.location.replace('/dashboard');
+        });
+        document.getElementById('checkHealth').addEventListener('click', () => runHealthCheck());
+        document.getElementById('refreshAgents').addEventListener('click', () => syncAllAgents());
+
         // Update greeting based on time of day
         updateGreeting();
 
@@ -2314,11 +2190,8 @@
         updateTime();
         trackInterval(setInterval(updateTime, 1000));
 
-        // Initial stats update
-        updateStats();
-
-        // Fetch API status
-        fetchApiStatus();
+        syncAllAgents(false);
+        runHealthCheck(false);
 
         // Create modal
         createModal();
@@ -2335,9 +2208,6 @@
 
         // Load saved layout
         loadLayout();
-
-        // Initialize stat card clicks
-        initStatCardClicks();
 
         // Setup filter dropdown
         if (elements.statusFilter) {
@@ -2380,8 +2250,9 @@
         // Periodic refresh - track for cleanup
         trackInterval(
             setInterval(() => {
-                updateStats();
-                fetchApiStatus();
+                if (document.hidden) return;
+                syncAllAgents(false);
+                runHealthCheck(false);
             }, CONFIG.REFRESH_INTERVAL)
         );
 

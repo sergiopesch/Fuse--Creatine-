@@ -1,30 +1,25 @@
 # Architecture — FUSE Creatine
 
-## System Overview
+## System overview
 
-FUSE Creatine operates as a CLI-first, agent-optimized architecture where the CEO (Sergio) interfaces with Claude as the orchestration layer, coordinating 9 specialized teams.
+The repository has two independent paths for work.
 
-```
-CEO (Sergio)
-  ↓
-fuse-ceo CLI
-  ↓
-Claude (Orchestration Layer)
-  ↓
-9 Teams (teams/ folder)
-  ↓
-queue/ (Task Management)
-  ↓
-Web UI (View Layer — dashboard.html, research-lab.html)
-```
+~~~
+fuse-ceo CLI  →  team markdown, JSON queue and reports on disk
+Browser       →  static pages  →  /api handlers  →  configured services
+~~~
 
-## Design Principles
+The dashboard fetches API data. It does not read or mutate the local CLI queue. Its sample workforce cards are separate from synced agent totals. Teams record decisions in their team folders and keep their `context.md` current.
 
-1. **CLI-first**: Every orchestration action starts as a CLI command. Web UI is a view into CLI state, not the source of truth.
-2. **Design for agents**: Codebase structured for Claude to navigate efficiently. Obvious folder names, predictable patterns.
-3. **Docs over memory**: Teams maintain `context.md` with current state. Claude reads these before acting.
-4. **Queue, don't orchestrate**: Simple task queue. CEO adds tasks, agents process them.
-5. **Cross-reference within project**: Teams reference each other's work via markdown files.
+`scripts/public-files.js` controls the six public HTML routes, metadata and three asset directories. `npm run build` copies these to `dist/site`. Vercel runs the functions in `api/` separately. The loopback adapter in `scripts/dev.js` applies the same redirects and API rewrites as `vercel.json`.
+
+## Data boundaries
+
+- The built-in guide runs in the browser. Custom questions use the selected provider through `/api/chat`. Health reports readiness based on configuration.
+- `/api/signup` validates explicit consent and stores the signup and policy version in a private, AES-256-GCM encrypted Blob record. The admin endpoint reads private records with the Blob SDK and fails the page if a required record is unreadable.
+- Shared limits use Redis with a bounded process-local fallback. Local fallback cannot coordinate requests across instances.
+- Analytics and optional dashboard layout storage start off. The consent manager remembers explicit choices locally. The production homepage loads analytics on opt-in.
+- Public simulations use a temporary session. Scheduled lab work and operator controls have separate storage and access rules.
 
 ## Components
 
@@ -37,7 +32,7 @@ TypeScript-based CLI tool (`fuse-ceo`) with commands:
 - `task` — Add tasks to queue
 - `queue` — Manage task queue
 - `brief` — Full team context dump
-- `sync` — Git commit and push
+- `sync` — Git commit and push by default, local commit with `--no-push`
 - `research` — Search research documents
 
 ### Teams (`teams/`)
@@ -56,7 +51,7 @@ JSON-based task queue:
 - `active.json` — Tasks currently in progress
 - `completed.json` — Completed tasks with outcomes
 
-### API (`api/`)
+### API (`api/` and `lib/vercel/`)
 
 Vercel Serverless Functions:
 
@@ -71,8 +66,7 @@ Vercel Serverless Functions:
 - `dashboard.html` — Company dashboard (biometric-protected)
 - `research-lab.html` — Living research lab world with moving scientist agents, social conversations, formulation hypotheses, disputes, evidence gates, memory stream, and experiment queue
 - `admin.html` — Admin analytics
-
-> **Note:** The CEO dashboard web UI has been replaced by the `fuse-ceo` CLI (`cli/`).
+- `terms.html` and `privacy.html` — Project terms, data use and consent controls
 
 ### Research (`research/`)
 
@@ -108,17 +102,19 @@ Teams communicate via shared markdown files:
 | Layer          | Technology                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------- |
 | CLI            | TypeScript, Commander.js, chalk                                                           |
-| Frontend       | Vanilla JS, CSS3, HTML5, GSAP                                                             |
-| Backend        | Vercel Serverless (Node.js 18+)                                                           |
+| Frontend       | HTML, CSS, JavaScript, native dialogs, local fonts and Chart.js                                                             |
+| Backend        | Vercel Functions (Node.js 24)                                                           |
 | Storage        | Upstash Redis, Vercel Blob                                                                |
-| AI             | OpenAI Responses API for public chat POC; Anthropic Claude API for orchestration/fallback |
+| AI             | OpenAI or Anthropic for chat, OpenAI for optional internal synthesis |
 | Auth           | WebAuthn passkeys                                                                         |
 | Hosting        | Vercel                                                                                    |
 | Source Control | GitHub                                                                                    |
 
 ## Research Lab World
 
-The FUSE Research Lab World is a Vercel-hosted, evidence-gated agent world. It keeps the existing lightweight FUSE stack while adopting AI Town-style product behaviour: agents live in a spatial lab, move between workstations, talk when their work overlaps, form memories, surface disputes, and keep public claims behind evidence gates.
+The public lab follows 42 steps over two simulated weeks. An HttpOnly, SameSite=Strict session cookie (`fuse_lab`) holds only the step number and last activity time. Idle sessions expire after 30 minutes. Each instance can reconstruct any step from the deterministic simulation and cache it for reuse. The cookie can only select public steps. Advancing or resetting a visit cannot change the scheduled world.
+
+The public route returns a limited view of the simulation. Admin settings and daily or weekly reviews stay in the internal world. All scores and laboratory results are simulated hypotheses until validated by physical experiments and claims review.
 
 The frontend is `research-lab.html`, `css/research-lab.css`, and `js/research-lab.js`. The `/api/research-lab` route is routed through the consolidated orchestrator endpoint and backed by `api/_lib/research-lab-state.js`.
 
@@ -137,7 +133,7 @@ Daily discovery is handled by `/api/research-lab-daily`, protected by `CRON_SECR
 
 The model-backed daily synthesis returns a structured JSON brief: headline, top insight, per-agent findings, next physical test, ranked actions, risk, Sergio decision needed, leading route, four formulation scorecards, and simulation replay beats. The brief is written back into the memory stream as an internal reflection.
 
-The formulation board compresses hypotheses, batch telemetry, Legal/IP blockers, and the latest synthesis into four scorecards: dissolution speed, taste neutrality, manufacturing path, and Legal/IP safety. The same daily output provides a station-by-station discovery replay, which `/research-lab` renders as replay beacons and a compact beat list so the moving scientist characters can visualize how the latest finding was reached.
+The formulation board compresses hypotheses, batch telemetry, Legal/IP blockers, and the latest synthesis into four scorecards: dissolution speed, taste neutrality, manufacturing path, and Legal/IP safety. The internal review includes a station-by-station replay. The public lab generates its own replay from the visitor’s simulated state.
 
 Before spending a daily model call, the lab calculates a progress assessment from formulation score movement, batch telemetry, blocked evidence gates, Sergio decision signals, and next-test clarity. `labControls.progressDrivenSynthesis` and `labControls.progressSignalThreshold` determine whether the model call is recommended. If signals are below threshold, the daily cycle still advances deterministic ticks and records a progress digest without model spend.
 
@@ -145,6 +141,8 @@ Weekly development readiness is handled by `/api/research-lab-weekly`, scheduled
 
 Admin control is exposed through `/api/research-lab-admin`, protected by signed admin sessions or the legacy `ADMIN_TOKEN`, and surfaced in the admin console's AI Lab Control tab. The backend door can enable or disable scheduled daily/weekly cycles, enable or disable OpenAI synthesis, set daily/weekly model names and weekly reasoning effort, run one deterministic world tick, run the daily cycle manually, or run the weekly GPT-5.5 review manually. Manual runs use `force: true`, so Sergio can run a cycle even when scheduled automation is paused.
 
+## Admin authentication
+
 Admin login is passkey-first through `/api/admin-passkey`. The admin page signs in with a WebAuthn passkey and receives an eight-hour signed bearer session accepted by admin APIs. `ADMIN_USERNAME=sergiopesch`, `ADMIN_PASSWORD_HASH`, and `ADMIN_SESSION_SECRET` remain Vercel environment variables; the password hash is only used to create or recover an admin passkey. Password hashes use the local helper `node scripts/generate-admin-password-hash.js "<password>"`. Admin passkey credentials persist in Upstash Redis through `UPSTASH_REDIS_KV_REST_API_URL` and `UPSTASH_REDIS_KV_REST_API_TOKEN`, with in-memory fallback for local development. `/api/admin-login` no longer issues password sessions. `ADMIN_TOKEN` remains as a legacy direct-API fallback for scripts and emergency access.
 
-The lab world has no auth or music-generation layer. It remains `noindex` and internal-facing; outputs are hypotheses until R&D and Legal upgrade them with wet-lab evidence and claims review.
+The dashboard's email sign-in needs an explicitly configured `CEO_EMAIL`, Resend, Redis and an encryption key. Set `FUSE_PUBLIC_URL` to the trusted site origin. Tokens expire in 15 minutes. Redis consumes each token atomically, and verification issues a browser-bound session valid for 30 minutes.

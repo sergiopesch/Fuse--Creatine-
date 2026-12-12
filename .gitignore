@@ -56,3 +56,8 @@ skills/
 .vercel
 .env.local
 .env*
+
+# Local browser runs and in-progress CLI transactions
+/test-results/
+/playwright-report/
+/queue/.write-lock/

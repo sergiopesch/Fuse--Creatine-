@@ -3,6 +3,8 @@
  * Tests for authentication, rate limiting, and security utilities
  */
 
+jest.mock('../redis-client', () => ({ createRedisClient: () => null }));
+
 const {
     getHeaderValue,
     getClientIp,
@@ -149,10 +151,12 @@ describe('Security Module', () => {
             expect(getCorsOrigin(null)).toBeNull();
         });
 
-        it('should handle vercel preview URLs', () => {
-            // Vercel preview URLs ending in .vercel.app are allowed
-            const result = getCorsOrigin('https://fuse-creatine-abc123.vercel.app');
-            expect(result).toBe('https://fuse-creatine-abc123.vercel.app');
+        it('allows same-host previews without trusting unrelated deployments', () => {
+            const preview = 'fuse-creatine-abc123.vercel.app';
+            expect(getCorsOrigin('https://' + preview, preview)).toBe('https://' + preview);
+            expect(getCorsOrigin('https://other.vercel.app', preview)).toBeNull();
+            expect(getCorsOrigin('http://' + preview, preview)).toBeNull();
+            expect(getCorsOrigin('https://' + preview + ':9000', preview)).toBeNull();
         });
 
         it('should allow same-host origins', () => {
@@ -162,8 +166,26 @@ describe('Security Module', () => {
     });
 
     describe('checkRateLimit', () => {
-        // Note: checkRateLimit is async and uses Redis when available
-        // Without Redis configured, it returns { limited: false, remaining: limit }
+        it('limits repeated requests locally and restores capacity after expiry', async () => {
+            const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+            try {
+                expect(await checkRateLimit('browser', 1, 5000)).toMatchObject({
+                    limited: false,
+                    remaining: 0,
+                });
+                now.mockReturnValue(2000);
+                expect(await checkRateLimit('browser', 1, 5000)).toMatchObject({
+                    limited: true,
+                    remaining: 0,
+                    retryAfterMs: 4000,
+                });
+                expect((await checkRateLimit('second', 1, 5000)).limited).toBe(false);
+                now.mockReturnValue(6000);
+                expect((await checkRateLimit('browser', 1, 5000)).limited).toBe(false);
+            } finally {
+                now.mockRestore();
+            }
+        });
 
         it('should return not limited when Redis is not configured', async () => {
             const key = 'test-ip-1';

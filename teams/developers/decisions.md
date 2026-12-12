@@ -6,6 +6,16 @@ Each decision follows: **Date | Decision | Rationale | Impact**
 
 ---
 
+## 2026-12-12 | Public build, visitor isolation and service readiness
+
+Build a dedicated static directory from the same file list used in development. Keep private team files, local tasks and API source outside that directory. Use self-hosted fonts and imagery, and defer optional analytics until consent. Check the initial resource budget and all six page layouts in desktop and mobile Chromium.
+
+Visitors can experiment with their own temporary lab without changing operator settings or consuming AI credits. Browser progress carries across instances with a step and timestamp cookie. All 42 steps can be reconstructed without a visitor database. Research signups require private storage, encryption and consent. Email login requires an explicit recipient and a single-use Redis token.
+
+Use Node 24 with the root workspace lockfile. Dependency overrides keep the Vercel and Jest dependency trees on patched versions. Recheck those overrides when updating the parent packages. Queue mutations stage writes and block concurrent writers. The CLI can now commit locally with `sync --no-push`.
+
+---
+
 ## 2026-05-23 | Research Lab Formulation Discovery Board
 
 **Decision**: Extend the daily Research Lab discovery loop with a formulation board and visual replay layer.

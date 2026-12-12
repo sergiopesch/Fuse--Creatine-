@@ -1,7 +1,5 @@
 const mockRedis = {
-    incr: jest.fn(async () => 1),
-    expire: jest.fn(async () => 1),
-    ttl: jest.fn(async () => 60),
+    eval: jest.fn(async () => [1, 60000]),
     setex: jest.fn(async () => 'OK'),
     get: jest.fn(async () => null),
     del: jest.fn(async () => 1),
@@ -48,6 +46,7 @@ describe('security regressions', () => {
             UPSTASH_REDIS_KV_REST_API_URL: 'https://redis.example',
             UPSTASH_REDIS_KV_REST_API_TOKEN: 'redis-token',
             RESEND_API_KEY: 'resend-token',
+            CEO_EMAIL: 'owner@example.org',
             ENCRYPTION_KEY: 'x'.repeat(32),
         };
         delete process.env.FUSE_PUBLIC_URL;

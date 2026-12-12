@@ -1,15 +1,18 @@
 {
-    "name": "FUSE - Britain's First Coffee-Optimised Creatine",
+    "name": "FUSE Creatine",
     "short_name": "FUSE",
-    "description": "Revolutionary creatine monohydrate engineered for hot coffee. Dissolves in 3 seconds with zero grit, zero taste change.",
+    "description": "Follow the development of a creatine block for coffee.",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#000000",
     "theme_color": "#000000",
-    "orientation": "portrait-primary",
     "scope": "/",
     "lang": "en-GB",
-    "categories": ["health", "fitness", "sports"],
+    "categories": [
+        "health",
+        "fitness",
+        "sports"
+    ],
     "icons": [
         {
             "src": "/assets/favicon.svg",
@@ -28,14 +31,6 @@
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "any maskable"
-        }
-    ],
-    "screenshots": [
-        {
-            "src": "/assets/og-image.png",
-            "sizes": "1200x630",
-            "type": "image/png",
-            "label": "FUSE Coffee Creatine Homepage"
         }
     ]
 }

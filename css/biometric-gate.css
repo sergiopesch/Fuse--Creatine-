@@ -12,7 +12,7 @@
     --gate-primary-dark: #d70015;
     --gate-accent: #ff3b30;
     --gate-success: #22c55e;
-    --gate-error: #ef4444;
+    --gate-error: #ff807a;
     --gate-warning: #f59e0b;
     --gate-glass: rgba(10, 10, 10, 0.9);
     --gate-glass-light: rgba(255, 255, 255, 0.03);
@@ -20,7 +20,7 @@
     --gate-glow: rgba(255, 59, 48, 0.4);
     --gate-text: #ffffff;
     --gate-text-muted: rgba(255, 255, 255, 0.6);
-    --gate-text-subtle: rgba(255, 255, 255, 0.4);
+    --gate-text-subtle: rgba(255, 255, 255, 0.75);
 }
 
 /* ============================================
@@ -30,9 +30,9 @@
 .biometric-gate {
     position: fixed;
     inset: 0;
-    z-index: 10000;
+    z-index: 500;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
     background: var(--gate-bg);
     overflow-y: auto;
@@ -396,7 +396,7 @@
 /* Primary Button - FUSE Red */
 .btn-biometric.btn-primary-bio {
     background: var(--gate-primary);
-    color: #fff;
+    color: #090909;
     box-shadow:
         0 4px 24px rgba(255, 59, 48, 0.35),
         inset 0 1px 0 rgba(255, 255, 255, 0.15);
@@ -441,7 +441,7 @@
 /* Setup Button - FUSE Red */
 .btn-biometric.btn-setup {
     background: var(--gate-primary);
-    color: #fff;
+    color: #090909;
     box-shadow:
         0 4px 24px rgba(255, 59, 48, 0.35),
         inset 0 1px 0 rgba(255, 255, 255, 0.15);
@@ -531,43 +531,6 @@
     100% {
         transform: scale(1);
     }
-}
-
-/* ============================================
-   NOT SUPPORTED STATE
-   ============================================ */
-
-.biometric-not-supported {
-    display: none;
-    text-align: center;
-}
-
-.biometric-gate.not-supported .biometric-supported {
-    display: none;
-}
-
-.biometric-gate.not-supported .biometric-not-supported {
-    display: block;
-}
-
-.biometric-not-supported .biometric-icon-inner {
-    background: rgba(239, 68, 68, 0.1);
-    border-color: rgba(239, 68, 68, 0.3);
-}
-
-.biometric-not-supported .biometric-icon-inner svg {
-    color: var(--gate-error);
-    filter: none;
-}
-
-.biometric-alt-actions {
-    margin-top: 32px;
-}
-
-.biometric-alt-actions p {
-    font-size: 14px;
-    color: var(--gate-text-subtle);
-    margin-bottom: 20px;
 }
 
 /* ============================================
@@ -757,169 +720,37 @@
 }
 
 /* Magic Link Input Container */
-.magic-link-input {
-    width: 100%;
-    margin-top: 24px;
-    padding: 24px;
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid var(--gate-border);
-    border-radius: 20px;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    animation: fadeSlideIn 0.3s ease;
-}
-
-.magic-link-form {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.magic-link-form input[type='email'] {
-    flex: 1;
-    padding: 14px 16px;
-    font-size: 15px;
-    font-family: 'Inter', sans-serif;
-    font-weight: 400;
-    background: rgba(0, 0, 0, 0.4);
-    border: 1px solid var(--gate-border);
-    border-radius: 14px;
-    color: #fff;
-    outline: none;
-    transition: all 0.3s ease;
-}
-
-.magic-link-form input[type='email']::placeholder {
-    color: rgba(255, 255, 255, 0.25);
-}
-
-.magic-link-form input[type='email']:focus {
-    border-color: var(--gate-primary);
-    box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.15);
-}
-
-/* Send Magic Link Button */
-.btn-biometric.btn-send-magic {
-    min-width: 100px;
-    padding: 14px 24px;
-    background: var(--gate-primary);
-    color: #fff;
-    border-radius: 14px;
-    box-shadow: 0 4px 16px rgba(255, 59, 48, 0.3);
-}
-
-.btn-biometric.btn-send-magic:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 24px rgba(255, 59, 48, 0.4);
-}
-
-.btn-biometric.btn-send-magic:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    transform: none;
-}
-
-/* Magic Link Sent State */
-.magic-link-sent {
-    text-align: center;
-    padding: 8px 0;
-}
-
-.magic-link-sent svg {
-    display: block;
-}
-
-/* Or Divider */
-.auth-divider {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    margin: 8px 0;
-}
-
-.auth-divider::before,
-.auth-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--gate-border);
-}
-
-.auth-divider span {
-    font-size: 11px;
-    color: var(--gate-text-subtle);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    font-weight: 500;
-}
-
-/* Mobile responsiveness for magic link input */
-@media (max-width: 599px) {
-    .magic-link-input {
-        padding: 20px 16px;
-    }
-
-    .magic-link-form {
-        flex-direction: column;
-    }
-
-    .magic-link-form input[type='email'] {
-        font-size: 16px; /* Prevents iOS zoom */
-        padding: 16px;
-    }
-
-    .btn-biometric.btn-send-magic {
-        width: 100%;
-        border-radius: 980px;
-    }
-}
-
 /* ============================================
    FOOTER
    ============================================ */
 
 .biometric-footer {
-    margin-top: 32px;
-    padding-top: 24px;
+    display: flex;
+    justify-content: space-evenly;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    padding-top: 12px;
     border-top: 1px solid var(--gate-border);
     width: 100%;
 }
 
-.biometric-footer p {
-    font-size: 12px;
-    color: var(--gate-text-subtle);
-    margin: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
+.biometric-status:not(.visible) {
+    min-height: 0;
+    margin-top: 0;
 }
 
-.biometric-footer svg {
-    width: 14px;
-    height: 14px;
+.biometric-status:not(.visible) .status-icon {
+    display: none;
 }
 
-/* Security Badge */
-.security-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    background: rgba(34, 197, 94, 0.08);
-    border: 1px solid rgba(34, 197, 94, 0.15);
-    border-radius: 100px;
-    font-size: 11px;
-    color: var(--gate-success);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-weight: 600;
+.biometric-actions .btn-magic-link {
+    color: #090909;
+    background: var(--gate-primary);
 }
 
-.security-badge svg {
-    width: 14px;
-    height: 14px;
+.biometric-actions .btn-magic-link:hover:not(:disabled) {
+    color: #090909;
+    background: var(--gate-primary-light);
 }
 
 /* ============================================
@@ -1065,10 +896,7 @@
         padding-top: 20px;
     }
 
-    .security-badge {
-        font-size: 10px;
-        padding: 6px 12px;
-    }
+
 }
 
 /* Very small screens */
@@ -1115,8 +943,7 @@
 
     .biometric-gate-content {
         padding: 24px 32px;
-        flex-direction: row;
-        flex-wrap: wrap;
+        flex-direction: column;
         justify-content: center;
         max-width: 600px;
     }
@@ -1125,7 +952,7 @@
         width: 80px;
         height: 80px;
         margin-bottom: 0;
-        margin-right: 24px;
+        margin-right: 0;
     }
 
     .biometric-icon-inner {

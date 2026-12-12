@@ -4,6 +4,9 @@
     // DOM Elements - Login
     const loginCard = document.getElementById('loginCard');
     const passkeyLoginBtn = document.getElementById('adminPasskeyLoginBtn');
+    const adminActions = document.querySelector('.admin-actions');
+    const retryStatus = document.getElementById('retryPasskeyStatus');
+    const analyticsStatus = document.getElementById('analyticsStatus');
     const passkeyMeta = document.getElementById('adminPasskeyMeta');
     const passkeySetupPanel = document.getElementById('adminPasskeySetupPanel');
     const passkeySetupForm = document.getElementById('adminPasskeySetup');
@@ -123,6 +126,7 @@
         activeTab: 'analytics',
         passkeySupported: Boolean(window.PublicKeyCredential && window.isSecureContext),
         adminPasskeyRegistered: false,
+        setupAvailable: false,
     };
 
     // Utility Functions
@@ -166,6 +170,7 @@
             method: 'POST',
             headers,
             body: JSON.stringify(body),
+            signal: AbortSignal.timeout(30000),
             cache: 'no-store',
         });
         const payload = await response.json().catch(() => ({}));
@@ -230,16 +235,19 @@
     };
 
     const getDateKey = date => {
-        return date.toISOString().split('T')[0];
+        return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
     };
 
-    const _getDaysDiff = (date1, date2) => {
-        const oneDay = 24 * 60 * 60 * 1000;
-        return Math.round(Math.abs((date1 - date2) / oneDay));
-    };
+    // Compare local calendar dates at UTC midnight to exclude daylight-saving changes.
+    const calendarDays = (start, end) =>
+        Math.max(1, 1 + (Date.parse(getDateKey(end)) - Date.parse(getDateKey(start))) / 86400000);
 
     const animateValue = (element, start, end, duration = 500) => {
         if (!element) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            element.textContent = end.toLocaleString();
+            return;
+        }
         const startTime = performance.now();
         const update = currentTime => {
             const elapsed = currentTime - startTime;
@@ -259,6 +267,7 @@
         state.activeTab = tabName;
         tabs.forEach(tab => {
             tab.classList.toggle('active', tab.dataset.tab === tabName);
+            tab.setAttribute('aria-pressed', String(tab.dataset.tab === tabName));
         });
         if (analyticsCard) analyticsCard.classList.toggle('hidden', tabName !== 'analytics');
         if (dataCard) dataCard.classList.toggle('hidden', tabName !== 'signups');
@@ -275,7 +284,7 @@
 
         const now = new Date();
         const today = getDateKey(now);
-        const todayStart = new Date(today);
+        const todayStart = new Date(now);
 
         // Get start of week (Monday)
         const weekStart = new Date(now);
@@ -291,7 +300,7 @@
         const lastWeekEnd = new Date(weekStart);
 
         const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+
 
         // Yesterday for comparison
         const yesterday = new Date(todayStart);
@@ -355,7 +364,7 @@
             }
 
             // Last month
-            if (date >= lastMonthStart && date <= lastMonthEnd) {
+            if (date >= lastMonthStart && date < monthStart) {
                 lastMonthCount++;
             }
 
@@ -386,9 +395,9 @@
         });
 
         // Calculate daily average
-        const dayKeys = Object.keys(dailyCounts);
-        const daysActive = dayKeys.length || 1;
-        const dailyAvg = (rows.length / daysActive).toFixed(1);
+        const daysActive = firstSignup ? calendarDays(firstSignup, now) : 1;
+        const average = rows.length / daysActive;
+        const dailyAvg = average < 0.1 ? '< 0.1' : average.toFixed(1);
 
         return {
             total: rows.length,
@@ -480,7 +489,7 @@
         // Update secondary stats
         if (statDailyAvg) statDailyAvg.textContent = analytics.dailyAvg;
         if (statPeakDay && analytics.peakDay) {
-            const peakDate = new Date(analytics.peakDay);
+            const peakDate = new Date(analytics.peakDay + 'T00:00:00');
             statPeakDay.textContent = formatShortDate(peakDate);
         }
         if (statPeakCount) statPeakCount.textContent = `${analytics.peakCount} signups`;
@@ -544,8 +553,8 @@
         Chart.defaults.borderColor = '#242424';
         Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
 
-        initTrendChart();
-        initInterestChart();
+        if (!trendChart) initTrendChart();
+        if (!interestChart) initInterestChart();
     };
 
     const initTrendChart = () => {
@@ -681,8 +690,7 @@
         if (!trendChart || !analytics) return;
 
         const { dailyCounts } = analytics;
-        const days =
-            currentChartRange === 'all' ? Object.keys(dailyCounts).length : currentChartRange;
+        const days = currentChartRange === 'all' ? analytics.daysActive : currentChartRange;
 
         // Generate date labels for the range
         const labels = [];
@@ -813,7 +821,8 @@
     };
 
     const toggleControls = enabled => {
-        if (refreshBtn) refreshBtn.disabled = !enabled;
+        adminActions.hidden = !enabled;
+        if (refreshBtn) refreshBtn.disabled = !enabled || state.loading || state.labLoading;
         if (signOutBtn) signOutBtn.disabled = !enabled;
         if (emailFilter) emailFilter.disabled = !enabled;
         if (interestFilter) interestFilter.disabled = !enabled;
@@ -836,7 +845,7 @@
     };
 
     const updateUtilityButtons = () => {
-        const hasRows = state.filteredRows.length > 0;
+        const hasRows = Boolean(state.token) && !state.loading && state.filteredRows.length > 0;
         if (copyEmailsBtn) copyEmailsBtn.disabled = !hasRows;
         if (exportCsvBtn) exportCsvBtn.disabled = !hasRows;
     };
@@ -857,49 +866,51 @@
     };
 
     const updatePasskeyLoginUi = () => {
-        if (passkeyLoginBtn) {
-            passkeyLoginBtn.disabled = !state.passkeySupported || !state.adminPasskeyRegistered;
-        }
-
-        if (passkeySetupPanel) {
-            passkeySetupPanel.open = !state.adminPasskeyRegistered;
-        }
-
-        if (passkeySetupBtn) {
-            passkeySetupBtn.disabled = !state.passkeySupported;
-        }
-
-        if (!passkeyMeta) return;
+        const canSignIn = state.passkeySupported && state.adminPasskeyRegistered;
+        const canSetUp = state.passkeySupported && state.setupAvailable;
+        passkeyLoginBtn.hidden = !canSignIn;
+        passkeyLoginBtn.disabled = !canSignIn;
+        passkeySetupPanel.hidden = !canSetUp;
+        passkeySetupPanel.open = canSetUp && !canSignIn;
+        passkeySetupBtn.disabled = !canSetUp;
+        retryStatus.hidden = canSignIn || canSetUp;
         if (!state.passkeySupported) {
-            passkeyMeta.textContent = 'Passkeys require HTTPS or localhost and a supported browser.';
-        } else if (state.adminPasskeyRegistered) {
-            passkeyMeta.textContent = 'Passkey ready for sergiopesch.';
+            passkeyMeta.textContent = 'Use a browser with passkey support over HTTPS or localhost.';
+        } else if (canSignIn) {
+            passkeyMeta.textContent = 'Use your device or phone to confirm your identity.';
+        } else if (canSetUp) {
+            passkeyMeta.textContent = 'Register your first passkey below.';
         } else {
-            passkeyMeta.textContent = 'No admin passkey registered yet.';
+            passkeyMeta.textContent = 'Admin sign-in is unavailable. Ask the site owner to enable passkey setup.';
         }
     };
 
     const loadAdminPasskeyStatus = async () => {
-        updatePasskeyLoginUi();
+        passkeyLoginBtn.hidden = passkeySetupPanel.hidden = retryStatus.hidden = true;
+        passkeyMeta.textContent = 'Checking passkey setup…';
         try {
-            const response = await fetch('/api/admin-passkey', { cache: 'no-store' });
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok || !payload.success) {
-                throw new Error(payload.error || 'Unable to check passkey setup.');
+            const response = await fetch('/api/admin-passkey', {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(15000),
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload.success || typeof payload.data?.registered !== 'boolean') {
+                throw new Error();
             }
-            state.adminPasskeyRegistered = Boolean(payload.data?.registered);
-            if (usernameInput && payload.data?.username) {
-                usernameInput.value = payload.data.username;
-            }
+            state.adminPasskeyRegistered = payload.data.registered;
+            state.setupAvailable = payload.data.passwordConfigured === true;
+            usernameInput.value = payload.data.username || '';
             updatePasskeyLoginUi();
-        } catch (error) {
-            if (passkeyMeta) {
-                passkeyMeta.textContent = error.message || 'Unable to check passkey setup.';
-            }
+        } catch {
+            passkeyMeta.textContent = 'Could not check passkey setup. Check your connection and try again.';
+            retryStatus.hidden = false;
         }
     };
 
+    retryStatus.addEventListener('click', loadAdminPasskeyStatus);
+
     const showLogin = message => {
+        passwordInput.value = '';
         if (loginCard) loginCard.classList.remove('hidden');
         if (tabNav) tabNav.classList.add('hidden');
         if (analyticsCard) analyticsCard.classList.add('hidden');
@@ -915,6 +926,7 @@
     const showData = () => {
         if (loginCard) loginCard.classList.add('hidden');
         if (tabNav) tabNav.classList.remove('hidden');
+        tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.activeTab)));
 
         // Show the active tab
         if (analyticsCard) analyticsCard.classList.toggle('hidden', state.activeTab !== 'analytics');
@@ -926,13 +938,17 @@
     };
 
     const setToken = token => {
-        state.token = token;
         sessionStorage.setItem(TOKEN_KEY, token);
+        state.token = token;
     };
 
     const clearToken = () => {
         state.token = '';
-        sessionStorage.removeItem(TOKEN_KEY);
+        try {
+            sessionStorage.removeItem(TOKEN_KEY);
+        } catch {
+            // Browser storage is disabled. The in-memory session was already cleared.
+        }
     };
 
     const updatePagination = () => {
@@ -971,108 +987,92 @@
         setEmptyState(filtered.length === 0);
     };
 
-    const fetchAllSignups = async () => {
-        // Fetch all signups for analytics
-        let allSignups = [];
-        let cursor = null;
-        let hasMore = true;
-
-        while (hasMore) {
-            try {
-                const url = new URL('/api/admin-signups', window.location.origin);
-                url.searchParams.set('limit', String(MAX_LIMIT));
-                if (cursor) {
-                    url.searchParams.set('cursor', cursor);
-                }
-
-                const response = await fetch(url.toString(), {
-                    headers: {
-                        Authorization: `Bearer ${state.token}`,
-                    },
-                    cache: 'no-store',
-                });
-
-                if (!response.ok) break;
-
-                const payload = await response.json();
-                const signups = Array.isArray(payload.signups) ? payload.signups : [];
-                allSignups = allSignups.concat(signups);
-                cursor = payload.cursor || null;
-                hasMore = Boolean(payload.hasMore);
-            } catch {
-                break;
-            }
+    const readSignupPage = async (token, cursor, email = '', limit = PAGE_LIMIT) => {
+        const url = new URL('/api/admin-signups', window.location.origin);
+        url.searchParams.set('limit', String(limit));
+        if (cursor) url.searchParams.set('cursor', cursor);
+        if (email) url.searchParams.set('email', email);
+        const response = await fetch(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(30000),
+        });
+        if (response.status === 401 && token === state.token) {
+            handleSignOut('Session expired. Sign in again with your passkey.');
         }
-
-        state.allRows = allSignups;
+        if (!response.ok) throw new Error();
+        const page = await response.json();
+        if (!Array.isArray(page.signups) || (page.hasMore && !page.cursor)) throw new Error();
+        return page;
     };
 
-    const fetchSignups = async ({ reset } = {}) => {
-        if (state.loading) return;
-        state.loading = true;
-        setStatus(dataStatus, 'Loading signups...', '');
-        if (refreshBtn) refreshBtn.disabled = true;
-
-        if (reset) {
-            state.cursor = null;
-            state.hasMore = false;
-            resetTable();
+    // Reuse the first unfiltered table page and publish totals only after the last cursor.
+    const loadAnalytics = async (token, firstPage) => {
+        const rows = [];
+        const cursors = new Set();
+        let page = firstPage || await readSignupPage(token, null, '', MAX_LIMIT);
+        while (token === state.token) {
+            rows.push(...page.signups);
+            if (!page.hasMore) break;
+            if (cursors.has(page.cursor)) throw new Error();
+            cursors.add(page.cursor);
+            setStatus(analyticsStatus, `Counting signups… ${rows.length} loaded.`);
+            page = await readSignupPage(token, page.cursor, '', MAX_LIMIT);
         }
+        if (token !== state.token) return;
+        state.allRows = rows;
+        analyticsCard.toggleAttribute('data-empty', rows.length === 0);
+        setStatus(analyticsStatus, rows.length ? '' : 'No signups yet.');
+        if (rows.length) {
+            initCharts();
+            updateAnalyticsDashboard();
+        }
+    };
 
+    const fetchSignups = async ({ reset, analytics = reset } = {}) => {
+        if (state.loading || !state.token) return;
+        const token = state.token;
+        state.loading = true;
+        updateUtilityButtons();
+        toggleControls(true);
+        updateFilterControls();
+        updatePagination();
+        setStatus(dataStatus, 'Loading signups…');
+        if (analytics) {
+            analyticsCard.toggleAttribute('data-empty', true);
+            setStatus(analyticsStatus, 'Loading analytics…');
+        }
+        let tableLoaded = false;
         try {
-            const url = new URL('/api/admin-signups', window.location.origin);
-            url.searchParams.set('limit', String(PAGE_LIMIT));
-            if (state.cursor) {
-                url.searchParams.set('cursor', state.cursor);
-            }
-            if (state.filterEmail) {
-                url.searchParams.set('email', state.filterEmail);
-            }
-
-            const response = await fetch(url.toString(), {
-                headers: {
-                    Authorization: `Bearer ${state.token}`,
-                },
-                cache: 'no-store',
-            });
-
-            if (response.status === 401) {
-                clearToken();
-                showLogin('Access denied. Please sign in again with your passkey.');
-                return;
-            }
-
-            if (!response.ok) {
-                throw new Error('Unable to load signups.');
-            }
-
-            const payload = await response.json();
-            const signups = Array.isArray(payload.signups) ? payload.signups : [];
-
-            state.rows = state.rows.concat(signups);
-            state.cursor = payload.cursor || null;
-            state.hasMore = Boolean(payload.hasMore);
-            updatePagination();
-            setStatus(dataStatus, signups.length ? 'Loaded.' : 'No new signups.', 'good');
+            const page = await readSignupPage(token, reset ? null : state.cursor, state.filterEmail);
+            if (token !== state.token) return;
+            if (reset) resetTable();
+            state.rows.push(...page.signups);
+            state.cursor = page.cursor || null;
+            state.hasMore = Boolean(page.hasMore);
             recomputeRows();
-
-            // If this is initial load, fetch all signups for analytics
-            if (reset) {
-                await fetchAllSignups();
-                initCharts();
-                updateAnalyticsDashboard();
+            setStatus(dataStatus, 'Loaded.', 'good');
+            tableLoaded = true;
+            if (analytics) await loadAnalytics(token, state.filterEmail ? null : page);
+        } catch {
+            if (token !== state.token) return;
+            if (!tableLoaded) {
+                if (reset) {
+                    resetTable();
+                    state.hasMore = false;
+                    updateSummary();
+                }
+                setStatus(dataStatus, 'Signups unavailable. Select Refresh to try again.');
             }
-        } catch (error) {
-            setStatus(
-                dataStatus,
-                error && error.message ? error.message : 'Unable to load signups.'
-            );
+            if (analytics) setStatus(analyticsStatus, 'Analytics unavailable. Select Refresh to try again.');
         } finally {
-            state.loading = false;
-            if (refreshBtn) refreshBtn.disabled = false;
-            updatePagination();
-            updateUtilityButtons();
-            updateFilterControls();
+            if (token === state.token) {
+                state.loading = false;
+                toggleControls(true);
+                updatePagination();
+                updateUtilityButtons();
+                updateFilterControls();
+            }
         }
     };
 
@@ -1082,9 +1082,11 @@
     };
 
     const labRequest = async body => {
+        const token = state.token;
         const options = {
+            signal: AbortSignal.timeout(70000),
             headers: {
-                Authorization: `Bearer ${state.token}`,
+                Authorization: `Bearer ${token}`,
             },
             cache: 'no-store',
         };
@@ -1098,9 +1100,9 @@
         const response = await fetch('/api/research-lab-admin', options);
         const payload = await response.json().catch(() => ({}));
 
+        if (token !== state.token) throw new Error('Unauthorized');
         if (response.status === 401) {
-            clearToken();
-            showLogin('Access denied. Please sign in again with your passkey.');
+            handleSignOut('Session expired. Sign in again with your passkey.');
             throw new Error('Unauthorized');
         }
 
@@ -1222,6 +1224,7 @@
     };
 
     const completeAdminSignIn = async token => {
+        if (!token) throw new Error('Sign-in failed. No session was issued.');
         setToken(token);
         if (passwordInput) passwordInput.value = '';
         showData();
@@ -1239,7 +1242,8 @@
         }
 
         setStatus(loginStatus, 'Waiting for your passkey...', '');
-        if (passkeyLoginBtn) passkeyLoginBtn.disabled = true;
+        passkeyLoginBtn.disabled = true;
+        passkeySetupBtn.disabled = true;
 
         try {
             const start = await postAdminPasskey({ action: 'auth-start' });
@@ -1287,6 +1291,7 @@
 
     const handlePasskeySetup = async event => {
         event.preventDefault();
+        if (passkeySetupBtn.disabled) return;
         const username = usernameInput ? usernameInput.value.trim() : '';
         const password = passwordInput ? passwordInput.value : '';
         if (!username || !password) {
@@ -1300,7 +1305,8 @@
         }
 
         setStatus(loginStatus, 'Creating your admin passkey...', '');
-        if (passkeySetupBtn) passkeySetupBtn.disabled = true;
+        passkeySetupBtn.disabled = true;
+        passkeyLoginBtn.disabled = true;
 
         try {
             const start = await postAdminPasskey({
@@ -1365,12 +1371,17 @@
                 setStatus(loginStatus, error.message || 'Unable to create admin passkey.');
             }
         } finally {
-            if (passkeySetupBtn) passkeySetupBtn.disabled = !state.passkeySupported;
+            passwordInput.value = '';
+            updatePasskeyLoginUi();
         }
     };
 
-    const handleSignOut = () => {
+    const handleSignOut = (message = 'Signed out.') => {
         clearToken();
+        state.loading = false;
+        state.hasMore = false;
+        analyticsCard.toggleAttribute('data-empty', true);
+        setStatus(analyticsStatus, '');
         if (passwordInput) passwordInput.value = '';
         if (emailFilter) emailFilter.value = '';
         if (interestFilter) interestFilter.value = '';
@@ -1396,11 +1407,11 @@
             interestChart = null;
         }
 
-        showLogin('Signed out.');
+        showLogin(message);
     };
 
     const applyFilter = () => {
-        if (!emailFilter) return;
+        if (!emailFilter || state.loading) return;
         const value = emailFilter.value.trim().toLowerCase();
         if (value && !emailRegex.test(value)) {
             setStatus(dataStatus, 'Enter a valid email address to filter.');
@@ -1408,7 +1419,7 @@
         }
         state.filterEmail = value;
         updateSummary();
-        fetchSignups({ reset: true });
+        fetchSignups({ reset: true, analytics: false });
         updateFilterControls();
     };
 
@@ -1416,7 +1427,7 @@
         if (emailFilter) emailFilter.value = '';
         state.filterEmail = '';
         updateSummary();
-        fetchSignups({ reset: true });
+        fetchSignups({ reset: true, analytics: false });
         updateFilterControls();
     };
 
@@ -1544,7 +1555,7 @@
     }
 
     if (signOutBtn) {
-        signOutBtn.addEventListener('click', handleSignOut);
+        signOutBtn.addEventListener('click', () => handleSignOut());
     }
 
     if (applyFilterBtn) {
@@ -1630,9 +1641,11 @@
 
     // Chart range controls
     chartRangeBtns.forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
         btn.addEventListener('click', () => {
             chartRangeBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
+            chartRangeBtns.forEach(b => b.setAttribute('aria-pressed', String(btn === b)));
             currentChartRange =
                 btn.dataset.range === 'all' ? 'all' : parseInt(btn.dataset.range, 10);
             const analytics = computeAnalytics();
@@ -1643,9 +1656,17 @@
     });
 
     // Initialize
-    const storedToken = sessionStorage.getItem(TOKEN_KEY);
+    let storedToken;
+    try {
+        storedToken = sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+        setStatus(loginStatus, 'Please enable browser session storage to sign in.');
+        passkeyMeta.textContent = '';
+        passkeyLoginBtn.hidden = true;
+        return;
+    }
     if (storedToken) {
-        setToken(storedToken);
+        state.token = storedToken;
         showData();
         fetchSignups({ reset: true });
         if (state.activeTab === 'lab') {

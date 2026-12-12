@@ -421,80 +421,9 @@
     background: var(--dash-card);
     border: 1px solid var(--dash-border);
     border-radius: var(--radius-lg);
-    transition: all var(--transition-normal) var(--ease-out-expo);
-    cursor: pointer;
     position: relative;
     overflow: hidden;
     z-index: 1;
-}
-
-/* Gradient border effect on hover */
-.stat-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(135deg, transparent, rgba(255, 255, 255, 0.1));
-    -webkit-mask:
-        linear-gradient(#fff 0 0) content-box,
-        linear-gradient(#fff 0 0);
-    mask:
-        linear-gradient(#fff 0 0) content-box,
-        linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    opacity: 0;
-    transition: opacity var(--transition-normal) ease;
-}
-
-/* Glow effect */
-.stat-card::after {
-    content: '';
-    position: absolute;
-    inset: -50%;
-    background: radial-gradient(
-        circle at center,
-        var(--card-glow, transparent) 0%,
-        transparent 70%
-    );
-    opacity: 0;
-    transition: opacity var(--transition-slow) ease;
-    z-index: -1;
-}
-
-.stat-card:hover {
-    transform: translateY(-6px) scale(1.02);
-    border-color: var(--dash-border-hover);
-    box-shadow:
-        0 20px 50px rgba(0, 0, 0, 0.4),
-        0 0 0 1px rgba(255, 255, 255, 0.05) inset;
-}
-
-.stat-card:hover::before {
-    opacity: 1;
-}
-
-.stat-card:hover::after {
-    opacity: 0.5;
-}
-
-.stat-card:active {
-    transform: translateY(-2px) scale(1.01);
-}
-
-/* Card type glow colors */
-.stat-card.primary {
-    --card-glow: var(--team-dev-glow);
-}
-.stat-card.success {
-    --card-glow: var(--status-active-glow);
-}
-.stat-card.warning {
-    --card-glow: var(--team-legal-glow);
-}
-.stat-card.info {
-    --card-glow: var(--team-design-glow);
 }
 
 .stat-icon {
@@ -506,10 +435,6 @@
     border-radius: 12px;
     flex-shrink: 0;
     transition: transform var(--transition-normal) var(--ease-out-back);
-}
-
-.stat-card:hover .stat-icon {
-    transform: scale(1.1);
 }
 
 .stat-icon svg {
@@ -753,22 +678,7 @@
     gap: 6px;
     margin-top: var(--space-sm);
     font-size: 12px;
-    color: var(--status-active);
-}
-
-.live-indicator {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--status-active);
-    animation: pulse-status 1.5s infinite;
-}
-
-.metric-indicator {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--team-design);
+    color: #c4c6d1;
 }
 
 .nav-card-arrow {
@@ -1714,7 +1624,18 @@
    DETAIL MODAL - Zoom View
    ============================================ */
 
+.modal-overlay:not([open]) {
+    display: none;
+}
+
 .modal-overlay {
+    margin: 0;
+    border: 0;
+    color: inherit;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    max-width: none;
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.8);
@@ -2681,7 +2602,6 @@
    FOCUS STYLES (Accessibility)
    ============================================ */
 
-.stat-card:focus-visible,
 .nav-card:focus-visible,
 .agent-mini-card:focus-visible,
 .view-btn:focus-visible,
@@ -2714,5 +2634,70 @@
     }
     100% {
         background-position: -200% 0;
+    }
+}
+
+.dashboard-page:not(.biometric-verified) {
+    overflow: hidden;
+}
+
+#dashboardSignOut {
+    min-height: 44px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.agent-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 12px;
+}
+
+.agent-summary h2 {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.agent-summary p,
+.sample-note {
+    font-size: 0.85rem;
+    color: #bfc1cd;
+}
+
+#workforceTitle {
+    scroll-margin-top: 100px;
+}
+
+.sample-note {
+    padding-left: 12px;
+    border-left: 2px solid #f6ad55;
+    margin-bottom: var(--space-md);
+}
+
+.modal-subtitle {
+    flex-wrap: wrap;
+}
+
+.status-indicator.warning + .status-text {
+    color: var(--status-warning);
+}
+
+.status-indicator.error + .status-text {
+    color: #ff847a;
+}
+
+@media (max-width: 900px) {
+    .biometric-verified .header-right .biometric-verified-badge,
+    .header-time {
+        display: none;
+    }
+
+    .sidebar-card {
+        min-width: 0;
     }
 }

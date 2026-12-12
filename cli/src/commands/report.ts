@@ -19,19 +19,9 @@ export function report(type: string): void {
       break;
 
     default:
-      // Try as team name
       const teamName = resolveTeamName(type);
-      if (teamName) {
-        const ctx = readTeamContext(teamName);
-        if (ctx) {
-          const teamRpt = generateTeamReport(ctx);
-          console.log(teamRpt);
-        } else {
-          console.log(chalk.red(`  No context found for team: ${type}`));
-        }
-      } else {
-        console.log(chalk.red(`  Unknown report type: "${type}"`));
-        console.log(chalk.gray('  Usage: fuse-ceo report <daily|weekly|team-name>'));
-      }
+      const ctx = readTeamContext(teamName);
+      if (!ctx) throw new Error(`No context found for team: ${teamName}`);
+      console.log(generateTeamReport(ctx));
   }
 }

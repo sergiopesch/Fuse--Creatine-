@@ -11,21 +11,15 @@
         <meta name="theme-color" content="#050505" />
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+            content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
         />
         <title>FUSE Research Lab World</title>
         <link rel="canonical" href="https://fusecreatine.com/research-lab" />
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
         <link rel="preload" as="image" href="assets/lab/research-lab-world-map-clean.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap"
-            rel="stylesheet"
-        />
-        <link rel="stylesheet" href="css/style.css" />
-        <link rel="stylesheet" href="css/research-lab.css?v=formulation-board-20260523" />
-        <script defer src="js/research-lab.js?v=formulation-board-20260523"></script>
+        <link rel="stylesheet" href="css/fonts.css" />
+        <link rel="stylesheet" href="css/research-lab.css?v=visitor-lab-20261212" />
+        <script defer src="js/research-lab.js?v=visitor-lab-20261212"></script>
     </head>
     <body class="research-world-page">
         <a href="#world-main" class="skip-link">Skip to main content</a>
@@ -33,92 +27,113 @@
         <header class="world-header" role="banner">
             <a class="world-logo" href="/" aria-label="FUSE home">
                 <span>FUSE</span>
-                <strong>Research Lab World</strong>
             </a>
-            <div class="lab-meta-strip" aria-label="Lab status">
-                <span id="labDay">Day 47</span>
-                <span id="labClock">Tick 000</span>
-                <span>Batch 3</span>
-                <span>Phase pilot</span>
-                <span>Lab efficiency <strong id="leadScore">--</strong></span>
-            </div>
+            <h1>Research Lab</h1>
             <nav class="world-nav" aria-label="Research lab navigation">
                 <a href="/">Home</a>
                 <a href="/dashboard">Dashboard</a>
             </nav>
-            <div class="world-status" aria-live="polite">
+            <div class="lab-meta-strip">
+                <span id="labDay">Day —</span>
+                <span id="labClock">Tick —</span>
+                <span>Top score <strong id="leadScore">—</strong></span>
+            </div>
+            <div class="world-status" role="status">
                 <span class="status-dot"></span>
-                <span id="worldMode">Booting world</span>
+                <span id="worldMode">Connecting</span>
             </div>
         </header>
 
         <main class="world-shell" id="world-main">
-            <section class="lab-stage-panel game-stage" aria-label="FUSE AI research lab world">
+            <noscript>Enable JavaScript to explore the research simulation.</noscript>
+            <div id="labError" hidden>
+                <span role="alert" id="errorMessage"></span>
+                <button class="control-button" type="button" id="retryWorld">Reconnect</button>
+            </div>
+            <section class="game-stage" aria-label="Research simulation">
                 <div class="game-hud">
-                    <div class="game-objective">
-                        <span>Current research objective</span>
-                        <p id="missionText">
-                            Find a manufacturable way to make creatine monohydrate dissolve quickly
-                            in hot coffee while keeping the coffee experience clean and maximising
-                            supplement absorption and performance.
-                        </p>
+                    <div class="experiment">
+                        <span class="eyebrow">Simulated experiment</span>
+                        <h2 id="activeExperiment">Loading experiment…</h2>
+                        <span id="experimentMeta"></span>
                     </div>
-                    <div class="game-status-card">
-                        <span>Active experiment</span>
-                        <strong id="activeExperiment">Loading</strong>
-                    </div>
-                    <div class="game-status-card compact">
-                        <span>Evidence gate</span>
-                        <strong id="evidenceGate">Hypothesis</strong>
-                    </div>
-                    <div class="game-status-card compact">
-                        <span>Daily discovery</span>
-                        <strong id="dailyRun">Waiting</strong>
-                    </div>
-                    <div class="game-status-card compact">
-                        <span>Weekly review</span>
-                        <strong id="weeklyRun">Waiting</strong>
-                    </div>
-                    <div class="command-strip game-controls" aria-label="Simulation controls">
-                        <button class="control-button primary" id="advanceWorld" type="button">
+                    <div class="game-controls" role="group" aria-label="Simulation controls">
+                        <button
+                            class="control-button primary"
+                            id="advanceWorld"
+                            type="button"
+                            disabled
+                        >
                             Advance world
                         </button>
-                        <button class="control-button" id="toggleWorld" type="button">Pause</button>
-                        <button class="control-button" id="resetWorld" type="button">Reset</button>
+                        <button class="control-button" id="toggleWorld" type="button" disabled>
+                            Pause
+                        </button>
+                        <button class="control-button" id="resetWorld" type="button" disabled>
+                            Reset
+                        </button>
+                    </div>
+                    <div
+                        class="experiment-progress"
+                        role="progressbar"
+                        aria-label="Experiment progress"
+                    >
+                        <span id="experimentProgress"></span>
                     </div>
                 </div>
-
-                <div class="lab-world" id="labWorld">
-                    <img
-                        class="lab-world-map"
-                        src="assets/lab/research-lab-world-map-clean.png"
-                        alt=""
-                        aria-hidden="true"
-                        decoding="async"
-                        fetchpriority="high"
-                    />
-                    <div class="station-grid" id="stationGrid"></div>
-                    <div class="agent-layer" id="agentLayer"></div>
+                <div class="simulation-note">
+                    <span
+                        >Two simulated weeks in 42 steps. All scores need physical
+                        validation.</span
+                    >
+                    <strong id="evidenceGate">Awaiting data</strong>
                 </div>
 
-                <div class="game-overlay-row" aria-label="Agent world state">
+                <div class="lab-view">
+                    <div class="lab-world" id="labWorld">
+                        <img
+                            class="lab-world-map"
+                            src="assets/lab/research-lab-world-map-clean.png"
+                            alt=""
+                            aria-hidden="true"
+                            decoding="async"
+                            fetchpriority="high"
+                        />
+                        <div id="stationGrid" aria-hidden="true"></div>
+                        <div class="agent-layer" id="agentLayer"></div>
+                    </div>
                     <section class="side-panel roster-panel" aria-label="Research agents">
                         <div class="panel-title">
-                            <span>Scientists in world</span>
+                            <span>Research team</span>
                             <strong id="agentCount">0</strong>
                         </div>
                         <div class="agent-roster" id="agentRoster"></div>
+                        <div class="agent-focus">
+                            <strong id="focusAgent">Choose a researcher</strong>
+                            <p id="focusIntent"></p>
+                            <a href="#agentNotebook">Open notebook ↓</a>
+                        </div>
                     </section>
+                </div>
 
-                    <section class="lower-panel conversation-panel">
+                <div class="game-overlay-row" aria-label="Agent world state">
+                    <section
+                        tabindex="0"
+                        class="lower-panel conversation-panel"
+                        aria-label="Recent conversations"
+                    >
                         <div class="panel-title">
-                            <span>Live conversation</span>
+                            <span>Recent conversations</span>
                             <strong id="conversationCount">0</strong>
                         </div>
                         <div class="conversation-feed" id="conversationFeed"></div>
                     </section>
 
-                    <section class="lower-panel replay-panel" aria-label="Discovery replay">
+                    <section
+                        tabindex="0"
+                        class="lower-panel replay-panel"
+                        aria-label="Discovery replay"
+                    >
                         <div class="panel-title">
                             <span>Discovery replay</span>
                             <strong id="replayCount">0 beats</strong>
@@ -127,8 +142,12 @@
                     </section>
                 </div>
 
-                <div class="cognition-grid" aria-label="Agent cognition and lab notebook">
-                    <section class="lower-panel formulation-board-panel" aria-label="Formulation discovery board">
+                <div class="cognition-grid" aria-label="Lab notebook">
+                    <section
+                        tabindex="0"
+                        class="lower-panel formulation-board-panel"
+                        aria-label="Formulation discovery board"
+                    >
                         <div class="panel-title">
                             <span>Formulation board</span>
                             <strong id="formulationBoardState">Waiting</strong>
@@ -136,9 +155,14 @@
                         <div id="formulationBoardDetail"></div>
                     </section>
 
-                    <section class="lower-panel cognition-panel" aria-label="Selected agent cognition">
+                    <section
+                        tabindex="0"
+                        class="lower-panel cognition-panel"
+                        id="agentNotebook"
+                        aria-label="Selected agent cognition"
+                    >
                         <div class="panel-title">
-                            <span>Agent cognition</span>
+                            <span>Agent notebook</span>
                             <strong id="selectedAgentName">Selected agent</strong>
                         </div>
                         <div class="cognition-station">
@@ -148,15 +172,19 @@
                         <div id="selectedAgentDetail"></div>
                     </section>
 
-                    <section class="lower-panel" aria-label="Hypothesis scoreboard">
+                    <section
+                        tabindex="0"
+                        class="lower-panel hypothesis-panel"
+                        aria-label="Hypothesis scoreboard"
+                    >
                         <div class="panel-title">
                             <span>Hypotheses</span>
-                            <strong id="missionStatus">Nominal</strong>
+                            <strong id="missionStatus">—</strong>
                         </div>
                         <div class="hypothesis-list" id="hypothesisList"></div>
                     </section>
 
-                    <section class="lower-panel" aria-label="Memory stream">
+                    <section tabindex="0" class="lower-panel" aria-label="Memory stream">
                         <div class="panel-title">
                             <span>Memory stream</span>
                             <strong id="memoryCount">0</strong>
@@ -164,7 +192,7 @@
                         <div class="memory-feed" id="memoryFeed"></div>
                     </section>
 
-                    <section class="lower-panel" aria-label="Experiment queue">
+                    <section tabindex="0" class="lower-panel" aria-label="Experiment queue">
                         <div class="panel-title">
                             <span>Next experiments</span>
                             <strong id="queueCount">0</strong>
@@ -172,27 +200,55 @@
                         <div class="experiment-queue" id="experimentQueue"></div>
                     </section>
 
-                    <section class="lower-panel daily-panel" aria-label="Daily AI discovery">
+                    <section
+                        tabindex="0"
+                        class="lower-panel batch-panel"
+                        aria-label="Recent simulated batches"
+                    >
                         <div class="panel-title">
-                            <span>Daily AI synthesis</span>
-                            <strong id="dailyProvider">Deterministic</strong>
+                            <span>Recent batches</span>
+                            <strong id="dailyProvider">Simulated</strong>
                         </div>
-                        <div id="dailyDiscoveryDetail"></div>
+                        <p id="dailyRun">Latest first · Grit and taste scored out of 100</p>
+                        <table class="batch-table" aria-label="Simulated results">
+                            <thead>
+                                <tr>
+                                    <th>Batch</th>
+                                    <th>Dissolve</th>
+                                    <th>Grit</th>
+                                    <th>Taste</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dailyDiscoveryDetail"></tbody>
+                        </table>
                     </section>
 
-                    <section class="lower-panel weekly-panel" aria-label="Weekly development review">
+                    <section class="lower-panel guide-panel" aria-label="Simulation guide">
                         <div class="panel-title">
-                            <span>Weekly GPT-5.5 review</span>
-                            <strong id="weeklyProvider">Waiting</strong>
+                            <span>Reading the lab</span>
+                            <strong id="weeklyProvider">Simulation guide</strong>
                         </div>
-                        <div id="weeklyReviewDetail"></div>
+                        <p id="weeklyRun">Each tick models one experiment.</p>
+                        <div id="weeklyReviewDetail">
+                            <p>
+                                Choose a researcher on the map or in the team list to see their
+                                current task and notebook.
+                            </p>
+                            <p>
+                                Compare the batches. Lower grit and shorter dissolution times are
+                                desirable, while higher taste scores mean less change to the coffee.
+                            </p>
+                            <p>
+                                This session uses a temporary cookie. Progress may reset after 30
+                                minutes of inactivity or when the browser closes. Reset to replay.
+                                This simulation runs separately from the team’s private research.
+                            </p>
+                        </div>
                     </section>
                 </div>
 
                 <div class="game-footer">
-                    <div class="experiment-progress" aria-label="Experiment progress">
-                        <span id="experimentProgress"></span>
-                    </div>
+                    <p id="missionText"></p>
                     <p id="guardrailText">
                         Agent findings are internal hypotheses until wet-lab and legal review
                         upgrade the evidence level.
@@ -204,5 +260,16 @@
                 </div>
             </section>
         </main>
+
+        <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
+            <h2 id="resetTitle">Reset the simulation?</h2>
+            <p id="resetDescription">
+                This starts over for this browser only. Your previous simulation cannot be restored.
+            </p>
+            <form method="dialog">
+                <button class="control-button" value="cancel" autofocus>Cancel</button>
+                <button class="control-button primary" value="reset">Reset simulation</button>
+            </form>
+        </dialog>
     </body>
 </html>

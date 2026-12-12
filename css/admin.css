@@ -404,6 +404,7 @@ select:focus {
 }
 
 .chart-card {
+    min-width: 0;
     background: #1a1a1a;
     border: 1px solid var(--border);
     border-radius: 14px;
@@ -436,6 +437,7 @@ select:focus {
 }
 
 .chart-controls {
+    flex-wrap: wrap;
     display: flex;
     gap: 4px;
     background: #0f0f0f;
@@ -1116,5 +1118,57 @@ tr:hover td {
 
     th, td {
         padding: 0.5rem 0.625rem;
+    }
+}
+
+#loginCard {
+    width: 100%;
+    max-width: 480px;
+    margin: clamp(20px, 8vh, 96px) auto 0;
+    padding: clamp(20px, 4vw, 36px);
+}
+
+#loginCard .btn {
+    width: 100%;
+    min-height: 46px;
+}
+
+#loginCard .form {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#loginCard .form input {
+    min-width: 0;
+    font-size: 1rem;
+}
+
+#loginCard .passkey-setup summary {
+    padding-block: 10px;
+}
+
+#analyticsStatus {
+    margin: 0 0 16px;
+}
+
+.status:empty,
+#analyticsCard[data-empty] > :not(#analyticsStatus) {
+    display: none;
+}
+
+@media (max-width: 480px) {
+    .admin-header-left {
+        min-width: 0;
+    }
+
+    .admin-nav {
+        gap: 10px;
+        justify-content: space-between;
+    }
+
+    .admin-nav-link {
+        font-size: 0.7rem;
+        letter-spacing: 0.04em;
+        padding-inline: 0;
+        padding-block: 10px;
     }
 }

@@ -5,7 +5,8 @@ import chalk from 'chalk';
 import { status } from './commands/status';
 import { report } from './commands/report';
 import { task } from './commands/task';
-import { queue } from './commands/queue';
+import { listQueue, nextTask, doneTask, clearDone } from './commands/queue';
+import { PRIORITIES } from './lib/queue-manager';
 import { brief } from './commands/brief';
 import { sync } from './commands/sync';
 import { research } from './commands/research';
@@ -14,12 +15,14 @@ const program = new Command();
 
 program
   .name('fuse-ceo')
+  .allowExcessArguments(false)
   .description(chalk.bold.red('FUSE Creatine CEO Console') + ' — Orchestrate your 9 teams')
   .version('1.0.0');
 
 program
   .command('status [team]')
   .description('Get status of team(s). Use "all" or omit for overview.')
+  .option('--json', 'Output team contexts and queue as JSON')
   .action(status);
 
 program
@@ -28,15 +31,27 @@ program
   .action(report);
 
 program
-  .command('task <team> <description>')
+  .command('task <team> <description...>')
   .description('Add a task to the queue for a team')
-  .option('-p, --priority <level>', 'Priority: critical | high | medium | low', 'medium')
-  .action(task);
+  .option('-p, --priority <level>', 'Priority: ' + PRIORITIES.join(' | '), 'medium')
+  .action((team, words: string[], options) => task(team, words.join(' '), options));
 
-program
-  .command('queue <action> [args...]')
-  .description('Manage task queue (list | next | done <id> "<outcome>" | clear)')
-  .action(queue);
+const queue = program.command('queue').description('Manage the task queue');
+queue.command('list')
+  .description('Show pending, active, and recently completed work')
+  .option('-t, --team <team>', 'Only include a specific team')
+  .option('--json', 'Output all matching tasks as JSON')
+  .action(listQueue);
+queue.command('next')
+  .description('Start the highest priority pending task')
+  .option('-t, --team <team>', 'Only select from a specific team')
+  .action(nextTask);
+queue.command('done <id> [outcome...]')
+  .description('Complete an active or pending task')
+  .action(doneTask);
+queue.command('clear')
+  .description('Remove completed tasks')
+  .action(clearDone);
 
 program
   .command('brief <team>')
@@ -46,20 +61,19 @@ program
 program
   .command('sync')
   .description('Commit and push all changes')
+  .option('--no-push', 'Keep the commit local')
   .option('-m, --message <msg>', 'Commit message')
   .action(sync);
 
 program
-  .command('research <query>')
+  .command('research <query...>')
   .description('Search research folders for topic')
-  .action(research);
+  .action((words: string[]) => research(words.join(' ')));
 
-// Parse and execute
-program.parse();
-
-// If no command provided, show help
-if (!process.argv.slice(2).length) {
-  console.log(chalk.bold.red('\n  FUSE CREATINE CEO Console v1.0.0\n'));
-  console.log(chalk.gray('  Britain\'s First Coffee-Optimised Creatine\n'));
-  program.outputHelp();
+try {
+  if (process.argv.length === 2) program.outputHelp();
+  else program.parse();
+} catch (error) {
+  console.error(chalk.red(error instanceof Error ? error.message : String(error)));
+  process.exitCode = 1;
 }

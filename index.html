@@ -1,1123 +1,585 @@
 <!doctype html>
 <html lang="en-GB">
     <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-        <!-- Primary Meta Tags -->
-        <title>FUSE — Coffee-Optimised Creatine Research Idea</title>
-        <meta name="title" content="FUSE — Coffee-Optimised Creatine Research Idea" />
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>FUSE Creatine | Creatine for coffee</title>
         <meta
             name="description"
-            content="FUSE is an experimentation-led research idea exploring coffee-optimised creatine monohydrate designed to blend smoothly with coffee while preserving its taste and ritual."
+            content="Explore the idea behind FUSE, a creatine monohydrate block in development for morning coffee. See the research questions and follow our progress."
         />
-        <meta
-            name="keywords"
-            content="creatine coffee, coffee creatine, creatine monohydrate, instant creatine, UK creatine, performance supplement, sports nutrition, muscle supplement, pre-workout coffee, creatine powder, heat stable creatine, micro-encapsulated creatine"
-        />
-        <meta name="author" content="FUSE UK" />
-        <meta
-            name="robots"
-            content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
-        />
-        <meta name="googlebot" content="index, follow" />
-        <meta name="theme-color" content="#000000" />
-        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#070605" />
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: https:; connect-src 'self' https://*.vercel-insights.com; object-src 'none';"
+            content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.vercel-insights.com; object-src 'none'; base-uri 'self'; form-action 'self'"
         />
-
-        <!-- Canonical URL -->
         <link rel="canonical" href="https://fusecreatine.com/" />
-
-        <!-- Language & Geo -->
-        <meta name="language" content="English" />
-        <meta name="geo.region" content="GB" />
-        <meta name="geo.placename" content="United Kingdom" />
-
-        <!-- Open Graph / Facebook -->
-        <meta property="og:type" content="product" />
-        <meta property="og:url" content="https://fusecreatine.com/" />
-        <meta property="og:title" content="FUSE — Coffee-Optimised Creatine Experiment" />
+        <meta property="og:title" content="FUSE Creatine | Creatine for coffee" />
         <meta
             property="og:description"
-            content="An experimentation-led creatine monohydrate research idea designed for coffee: smooth blending, taste-first formulation, and evidence-led validation."
+            content="A creatine block for your morning coffee, in development. Follow the research behind FUSE."
         />
-        <meta property="og:image" content="https://fusecreatine.com/assets/og-image.png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta
-            property="og:image:alt"
-            content="FUSE Premium Honeycomb Capsule - Elegant Creatine Supplement"
-        />
-        <meta property="og:site_name" content="FUSE UK" />
+        <meta property="og:type" content="website" />
         <meta property="og:locale" content="en_GB" />
-        <meta property="product:brand" content="FUSE" />
-        <meta property="product:condition" content="new" />
-
-        <!-- Twitter Card -->
+        <meta property="og:url" content="https://fusecreatine.com/" />
+        <meta property="og:image" content="https://fusecreatine.com/assets/fuse-coffee.webp" />
+        <meta property="og:image:alt" content="Concept render of a FUSE block above a cup of coffee" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content="https://fusecreatine.com/" />
-        <meta name="twitter:title" content="FUSE — Coffee-Optimised Creatine Experiment" />
-        <meta
-            name="twitter:description"
-            content="An experimentation-led creatine monohydrate research idea exploring how daily creatine could fit into coffee routines."
-        />
-        <meta name="twitter:image" content="https://fusecreatine.com/assets/og-image.png" />
-        <meta
-            name="twitter:image:alt"
-            content="FUSE Premium Honeycomb Capsule - Elegant Creatine Supplement"
-        />
-        <meta name="twitter:creator" content="@FUSEcreatine" />
-        <meta name="twitter:site" content="@FUSEcreatine" />
-
-        <!-- Favicon -->
-        <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
-        <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png" />
-        <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png" />
+        <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
         <link rel="manifest" href="/site.webmanifest" />
-
-        <!-- DNS Prefetch & Preconnect for Performance -->
-        <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-        <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
-        <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
-
-        <!-- Preload Critical Assets -->
-        <link rel="preload" href="css/style.css?v=product-view-polish-20260520" as="style" />
         <link
             rel="preload"
-            href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700;800&display=swap"
-            as="style"
+            href="/assets/fonts/anton-latin-400-normal.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
         />
-
-        <!-- Fonts -->
-        <link
-            href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
-
-        <!-- Early JS Detection -->
-        <script>
-            document.documentElement.classList.add('js');
-        </script>
-
-        <!-- Libraries (deferred for non-blocking) -->
-        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-        <script
-            defer
-            src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"
-        ></script>
-        <script
-            defer
-            src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.19/bundled/lenis.min.js"
-        ></script>
-
-        <!-- Styles -->
-        <link rel="stylesheet" href="css/style.css?v=product-view-polish-20260520" />
-        <link rel="stylesheet" href="css/consent.css?v=mobile-product-fix-20260517" />
-
-        <!-- JSON-LD Structured Data -->
+        <link rel="stylesheet" href="/css/fonts.css" />
+        <link rel="stylesheet" href="/css/style.css?v=coffee-1" />
+        <link rel="stylesheet" href="/css/chat.css" />
+        <link rel="stylesheet" href="/css/consent.css?v=20261212" />
+        <script defer src="/js/consent-manager.js?v=20261212"></script>
+        <script defer src="/js/analytics.js"></script>
+        <script defer src="/js/main.js?v=coffee-1"></script>
+        <script defer src="/js/chat.js?v=20261212"></script>
         <script type="application/ld+json">
             {
                 "@context": "https://schema.org",
-                "@graph": [
-                    {
-                        "@type": "Organization",
-                        "@id": "https://fusecreatine.com/#organization",
-                        "name": "FUSE UK",
-                        "url": "https://fusecreatine.com",
-                        "logo": {
-                            "@type": "ImageObject",
-                            "url": "https://fusecreatine.com/assets/logo.png",
-                            "width": 512,
-                            "height": 512
-                        },
-                        "description": "Experimentation-led coffee-optimised creatine monohydrate research idea. Engineered in the UK.",
-                        "areaServed": {
-                            "@type": "Country",
-                            "name": "United Kingdom"
-                        },
-                        "contactPoint": {
-                            "@type": "ContactPoint",
-                            "email": "support@fusecreatine.com",
-                            "contactType": "customer service"
-                        },
-                        "sameAs": [
-                            "https://twitter.com/FUSEcreatine",
-                            "https://instagram.com/FUSEcreatine"
-                        ]
-                    },
-                    {
-                        "@type": "WebSite",
-                        "@id": "https://fusecreatine.com/#website",
-                        "url": "https://fusecreatine.com",
-                        "name": "FUSE - Coffee Creatine",
-                        "description": "Experimentation-led coffee-optimised creatine monohydrate research idea",
-                        "publisher": {
-                            "@id": "https://fusecreatine.com/#organization"
-                        },
-                        "inLanguage": "en-GB"
-                    },
-                    {
-                        "@type": "WebPage",
-                        "@id": "https://fusecreatine.com/#webpage",
-                        "url": "https://fusecreatine.com",
-                        "name": "FUSE — Coffee-Optimised Creatine Research Idea",
-                        "isPartOf": {
-                            "@id": "https://fusecreatine.com/#website"
-                        },
-                        "about": {
-                            "@id": "https://fusecreatine.com/#product"
-                        },
-                        "description": "Creatine monohydrate research idea exploring hot coffee compatibility and taste-first validation.",
-                        "inLanguage": "en-GB"
-                    },
-                    {
-                        "@type": "Product",
-                        "@id": "https://fusecreatine.com/#product",
-                        "name": "FUSE Coffee Creatine",
-                        "description": "Coffee-optimised creatine monohydrate idea in formulation validation. Designed for fast dispersion in hot beverages while preserving the taste and ritual of coffee.",
-                        "brand": {
-                            "@type": "Brand",
-                            "name": "FUSE"
-                        },
-                        "manufacturer": {
-                            "@id": "https://fusecreatine.com/#organization"
-                        },
-                        "category": "Sports Nutrition > Creatine Supplements",
-                        "material": "Creatine Monohydrate",
-                        "countryOfOrigin": {
-                            "@type": "Country",
-                            "name": "United Kingdom"
-                        },
-                        "additionalProperty": [
-                            {
-                                "@type": "PropertyValue",
-                                "name": "Dissolve Target",
-                                "value": "Fast dispersion in hot coffee"
-                            },
-                            {
-                                "@type": "PropertyValue",
-                                "name": "Approved Daily Intake Claim",
-                                "value": "3g"
-                            },
-                            {
-                                "@type": "PropertyValue",
-                                "name": "Servings Per Container",
-                                "value": "60"
-                            },
-                            {
-                                "@type": "PropertyValue",
-                                "name": "Technology",
-                                "value": "Micro-encapsulated coffee compatibility study"
-                            }
-                        ]
-                    },
-                    {
-                        "@type": "FAQPage",
-                        "@id": "https://fusecreatine.com/#faq",
-                        "mainEntity": [
-                            {
-                                "@type": "Question",
-                                "name": "What is FUSE Coffee Creatine?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "FUSE is an experimentation-led coffee-optimised creatine monohydrate research idea. It is being developed to explore smooth blending in hot coffee while preserving the taste and ritual of the cup."
-                                }
-                            },
-                            {
-                                "@type": "Question",
-                                "name": "How fast does FUSE dissolve in coffee?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "FUSE is being developed for fast dispersion in hot coffee. Final dissolution timing and sensory validation are part of the ongoing formulation work."
-                                }
-                            },
-                            {
-                                "@type": "Question",
-                                "name": "Does FUSE change the taste of coffee?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "FUSE is designed around a taste-first carrier system that aims to preserve your coffee's original flavour, aroma, and ritual."
-                                }
-                            },
-                            {
-                                "@type": "Question",
-                                "name": "What dosage should I use?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "Creatine increases physical performance in successive bursts of short-term, high intensity exercise when consumed at a daily intake of 3g. Ask a qualified professional for personalised dosage advice."
-                                }
-                            },
-                            {
-                                "@type": "Question",
-                                "name": "Is FUSE backed by science?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "FUSE uses creatine monohydrate, the most studied form of creatine. Product-specific formulation, taste, and stability validation are part of the current experimentation work."
-                                }
-                            },
-                            {
-                                "@type": "Question",
-                                "name": "Where is FUSE made?",
-                                "acceptedAnswer": {
-                                    "@type": "Answer",
-                                    "text": "FUSE is being developed in Great Britain with coffee compatibility and creatine integrity as core formulation goals."
-                                }
-                            }
-                        ]
-                    },
-                    {
-                        "@type": "BreadcrumbList",
-                        "@id": "https://fusecreatine.com/#breadcrumb",
-                        "itemListElement": [
-                            {
-                                "@type": "ListItem",
-                                "position": 1,
-                                "name": "Home",
-                                "item": "https://fusecreatine.com/"
-                            }
-                        ]
-                    }
-                ]
+                "@type": "WebSite",
+                "name": "FUSE Creatine",
+                "url": "https://fusecreatine.com/",
+                "inLanguage": "en-GB",
+                "description": "A creatine monohydrate block in development for coffee."
             }
         </script>
-
-        <!-- Cookie Consent Manager (loads analytics conditionally based on user consent) -->
-        <script defer src="js/consent-manager.js"></script>
     </head>
-    <body itemscope itemtype="https://schema.org/WebPage">
-        <a href="#hero" class="skip-link">Skip to main content</a>
-        <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
-
-        <!-- Navigation -->
-        <header role="banner">
-            <nav class="nav" id="navbar" aria-label="Main navigation">
-                <a href="/" class="logo" aria-label="Fuse Creatine - Home"
-                    ><span class="logo-fuse">FUSE</span>
-                    <span class="logo-creatine">CREATINE</span></a
-                >
-                <div class="nav-links">
-                    <a href="#science">The Science</a>
-                    <a href="#comparison">Compare</a>
-                    <a href="#product">Product</a>
-                </div>
-                <button class="nav-cta magnetic" onclick="window.location.href = '/research-lab'">
-                    See Our Scientists Work
+    <body data-consent-settings-only>
+        <a href="#main-content" class="skip-link">Skip to content</a>
+        <header class="masthead">
+            <div class="wrap bar">
+                <a class="wordmark" href="/" aria-label="FUSE Creatine home"><span>Fuse</span> Creatine</a>
+                <nav class="links" id="mobileMenu" aria-label="Main">
+                    <a href="#product">The concept</a>
+                    <a href="#science">Science</a>
+                    <a href="/research-lab">Research lab</a>
+                    <a href="#faq">FAQ</a>
+                </nav>
+                <button class="update-button" data-updates aria-haspopup="dialog">
+                    Get updates
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 19 19 5M5 5h14v14" />
+                    </svg>
                 </button>
                 <button
-                    class="mobile-toggle"
                     id="mobileToggle"
-                    aria-label="Open menu"
                     aria-controls="mobileMenu"
+                    aria-label="Open menu"
                     aria-expanded="false"
                 >
-                    <span></span>
-                    <span></span>
-                    <span></span>
-                </button>
-            </nav>
-
-            <!-- Mobile Menu -->
-            <div class="mobile-menu" id="mobileMenu" role="menu">
-                <a href="#science" onclick="toggleMobileMenu()" role="menuitem">Science</a>
-                <a href="#comparison" onclick="toggleMobileMenu()" role="menuitem">Compare</a>
-                <a href="#product" onclick="toggleMobileMenu()" role="menuitem">Product</a>
-                <button
-                    class="btn-primary mobile-menu-cta"
-                    onclick="
-                        toggleMobileMenu();
-                        window.location.href = '/research-lab';
-                    "
-                >
-                    See Our Scientists Work
+                    <span></span><span></span>
                 </button>
             </div>
         </header>
-
-        <main id="main-content" role="main">
-            <!-- Hero Section -->
-            <section class="hero" id="hero">
-                <div class="hero-orbs" aria-hidden="true">
-                    <div class="orb orb-1"></div>
-                    <div class="orb orb-2"></div>
-                    <div class="orb orb-3"></div>
+        <main id="main-content">
+            <section class="hero" id="hero" aria-labelledby="headline">
+                <div class="photograph">
+                    <img
+                        id="campaign"
+                        src="/assets/fuse-coffee.webp"
+                        alt="Concept render of a FUSE block splashing into a black cup of coffee"
+                        width="1536"
+                        height="1024"
+                        fetchpriority="high"
+                    />
                 </div>
-                <div class="hero-main">
-                    <div class="hero-content">
-                        <div class="hero-tags" aria-label="Product status">
-                            <div class="hero-british-badge">
-                                <span class="text">🇬🇧 Designed in Great Britain</span>
-                            </div>
-                            <div class="hero-british-badge is-experiment" role="note">
-                                <span class="status-icon status-icon-experiment" aria-hidden="true"></span>
-                                <span class="text">Experimentation Product Idea</span>
-                            </div>
-                        </div>
-                        <h1 class="hero-title">
-                            <span class="red">FUSE</span>
-                            <span>CREATINE</span>
-                        </h1>
-                        <div class="hero-messaging" aria-live="polite">
-                            <p class="hero-subtitle" id="heroMessage">
-                                A better daily creatine ritual is in development.
-                            </p>
-                            <p class="hero-footnote" id="heroFootnote">
-                                FUSE is an experimentation-led research idea built around creatine
-                                monohydrate, coffee compatibility, and taste-first validation.
-                            </p>
-                        </div>
-                        <div class="hero-cta-group">
-                            <button
-                                class="btn-primary magnetic"
-                                onclick="window.location.href = '/research-lab'"
-                            >
-                                See Our Scientists Work
-                            </button>
-                            <button
-                                class="btn-secondary magnetic"
-                                onclick="FUSE.scrollTo('#science')"
-                            >
-                                See Science
-                            </button>
-                        </div>
-                    </div>
-                    <div class="hero-visual-wrapper">
-                        <div class="product-image-container hero-product" id="heroProduct">
-                            <div class="product-glow"></div>
-                            <img
-                                class="product-image product-image--block"
-                                src="assets/product-block-v2-cutout.png"
-                                alt="FUSE micro-encapsulated creatine block with soft rounded edges and embossed branding"
-                                loading="eager"
-                                decoding="async"
-                                width="1254"
-                                height="1254"
-                            />
-                        </div>
-                    </div>
-                </div>
-                <div class="scroll-hint" aria-hidden="true">
-                    <span class="scroll-hint-text">Scroll</span>
-                    <span class="scroll-hint-line"></span>
-                </div>
-            </section>
-
-            <!-- Social Proof Section -->
-            <section class="social-proof" id="socialProof">
-                <div class="proof-container">
-                    <div class="proof-item">
-                        <span class="proof-number">500+</span>
-                        <span class="proof-label">Studies Backing Creatine</span>
-                    </div>
-                    <div class="proof-divider"></div>
-                    <div class="proof-item">
-                        <span class="proof-number">50+</span>
-                        <span class="proof-label">Potential UK Cities</span>
-                    </div>
-                    <div class="proof-divider"></div>
-                    <div class="proof-item">
-                        <span class="proof-number">#1</span>
-                        <span class="proof-label">Most Studied Supplement</span>
-                    </div>
-                </div>
-                <div class="trust-badges">
-                    <div class="trust-badge">
-                        <span class="badge-icon">🧪</span>
-                        <span class="badge-text">Lab Validation Planned</span>
-                    </div>
-                    <div class="trust-badge">
-                        <span class="badge-icon">🇬🇧</span>
-                        <span class="badge-text">Developed in Britain</span>
-                    </div>
-                    <div class="trust-badge">
-                        <span class="badge-icon">✓</span>
-                        <span class="badge-text">GMP Target</span>
-                    </div>
-                    <div class="trust-badge">
-                        <span class="badge-icon">📊</span>
-                        <span class="badge-text">Creatine Monohydrate</span>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Stats Bar -->
-            <section class="stats-bar">
-                <div class="stats-container">
-                    <div class="stat-item fade-in">
-                        <div class="stat-number">3<span>G</span></div>
-                        <div class="stat-label">Daily Intake Claim</div>
-                    </div>
-                    <div class="stat-item fade-in">
-                        <div class="stat-number">0</div>
-                        <div class="stat-label">Stir Target</div>
-                    </div>
-                    <div class="stat-item fade-in">
-                        <div class="stat-number">FAST</div>
-                        <div class="stat-label">Dispersion Goal</div>
-                    </div>
-                    <div class="stat-item fade-in">
-                        <div class="stat-number">TASTE</div>
-                        <div class="stat-label">First Formulation</div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Pattern Interrupt Section -->
-            <section class="pattern-interrupt" id="interrupt">
-                <div class="container">
-                    <div class="interrupt-content fade-in">
-                        <p class="interrupt-statement">
-                            "Creatine monohydrate is one of the most studied sports supplements —
-                            and we are developing a cleaner way to take it with coffee."
-                        </p>
-                        <p class="interrupt-subtext">Here's the science behind it.</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Science Section -->
-            <section class="science" id="science">
-                <div class="container">
-                    <div class="science-header fade-in">
-                        <div class="science-eyebrow">THE SCIENCE</div>
-                        <h2 class="science-hero-title">COFFEE FUSION STUDY</h2>
-                        <p class="science-intro">
-                            Built on the most studied form of creatine monohydrate,<sup
-                                class="footnote-ref"
-                                ><a href="#science-ref-1">1</a></sup
-                            >
-                            FUSE uses precision micro-encapsulation concepts to support hot-coffee
-                            compatibility and uniform dispersion. The goal: evidence-led creatine
-                            monohydrate, without compromising the coffee ritual.<sup
-                                class="footnote-ref"
-                                ><a href="#science-ref-2">2</a></sup
-                            >
-                        </p>
-                    </div>
-
-                    <div class="science-step">
-                        <div class="science-step-content fade-in-left">
-                            <div class="science-step-kicker">01 / HOW IT WORKS</div>
-                            <h3 class="science-step-title">MICRO-ENCAPSULATED FUSION MATRIX</h3>
-                            <p class="science-step-description">
-                                Creatine is protected inside a multi-layer capsule engineered to
-                                resist heat and moisture, then suspended in a coffee-neutral
-                                carrier. The formulation target is creatine integrity with texture
-                                and taste kept as close to the original cup as possible.
-                            </p>
-                            <ul class="science-step-points">
-                                <li>
-                                    Heat-resistant shell designed to support molecular stability.
-                                </li>
-                                <li>Ultra-fine particle size targets smooth suspension.</li>
-                                <li>
-                                    Neutral carrier matrix is designed to protect coffee flavour.
-                                </li>
-                            </ul>
-                        </div>
-                        <div class="science-visual fade-in-right">
-                            <div
-                                class="fusion-visual science-render"
-                                data-visual="fusion"
-                                aria-hidden="true"
-                            >
-                                <div class="fusion-core"></div>
-                                <div class="fusion-ring ring-1"></div>
-                                <div class="fusion-ring ring-2"></div>
-                                <div class="fusion-ring ring-3"></div>
-                                <div class="fusion-lattice"></div>
-                                <div class="fusion-nodes">
-                                    <span></span><span></span><span></span><span></span>
-                                    <span></span><span></span><span></span><span></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="science-step reverse">
-                        <div class="science-step-content fade-in-right">
-                            <div class="science-step-kicker">02 / INSTANT ACTIVATION</div>
-                            <h3 class="science-step-title">THERMAL TRIGGER DISPERSION</h3>
-                            <p class="science-step-description">
-                                The moment FUSE hits hot coffee, the capsule surface energises and
-                                releases micro-particles. Convection currents are intended to spread
-                                them evenly, supporting a smoother cup with minimal stirring.
-                            </p>
-                            <ul class="science-step-points">
-                                <li>Heat-responsive release is a core formulation target.</li>
-                                <li>Convection-led dispersion is being validated in hot coffee.</li>
-                                <li>Minimal grit and minimal aftertaste are sensory goals.</li>
-                            </ul>
-                        </div>
-                        <div class="science-visual fade-in-left">
-                            <div
-                                class="fusion-visual science-render"
-                                data-visual="activation"
-                                aria-hidden="true"
-                            >
-                                <div class="fusion-core"></div>
-                                <div class="fusion-ring ring-1"></div>
-                                <div class="fusion-ring ring-2"></div>
-                                <div class="activation-wave wave-1"></div>
-                                <div class="activation-wave wave-2"></div>
-                                <div class="activation-wave wave-3"></div>
-                                <div class="activation-sparks">
-                                    <span></span><span></span><span></span><span></span><span></span
-                                    ><span></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="science-step">
-                        <div class="science-step-content fade-in-left">
-                            <div class="science-step-kicker">03 / COMPARE</div>
-                            <h3 class="science-step-title">FUSE VS. STANDARD CREATINE</h3>
-                            <p class="science-step-description">
-                                Traditional powders are made for water, not coffee. FUSE is being
-                                engineered for heat, speed, and stability, so daily creatine can fit
-                                naturally into a coffee routine.
-                            </p>
-                            <ul class="science-step-points">
-                                <li>Rapid dispersion in hot liquid is the target.</li>
-                                <li>
-                                    Heat-aware delivery is being tested against stability needs.
-                                </li>
-                                <li>Consistent cup-to-cup dosing is part of validation.</li>
-                            </ul>
-                        </div>
-                        <div class="science-visual fade-in-right">
-                            <div
-                                class="fusion-visual science-render"
-                                data-visual="compare"
-                                aria-hidden="true"
-                            >
-                                <div class="science-compare">
-                                    <div class="science-compare-col is-fuse">
-                                        <div class="science-compare-title">FUSE</div>
-                                        <div class="science-compare-bar" data-progress="0.95">
-                                            <div class="science-compare-label">
-                                                Dispersion speed
-                                            </div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Target</div>
-                                        </div>
-                                        <div class="science-compare-bar" data-progress="0.9">
-                                            <div class="science-compare-label">Heat stability</div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Shielded</div>
-                                        </div>
-                                        <div class="science-compare-bar" data-progress="0.92">
-                                            <div class="science-compare-label">Taste integrity</div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Neutral</div>
-                                        </div>
-                                    </div>
-                                    <div class="science-compare-col">
-                                        <div class="science-compare-title">Regular</div>
-                                        <div class="science-compare-bar" data-progress="0.35">
-                                            <div class="science-compare-label">
-                                                Dispersion speed
-                                            </div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Slow</div>
-                                        </div>
-                                        <div class="science-compare-bar" data-progress="0.4">
-                                            <div class="science-compare-label">Heat stability</div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Variable</div>
-                                        </div>
-                                        <div class="science-compare-bar" data-progress="0.45">
-                                            <div class="science-compare-label">Taste integrity</div>
-                                            <div class="science-compare-track">
-                                                <span class="science-compare-fill"></span>
-                                            </div>
-                                            <div class="science-compare-metric">Can alter</div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="science-compare-glow"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="science-footnotes fade-in" aria-label="Science references">
-                        <div class="science-footnotes-title">FUSE SCIENCE REFERENCES</div>
-                        <ol class="science-footnotes-list">
-                            <li id="science-ref-1">
-                                International Society of Sports Nutrition position stands and
-                                peer-reviewed studies on creatine monohydrate efficacy.
-                            </li>
-                            <li id="science-ref-2">
-                                EU-authorised creatine claim: creatine increases physical
-                                performance in successive bursts of short-term, high intensity
-                                exercise with a daily intake of 3g.
-                            </li>
-                        </ol>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Comparison Section -->
-            <section class="comparison" id="comparison">
-                <div class="container">
-                    <h2 class="comparison-title fade-in">COMPARE</h2>
-                    <p class="comparison-subtitle fade-in">
-                        Coffee compatibility, backed by creatine science.
+                <div class="wrap introduction">
+                    <h1 id="headline">Creatine<br />for <span>coffee.</span></h1>
+                    <p>
+                        We’re developing a creatine block for your morning coffee. The goal is simple: the
+                        same taste, the same ritual.
                     </p>
-
-                    <div class="comparison-grid">
-                        <article class="compare-card fade-in-left" data-tilt>
-                            <div class="compare-kicker">Typical Creatine Formats</div>
-                            <h3 class="compare-heading">Built for water, not coffee.</h3>
-                            <ul class="compare-list">
-                                <li>
-                                    Creatine monohydrate is effective but low solubility can leave
-                                    residue without stirring.
-                                </li>
-                                <li>
-                                    In solution, creatine degrades faster as pH drops and
-                                    temperature rises, so timing matters.
-                                </li>
-                                <li>
-                                    Novel creatine forms are not shown to outperform monohydrate for
-                                    efficacy or safety.
-                                </li>
-                            </ul>
-                        </article>
-
-                        <article class="compare-card is-fuse fade-in-right" data-tilt>
-                            <div class="compare-kicker">FUSE</div>
-                            <h3 class="compare-heading">
-                                Being built for coffee, with creatine integrity in mind.
-                            </h3>
-                            <ul class="compare-list">
-                                <li>
-                                    Uses creatine monohydrate, the most studied form for efficacy
-                                    and safety.<sup class="footnote-ref"
-                                        ><a href="#comp-ref-1">1</a></sup
-                                    >
-                                </li>
-                                <li>
-                                    Optimised for hot coffee where creatine solubility increases
-                                    with temperature.<sup class="footnote-ref"
-                                        ><a href="#comp-ref-1">1</a></sup
-                                    >
-                                </li>
-                                <li>
-                                    Designed for prompt drinking to support creatine integrity in
-                                    solution.<sup class="footnote-ref"
-                                        ><a href="#comp-ref-1">1</a></sup
-                                    >
-                                </li>
-                                <li>
-                                    Coffee + creatine loading showed no performance differences vs.
-                                    creatine alone in one controlled trial.<sup class="footnote-ref"
-                                        ><a href="#comp-ref-2">2</a></sup
-                                    >
-                                </li>
-                            </ul>
-                        </article>
-                    </div>
-                    <div class="comparison-footnotes fade-in" aria-label="Comparison references">
-                        <div class="comparison-footnotes-title">COMPARISON REFERENCES</div>
-                        <ol class="comparison-footnotes-list">
-                            <li id="comp-ref-1">
-                                <a
-                                    href="https://doi.org/10.3390/nu14051035"
-                                    target="_blank"
-                                    rel="noopener"
-                                    >Kreider et al., Nutrients 2022</a
-                                >
-                                on creatine monohydrate evidence, solubility, and stability.
-                            </li>
-                            <li id="comp-ref-2">
-                                <a
-                                    href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4808512/"
-                                    target="_blank"
-                                    rel="noopener"
-                                    >Trexler et al., J Strength Cond Res 2016</a
-                                >
-                                on creatine loading with coffee/caffeine.
-                            </li>
-                        </ol>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Product Section -->
-            <section class="product" id="product">
-                <div class="container">
-                    <div class="product-showcase fade-in">
-                        <div class="product-visual">
-                            <div
-                                class="product-image-container showcase-product"
-                                id="showcaseProduct"
+                    <div class="actions">
+                        <button class="update-button" data-updates aria-haspopup="dialog">
+                            Get updates
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
                             >
-                                <div class="product-stage-lines" aria-hidden="true"></div>
-                                <div class="product-glow"></div>
-                                <img
-                                    class="product-image product-image--block"
-                                    src="assets/product-block-v2-cutout.png"
-                                    alt="FUSE creatine block designed for fast dispersion in hot coffee"
-                                    loading="lazy"
-                                    decoding="async"
-                                    width="1254"
-                                    height="1254"
+                                <path d="M5 19 19 5M5 5h14v14" />
+                            </svg>
+                        </button>
+                        <a href="/research-lab"
+                            ><svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path
+                                    d="M9 3h6m-5 0v7L3.6 19.3A1.1 1.1 0 0 0 4.5 21h15a1.1 1.1 0 0 0 .9-1.7L14 10V3M8 14h8"
                                 />
-                            </div>
-                        </div>
-                        <div class="showcase-content">
-                            <div class="hero-british-badge product-kicker">
-                                <span class="text">Research concept</span>
-                            </div>
-                            <h2>
-                                <span class="product-title-line">YOUR MORNING</span>
-                                <span class="product-title-line red">IN DEVELOPMENT.</span>
-                            </h2>
-                            <p class="hero-subtitle">
-                                FUSE is exploring a new supplement presentation built around
-                                creatine monohydrate, one of the world's most researched sports
-                                supplements, and the coffee routines people already have.
-                            </p>
-                            <div class="product-specs" aria-label="Product development focus">
-                                <div class="product-spec">
-                                    <span>Format</span>
-                                    <strong>Coffee-first</strong>
-                                </div>
-                                <div class="product-spec">
-                                    <span>Ingredient</span>
-                                    <strong>Creatine monohydrate</strong>
-                                </div>
-                                <div class="product-spec">
-                                    <span>Validation</span>
-                                    <strong>Taste + texture</strong>
-                                </div>
-                            </div>
-                            <ul class="showcase-features">
-                                <li>
-                                    Creatine monohydrate format currently in formulation testing
-                                </li>
-                                <li>
-                                    Designed for smooth blending and minimal disruption to your cup
-                                </li>
-                                <li>Built around espresso, Americano, and milk coffee routines</li>
-                                <li>Idea validation focused on taste, texture, and stability</li>
-                            </ul>
-                            <button
-                                class="btn-primary magnetic"
-                                onclick="window.location.href = '/research-lab'"
+                            </svg>
+                            Explore the lab</a
+                        >
+                    </div>
+                </div>
+                <div class="wrap hero-foot">
+                    <a href="#product"
+                        ><svg
+                            class="icon arrow"
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M3 12h18m-8-8 8 8-8 8" />
+                        </svg>
+                        Scroll to explore</a
+                    >
+                    <div class="gallery" role="group" aria-label="Product concept photos">
+                        <button aria-label="Previous photo" id="previousPhoto">
+                            <svg
+                                class="icon arrow"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
                             >
-                                See Our Scientists Work
-                            </button>
-                        </div>
+                                <path d="M3 12h18m-8-8 8 8-8 8" />
+                            </svg>
+                        </button>
+                        <span aria-live="polite" aria-atomic="true" id="photoIndex">01 / 03</span>
+                        <button aria-label="Next photo" id="nextPhoto">
+                            <svg
+                                class="icon arrow"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M3 12h18m-8-8 8 8-8 8" />
+                            </svg>
+                        </button>
                     </div>
                 </div>
             </section>
-
-            <!-- Bottom CTA -->
-            <section class="bottom-cta" id="cta">
-                <div class="container">
-                    <div class="cta-grid">
-                        <div class="cta-copy fade-in-left">
-                            <h2 class="cta-title">HELP SHAPE THE RITUAL.</h2>
-                            <p class="cta-subtitle">
-                                Follow the formulation work as FUSE explores a coffee-first creatine
-                                monohydrate format for daily routines.
-                            </p>
-                            <div class="cta-actions">
-                                <button
-                                    class="btn-primary magnetic"
-                                    onclick="window.location.href = '/research-lab'"
-                                >
-                                    See Our Scientists Work
-                                </button>
-                                <button
-                                    class="btn-secondary magnetic"
-                                    onclick="FUSE.scrollTo('#science')"
-                                >
-                                    See the Science First
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="cta-interactive fade-in-right">
-                            <div class="dose-card" data-tilt>
-                                <div class="dose-top">
-                                    <div class="dose-label">FUSE configurator</div>
-                                    <div class="dose-pill" aria-live="polite">
-                                        <span class="dose-pill-value" id="doseValue">3</span
-                                        ><span class="dose-pill-unit">g</span>
-                                    </div>
-                                </div>
-
-                                <div class="dose-stage" aria-hidden="true">
-                                    <div class="dose-orbit"></div>
-                                    <div class="dose-core"></div>
-                                    <div class="dose-ticks">
-                                        <span></span><span></span><span></span><span></span
-                                        ><span></span>
-                                    </div>
-                                </div>
-
-                                <div class="dose-controls">
-                                    <label class="dose-range-label" for="doseRange">
-                                        Explore creatine amount
-                                        <span class="dose-range-hint">(3g-10g)</span>
-                                    </label>
-                                    <input
-                                        type="range"
-                                        id="doseRange"
-                                        min="3"
-                                        max="10"
-                                        value="3"
-                                        step="1"
-                                        aria-describedby="doseDesc"
-                                    />
-                                    <div class="dose-desc" id="doseDesc">
-                                        <span class="dose-mode" id="doseMode"
-                                            >Daily Maintenance</span
-                                        >
-                                        <span class="dose-sep">—</span>
-                                        <span class="dose-copy" id="doseCopy"
-                                            >Creatine increases physical performance in successive
-                                            bursts of short-term, high intensity exercise with a
-                                            daily intake of 3g.</span
-                                        >
-                                    </div>
-                                </div>
-
-                                <div class="dose-footer">
-                                    <div class="dose-mini">
-                                        <span class="dose-mini-k">Dispersion</span>
-                                        <span class="dose-mini-v">Fast</span>
-                                    </div>
-                                    <div class="dose-mini">
-                                        <span class="dose-mini-k">Taste</span>
-                                        <span class="dose-mini-v">Target</span>
-                                    </div>
-                                    <div class="dose-mini">
-                                        <span class="dose-mini-k">Stirring</span>
-                                        <span class="dose-mini-v">0</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </main>
-
-        <!-- Footer -->
-        <footer
-            role="contentinfo"
-            class="site-footer"
-            itemscope
-            itemtype="https://schema.org/WPFooter"
-        >
-            <div class="footer-content">
-                <div class="footer-brand">
-                    <span class="footer-logo"
-                        ><span class="logo-fuse">FUSE</span>
-                        <span class="logo-creatine">CREATINE</span></span
-                    >
-                    <p class="footer-tagline">
-                        Coffee-optimised creatine research idea in validation.
-                    </p>
-                </div>
-                <nav class="footer-nav" aria-label="Footer navigation">
-                    <a href="#science">Science</a>
-                    <a href="#comparison">Compare</a>
-                    <a href="#product">Product</a>
-                    <a href="privacy.html">Privacy</a>
-                    <a href="terms.html">Terms</a>
-                    <a href="#" class="cookie-preferences-link" data-cookie-preferences
-                        >Cookie Preferences</a
-                    >
-                </nav>
-                <div class="footer-legal">
-                    <p>&copy; 2026 FUSE UK. All rights reserved. Designed in Great Britain.</p>
-                    <p class="footer-contact">
-                        Questions?
-                        <a href="mailto:support@fusecreatine.com">support@fusecreatine.com</a>
-                    </p>
-                </div>
-            </div>
-        </footer>
-
-        <!-- Research Updates Modal -->
-        <div class="modal-overlay" id="waitlistModal">
-            <div class="modal-content">
-                <button class="modal-close" onclick="closeWaitlist()">✕</button>
-                <h3 class="modal-title">FOLLOW THE RESEARCH</h3>
-                <p class="modal-subtitle">
-                    Get updates as <strong>FUSE Creatine</strong> explores a coffee-first creatine
-                    monohydrate format.
-                </p>
-                <form class="waitlist-form" id="waitlistForm">
-                    <div class="form-group">
-                        <label>Email Address</label>
-                        <input
-                            type="email"
-                            name="email"
-                            required
-                            placeholder="james.t@outlook.co.uk"
-                            maxlength="254"
-                            autocomplete="email"
+            <section class="paper" id="product" aria-labelledby="conceptTitle">
+                <div class="wrap concept">
+                    <figure>
+                        <img
+                            loading="lazy"
+                            decoding="async"
+                            src="/assets/fuse-model.webp"
+                            alt="Cream-coloured FUSE block with rounded edges and a debossed logo"
+                            width="768"
+                            height="775"
                         />
-                    </div>
-                    <div class="form-group">
-                        <label>Full Name</label>
-                        <input
-                            type="text"
-                            name="fullName"
-                            required
-                            placeholder="James Thompson"
-                            maxlength="120"
-                            autocomplete="name"
-                        />
-                    </div>
-                    <div class="form-group">
-                        <label>What brings you to FUSE?</label>
-                        <div class="interest-pills" id="interestPills">
-                            <button
-                                type="button"
-                                class="interest-pill"
-                                data-value="Morning Performance"
-                            >
-                                Morning Performance
-                            </button>
-                            <button
-                                type="button"
-                                class="interest-pill"
-                                data-value="Training Recovery"
-                            >
-                                Training Recovery
-                            </button>
-                            <button
-                                type="button"
-                                class="interest-pill"
-                                data-value="Coffee Enthusiast"
-                            >
-                                Coffee Enthusiast
-                            </button>
-                            <button type="button" class="interest-pill" data-value="Just Curious">
-                                Just Curious
-                            </button>
-                        </div>
-                        <input type="hidden" name="mainInterest" id="mainInterestValue" value="" />
-                    </div>
-                    <div class="form-group honeypot" aria-hidden="true">
-                        <label for="companyField">Company</label>
-                        <input
-                            id="companyField"
-                            type="text"
-                            name="company"
-                            tabindex="-1"
-                            autocomplete="off"
-                        />
-                    </div>
-                    <input type="hidden" name="policyVersion" value="v1.0" />
-                    <div class="form-group form-consent">
-                        <label class="consent-label">
-                            <input type="checkbox" name="consentToContact" required />
-                            <span>
-                                I agree to the
-                                <a href="terms.html" target="_blank" rel="noopener">Terms</a>
-                                and
-                                <a href="privacy.html" target="_blank" rel="noopener"
-                                    >Privacy Policy</a
-                                >
-                                and consent to being contacted about FUSE updates.
-                            </span>
-                        </label>
-                    </div>
-                    <div class="form-error" id="formError" role="alert" aria-live="polite"></div>
-                    <button type="submit" class="btn-primary form-submit" id="submitBtn">
-                        Get Updates
-                    </button>
-                </form>
-                <div class="success-message" id="successMessage">
-                    <h3 class="modal-title">YOU'RE FOLLOWING FUSE.</h3>
-                    <p class="success-position">Research updates confirmed.</p>
-                    <p class="success-benefits">
-                        Check your inbox for <strong>updates on our progress</strong> and the
-                        science behind FUSE Creatine.
-                    </p>
-                    <div class="success-share">
-                        <p class="share-label">Share the research idea:</p>
-                        <div class="share-buttons">
-                            <a
-                                href="https://twitter.com/intent/tweet?text=Following%20FUSE%20Creatine%20—%20an%20experimentation-led%20research%20idea%20exploring%20coffee-optimised%20creatine%20monohydrate.&url=https://fusecreatine.com"
-                                target="_blank"
-                                rel="noopener"
-                                class="share-btn share-twitter"
-                            >
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                    <path
-                                        d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
-                                    />
-                                </svg>
-                            </a>
-                            <a
-                                href="https://wa.me/?text=Following%20FUSE%20Creatine%20—%20an%20experimentation-led%20research%20idea%20exploring%20coffee-optimised%20creatine%20monohydrate.%20https://fusecreatine.com"
-                                target="_blank"
-                                rel="noopener"
-                                class="share-btn share-whatsapp"
-                            >
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                    <path
-                                        d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"
-                                    />
-                                </svg>
-                            </a>
-                            <a
-                                href="mailto:?subject=Check%20out%20FUSE%20Creatine&body=I%20am%20following%20FUSE%20Creatine%20—%20an%20experimentation-led%20research%20idea%20exploring%20coffee-optimised%20creatine%20monohydrate.%20https://fusecreatine.com"
-                                class="share-btn share-email"
-                            >
-                                <svg
-                                    width="18"
-                                    height="18"
+                    </figure>
+                    <div>
+                        <h2 id="conceptTitle">One small block.</h2>
+                        <details>
+                            <summary>
+                                <strong>The concept</strong
+                                ><span>A compact block for your morning coffee.</span
+                                ><svg
+                                    class="icon arrow"
+                                    aria-hidden="true"
                                     viewBox="0 0 24 24"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
                                 >
-                                    <path
-                                        d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"
-                                    />
-                                    <polyline points="22,6 12,13 2,6" />
+                                    <path d="M3 12h18m-8-8 8 8-8 8" />
                                 </svg>
-                            </a>
+                            </summary>
+                            <p>
+                                We’re exploring a way to put creatine monohydrate into a single block. It
+                                needs to hold together in the pack and break apart in the cup. The images show
+                                the idea while we work on the formulation.
+                            </p>
+                        </details>
+                        <details id="comparison">
+                            <summary>
+                                <strong>The comparison</strong
+                                ><span>How would it differ from loose powder?</span
+                                ><svg
+                                    class="icon arrow"
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M3 12h18m-8-8 8 8-8 8" />
+                                </svg>
+                            </summary>
+                            <p>
+                                With powder, you measure out a serving and stir it in. A pre-portioned block
+                                would take the scoop out of the routine. We still need to compare how much
+                                stirring each format needs and what settles at the bottom.
+                            </p>
+                        </details>
+                        <details>
+                            <summary>
+                                <strong>The evidence</strong><span>What do we know so far?</span
+                                ><svg
+                                    class="icon arrow"
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M3 12h18m-8-8 8 8-8 8" />
+                                </svg>
+                            </summary>
+                            <p>
+                                Published research covers creatine monohydrate. A block in hot coffee raises
+                                separate questions about stability, flavour and texture. We’ll need measured
+                                results from real cups before making those claims.
+                            </p>
+                        </details>
+                    </div>
+                </div>
+            </section>
+            <section class="wrap science" id="science" aria-labelledby="scienceTitle">
+                <div class="science-head">
+                    <h2 id="scienceTitle">The science</h2>
+                    <p>
+                        Three questions shape the research. Our virtual lab simulates experiments to help
+                        decide what to test next.
+                    </p>
+                    <a href="/research-lab"
+                        >Research lab
+                        <svg
+                            class="icon"
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M5 19 19 5M5 5h14v14" /></svg
+                    ></a>
+                </div>
+                <div class="questions">
+                    <article>
+                        <h3>Formulation</h3>
+                        <p>
+                            Can the block disperse evenly before the first sip? We want to measure the time it
+                            takes and the residue left behind.
+                        </p>
+                    </article>
+                    <article>
+                        <h3>Taste &amp; ritual</h3>
+                        <p>
+                            Could you tell the cups apart? Blind tastings would compare flavour, aroma and
+                            texture with the same coffee served plain.
+                        </p>
+                    </article>
+                    <article>
+                        <h3>Heat &amp; time</h3>
+                        <p>
+                            How much creatine remains in the cup as it cools? Temperature, acidity and time
+                            all need to be measured together.
+                        </p>
+                    </article>
+                </div>
+                <details class="evidence">
+                    <summary>
+                        Explore the research and amounts
+                        <svg
+                            class="icon plus"
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M4 12h16M12 4v16" />
+                        </svg>
+                    </summary>
+                    <div class="research-notes">
+                        <p>
+                            The
+                            <a href="https://doi.org/10.1186/s12970-017-0173-z"
+                                >ISSN position stand on creatine</a
+                            >
+                            reviews the ingredient. The
+                            <a href="https://www.legislation.gov.uk/eur/2012/432/annex">authorised claim</a>
+                            for adults performing high intensity exercise is that creatine increases physical
+                            performance in successive bursts of short-term, high intensity exercise with a
+                            daily intake of 3 g.
+                        </p>
+                        <div class="amount">
+                            <label for="doseRange"
+                                >Amount in a 250 ml cup
+                                <output id="doseValue" for="doseRange">3 g</output></label
+                            >
+                            <input
+                                type="range"
+                                id="doseRange"
+                                min="3"
+                                max="10"
+                                step="1"
+                                value="3"
+                                aria-describedby="doseDesc"
+                            />
+                            <p id="doseDesc">
+                                <span id="concentration">12 g/l</span> if fully dissolved. This illustrates
+                                concentration only. The FUSE serving size is undecided.
+                            </p>
                         </div>
                     </div>
-                    <button
-                        class="btn-primary"
-                        style="margin-top: 1.5rem; width: 100%"
-                        onclick="window.location.reload()"
-                    >
-                        Return Home
-                    </button>
+                </details>
+            </section>
+            <section id="faq" class="paper" aria-labelledby="faqTitle">
+                <div class="wrap faq">
+                    <h2 id="faqTitle">FAQ</h2>
+                    <div>
+                        <details>
+                            <summary>
+                                What is FUSE Creatine?
+                                <svg
+                                    class="icon plus"
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M4 12h16M12 4v16" />
+                                </svg>
+                            </summary>
+                            <p>
+                                FUSE is a research project exploring a coffee-friendly format for creatine
+                                monohydrate. The block is a design concept, and its size and ingredients are
+                                still being worked out.
+                            </p>
+                        </details>
+                        <details>
+                            <summary>
+                                Will it change the taste of my coffee?
+                                <svg
+                                    class="icon plus"
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M4 12h16M12 4v16" />
+                                </svg>
+                            </summary>
+                            <p>
+                                Preserving the taste is the goal. We don’t yet have the blind tasting results
+                                needed to say how it compares with your regular cup.
+                            </p>
+                        </details>
+                        <details>
+                            <summary>
+                                When will it be available?
+                                <svg
+                                    class="icon plus"
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M4 12h16M12 4v16" />
+                                </svg>
+                            </summary>
+                            <p>
+                                There’s no release date or price yet.
+                                <button data-updates aria-haspopup="dialog">
+                                    Sign up for research updates
+                                </button>
+                                to hear about progress. There’s no purchase or pre-order involved.
+                            </p>
+                        </details>
+                    </div>
                 </div>
+            </section>
+        </main>
+        <footer class="wrap">
+            <div class="bar">
+                <a class="wordmark" href="/" aria-label="FUSE Creatine home"><span>Fuse</span> Creatine</a>
+                <nav class="links" aria-label="Footer">
+                    <a href="#product">The concept</a>
+                    <a href="#science">Science</a>
+                    <a href="/research-lab">Research lab</a>
+                    <a href="#faq">FAQ</a>
+                </nav>
+                <button class="update-button" data-updates aria-haspopup="dialog">
+                    Get updates
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 19 19 5M5 5h14v14" />
+                    </svg>
+                </button>
             </div>
-        </div>
-
+            <div class="legal">
+                <span>© 2026 FUSE Creatine</span>
+                <a href="/privacy">Privacy</a>
+                <a href="/terms">Terms</a>
+                <button data-cookie-preferences aria-haspopup="dialog">Cookie settings</button>
+            </div>
+        </footer>
+        <dialog id="waitlistModal" aria-labelledby="signupTitle">
+            <button aria-label="Close updates" class="dismiss" data-close>
+                <svg
+                    class="icon"
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                >
+                    <path d="m6 6 12 12M6 18 18 6" />
+                </svg>
+            </button>
+            <div id="signupIntro">
+                <h2 id="signupTitle">Get updates</h2>
+                <p>Follow the research behind FUSE by email.</p>
+            </div>
+            <form id="waitlistForm" method="post" action="/api/signup">
+                <label
+                    >Full name<input
+                        required
+                        name="fullName"
+                        autocomplete="name"
+                        maxlength="120"
+                        pattern=".*\S.*"
+                /></label>
+                <label
+                    >Email address<input
+                        required
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        maxlength="254"
+                /></label>
+                <label
+                    >What brings you to FUSE?
+                    <select required name="mainInterest">
+                        <option disabled selected value="">Choose an interest</option>
+                        <option>Morning Performance</option>
+                        <option>Training Recovery</option>
+                        <option>Coffee Enthusiast</option>
+                        <option>Just Curious</option>
+                    </select>
+                </label>
+                <input
+                    name="company"
+                    type="text"
+                    hidden
+                    tabindex="-1"
+                    autocomplete="off"
+                    aria-hidden="true"
+                />
+                <input name="policyVersion" type="hidden" value="2026-12-12" />
+                <label class="permission">
+                    <input type="checkbox" name="consentToContact" required />
+                    <span
+                        >I agree to the <a href="/terms" target="_blank" rel="noopener">terms</a> and
+                        <a href="/privacy" target="_blank" rel="noopener">privacy policy</a> and want FUSE
+                        research updates by email.</span
+                    >
+                </label>
+                <p id="formError" role="alert"></p>
+                <button class="update-button" type="submit" id="submitBtn">
+                    Get updates
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 19 19 5M5 5h14v14" />
+                    </svg>
+                </button>
+            </form>
+            <div id="successMessage" tabindex="-1" hidden>
+                <h2 id="successTitle">You're on the list.</h2>
+                <p>Thanks for following FUSE. We’ll email you when we have research updates to share.</p>
+                <button id="share" class="update-button">
+                    Share FUSE
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 19 19 5M5 5h14v14" />
+                    </svg>
+                </button>
+                <p id="shareStatus" role="status"></p>
+            </div>
+        </dialog>
         <!-- FUSE Agent Chat Widget v2.0 -->
         <div class="fuse-chat" id="fuseChat" role="region" aria-label="Chat with FUSE Agent">
             <!-- Chat Toggle Button -->
@@ -1158,7 +620,7 @@
             </button>
 
             <!-- Chat Window -->
-            <div class="chat-window" id="chatWindow" aria-hidden="true">
+            <dialog class="chat-window" id="chatWindow" aria-label="FUSE research guide">
                 <!-- Chat Header -->
                 <div class="chat-header">
                     <div class="chat-header-info">
@@ -1167,7 +629,7 @@
                         </div>
                         <div class="chat-header-text">
                             <span class="chat-header-title">FUSE Agent</span>
-                            <span class="chat-header-status">Online now</span>
+                            <span class="chat-header-status">Research guide</span>
                         </div>
                     </div>
                     <button class="chat-close" id="chatClose" aria-label="Close chat">
@@ -1224,32 +686,7 @@
                         </svg>
                     </button>
                 </form>
-            </div>
+            </dialog>
         </div>
-
-        <!-- Scripts -->
-        <script defer src="js/main.js"></script>
-        <script defer src="js/chat.js"></script>
-
-        <!-- Vercel Analytics & Speed Insights -->
-        <script>
-            // Load Vercel Analytics (Web Analytics)
-            window.va =
-                window.va ||
-                function () {
-                    (window.vaq = window.vaq || []).push(arguments);
-                };
-        </script>
-        <script defer src="/_vercel/insights/script.js"></script>
-
-        <!-- Vercel Speed Insights -->
-        <script>
-            window.si =
-                window.si ||
-                function () {
-                    (window.siq = window.siq || []).push(arguments);
-                };
-        </script>
-        <script defer src="/_vercel/speed-insights/script.js"></script>
     </body>
 </html>

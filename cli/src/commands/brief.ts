@@ -7,12 +7,6 @@ import { TEAMS_DIR, TEAM_LABELS } from '../lib/constants';
 export function brief(teamInput: string): void {
   const teamName = resolveTeamName(teamInput);
 
-  if (!teamName) {
-    console.log(chalk.red(`  Unknown team: "${teamInput}"`));
-    console.log(chalk.gray('  Available teams: developers, product, marketing, sales, branding, legal, comms, digital-content, rnd'));
-    return;
-  }
-
   console.log(chalk.bold.red(`\n  FUSE CREATINE — ${TEAM_LABELS[teamName]} Team Brief\n`));
   console.log(chalk.gray('  ═'.repeat(40)));
 

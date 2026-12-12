@@ -7,15 +7,14 @@
 | HTML5         | -       | Page structure                             |
 | CSS3          | -       | Styling (custom properties, grid, flexbox) |
 | Vanilla JS    | ES2020+ | Interactive behavior                       |
-| GSAP          | 3.x     | Animations and scroll effects              |
-| ScrollTrigger | 3.x     | Scroll-based animations                    |
-| Lenis         | Latest  | Smooth scrolling                           |
+| Chart.js      | 4.4.1   | Self-hosted console charts                 |
+| WebP, WOFF2   | -       | Local concept imagery and typefaces        |
 
 ## Backend
 
 | Technology        | Version | Purpose                      |
 | ----------------- | ------- | ---------------------------- |
-| Node.js           | 18+     | Runtime                      |
+| Node.js           | 24.x    | Runtime                      |
 | Vercel Serverless | -       | API hosting                  |
 | Upstash Redis     | -       | State storage, rate limiting |
 | Vercel Blob       | -       | File storage                 |
@@ -24,7 +23,7 @@
 
 | Provider  | Model                     | Usage                                                |
 | --------- | ------------------------- | ---------------------------------------------------- |
-| OpenAI    | gpt-5-mini                | Public FUSE Agent chat proof of concept              |
+| OpenAI    | gpt-5-mini                | Public chat and optional internal synthesis              |
 | Anthropic | claude-3.5-haiku / sonnet | Agent orchestration fallback and legacy chat support |
 
 ## Authentication
@@ -40,7 +39,7 @@
 | ------------ | ------- | ------------------- |
 | TypeScript   | 5.3+    | CLI source language |
 | Commander.js | 12.x    | CLI framework       |
-| chalk        | 5.x     | Terminal styling    |
+| chalk        | 4.x     | Terminal styling    |
 
 ## Deployment
 
@@ -48,12 +47,14 @@
 | -------------- | ---------------------------------- |
 | Vercel         | Hosting, serverless functions, CDN |
 | GitHub         | Source control                     |
-| GitHub Actions | CI/CD (planned)                    |
+| GitHub Actions | Lint, build, API, CLI and browser checks                    |
 
 ## Development Tools
 
 | Tool     | Purpose         |
 | -------- | --------------- |
-| ESLint   | Code linting    |
+| ESLint 10 | Code linting    |
 | Prettier | Code formatting |
-| Jest     | Testing         |
+| Jest 30  | API and unit tests         |
+| Express 5 | Local loopback server |
+| Playwright, axe-core | Browser and accessibility checks |

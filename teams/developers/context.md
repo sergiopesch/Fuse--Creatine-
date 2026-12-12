@@ -1,18 +1,25 @@
 # Developers Team — Current Context
 
-**Last Updated**: 2026-09-14
+**Last Updated**: 2026-12-12
 **Team Code**: DEV
 **Orchestration Mode**: manual
 
 ## Current State
 
-Website live at fuse-creatine.vercel.app. Public FUSE Agent chat now supports configurable providers and is set up for an OpenAI mini proof of concept via `FUSE_CHAT_PROVIDER=openai`, `FUSE_CHAT_MODEL=gpt-5-mini`, and `OPENAI_API_KEY`. Research Lab daily discovery now uses the OpenAI Responses API when `OPENAI_API_KEY` is configured, with `FUSE_LAB_AI_MODEL` defaulting to `gpt-5-mini`; browser ticks remain deterministic to control cost. Daily discovery also produces a formulation board and station-by-station replay that the Research Lab World renders as scorecards, evidence gates, and animated replay beacons. Daily model usage is progress-governed by score movement, batch telemetry, decision signals, blocked gates, and next-test clarity before spend is recommended. Weekly Research Lab development review uses `FUSE_LAB_WEEKLY_MODEL=gpt-5.5` with high reasoning by default. Admin console login is passkey-first through `/api/admin-passkey`; the password hash is only for passkey setup/recovery. Agent orchestration system functional but being refactored to CLI-first architecture. CEO Dashboard needs queue integration.
+The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 
 ## Active Work
 
-- [ ] CLI tool (`fuse-ceo`) implementation
-- [ ] Queue system integration with web UI
-- [ ] Team context file structure setup (9 teams)
+- [ ] Verify private Blob, Redis, provider responses, Resend delivery and passkey recovery in isolated staging
+- [ ] Review research wording and data handling with the product and legal owners before release
+- [ ] Decide how to connect the local task queue to the dashboard without exposing private team data
+
+## Local verification — 2026-12-12
+
+- Added clean static output, opt-in analytics, encrypted research updates and a keyboard-accessible, responsive research flow.
+- Isolated public lab sessions and marked example workforce data separately from synced totals.
+- Added queue write protection, team filters, structured reports, local-only sync and temporary CLI tests.
+- Added browser coverage for all six pages, accessibility and the first-load resource budget.
 
 ## Dependency maintenance — 2026-09-14
 
@@ -58,7 +65,7 @@ None currently.
 
 ## Priorities
 
-1. **HIGH**: Complete CLI tool core commands (status, queue, task)
+1. **HIGH**: Verify the new build and service integrations in staging
 2. **HIGH**: Integrate queue with CEO Dashboard
 3. **MEDIUM**: Align dashboard queue controls with CLI-first team structure
 4. **LOW**: TypeScript migration consideration

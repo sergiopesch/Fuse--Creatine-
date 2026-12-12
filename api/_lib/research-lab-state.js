@@ -1524,6 +1524,17 @@ async function resetState() {
 
 async function advanceLabState(source = 'world-loop') {
     const previous = normalizeState(await getState());
+    return saveState(nextExperimentState(previous, source));
+}
+
+// Visitor simulations never load or persist the scheduled research workspace.
+function simulateVisitorStep(previous) {
+    return previous
+        ? enrichResearchState(nextExperimentState(previous, 'visitor'))
+        : createInitialState();
+}
+
+function nextExperimentState(previous, source) {
     const labClock = Number(previous.labClock || 0) + 1;
     const timestamp = nowIso();
     const currentExperiment = createExperiment(labClock);
@@ -1599,7 +1610,7 @@ async function advanceLabState(source = 'world-loop') {
         lastSource: source,
     };
 
-    return saveState(state);
+    return state;
 }
 
 async function runDailyDiscovery(source = 'daily-cron', options = {}) {
@@ -1809,6 +1820,7 @@ async function getLabAdminState() {
 }
 
 module.exports = {
+    simulateVisitorStep,
     getState,
     advanceLabState,
     resetState,

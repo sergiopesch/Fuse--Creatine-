@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { resolveTeamName } from '../lib/team-scanner';
 import { getAllTasks, startNextTask, completeTask, clearCompleted, Task } from '../lib/queue-manager';
 
 const priorityColor: Record<string, (text: string) => string> = {
@@ -8,7 +9,7 @@ const priorityColor: Record<string, (text: string) => string> = {
   low: chalk.gray
 };
 
-function formatTask(task: Task, showStatus = false): string {
+function formatTask(task: Task): string {
   const pColor = priorityColor[task.priority] || chalk.white;
   const parts = [
     chalk.gray(`[${task.id}]`),
@@ -17,47 +18,16 @@ function formatTask(task: Task, showStatus = false): string {
     task.description
   ];
 
-  if (showStatus && task.startedAt) {
-    parts.push(chalk.blue(' (active)'));
-  }
-
   return parts.join(' ');
 }
 
-export function queue(action: string, args: string[]): void {
-  switch (action) {
-    case 'list':
-      listQueue();
-      break;
-
-    case 'next':
-      nextTask();
-      break;
-
-    case 'done': {
-      const id = Array.isArray(args) ? args[0] : args;
-      const rest = Array.isArray(args) ? args.slice(1) : [];
-      const outcome = rest.join(' ');
-      if (!id) {
-        console.log(chalk.red('  Usage: fuse-ceo queue done <id> "<outcome>"'));
-        return;
-      }
-      doneTask(id, outcome || 'Completed');
-      break;
-    }
-
-    case 'clear':
-      clearDone();
-      break;
-
-    default:
-      console.log(chalk.red(`  Unknown queue action: "${action}"`));
-      console.log(chalk.gray('  Usage: fuse-ceo queue <list|next|done|clear>'));
+export function listQueue(options: { team?: string; json?: boolean }): void {
+  const team = options.team === undefined ? undefined : resolveTeamName(options.team);
+  const tasks = getAllTasks(team);
+  if (options.json) {
+    console.log(JSON.stringify(tasks, null, 2));
+    return;
   }
-}
-
-function listQueue(): void {
-  const tasks = getAllTasks();
 
   console.log(chalk.bold.red('\n  FUSE CREATINE — Task Queue\n'));
 
@@ -96,8 +66,9 @@ function listQueue(): void {
   console.log(chalk.gray(`  Total: ${tasks.pending.length} pending · ${tasks.active.length} active · ${tasks.completed.length} completed\n`));
 }
 
-function nextTask(): void {
-  const task = startNextTask();
+export function nextTask(options: { team?: string }): void {
+  const team = options.team === undefined ? undefined : resolveTeamName(options.team);
+  const task = startNextTask(team);
 
   if (!task) {
     console.log(chalk.yellow('\n  No pending tasks in queue.\n'));
@@ -114,12 +85,12 @@ function nextTask(): void {
   console.log();
 }
 
-function doneTask(id: string, outcome: string): void {
+export function doneTask(id: string, words: string[]): void {
+  const outcome = words.join(' ').trim() || 'Completed';
   const task = completeTask(id, outcome);
 
   if (!task) {
-    console.log(chalk.red(`\n  Task not found: ${id}\n`));
-    return;
+    throw new Error(`Task not found: ${id}`);
   }
 
   console.log(chalk.bold.green(`\n  ✓ Task completed\n`));
@@ -130,7 +101,7 @@ function doneTask(id: string, outcome: string): void {
   console.log();
 }
 
-function clearDone(): void {
+export function clearDone(): void {
   const count = clearCompleted();
   console.log(chalk.green(`\n  Cleared ${count} completed tasks.\n`));
 }

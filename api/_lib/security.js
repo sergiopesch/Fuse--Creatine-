@@ -7,6 +7,7 @@
  */
 
 const crypto = require('crypto');
+const { createLocalRateLimit } = require('./local-rate-limit');
 const { createRedisClient } = require('./redis-client');
 
 // ============================================================================
@@ -36,6 +37,7 @@ const CONFIG = {
 
 const redis = createRedisClient();
 
+const checkLocalLimit = createLocalRateLimit();
 const auditLog = [];
 
 // ============================================================================
@@ -46,9 +48,9 @@ const ALLOWED_ORIGINS = [
     'https://fuse-creatine.vercel.app',
     'https://www.fusecreatine.com',
     'https://fusecreatine.com',
-    'http://localhost:3000',
-    'http://localhost:5500',
-    'http://127.0.0.1:5500',
+    ...(process.env.NODE_ENV === 'production'
+        ? []
+        : ['http://localhost:3000', 'http://localhost:5500', 'http://127.0.0.1:5500']),
 ];
 
 // ============================================================================
@@ -125,31 +127,22 @@ function getCorsOrigin(requestOrigin, requestHost = '') {
     if (!requestOrigin) return null;
 
     if (ALLOWED_ORIGINS.includes(requestOrigin)) return requestOrigin;
-    // Allow Vercel preview deployments
-    if (requestOrigin.endsWith('.vercel.app')) return requestOrigin;
-
-    let originHostname = '';
     try {
-        const originUrl = new URL(requestOrigin);
-        originHostname = originUrl.hostname.toLowerCase();
-    } catch (error) {
-        return null;
-    }
-
-    if (
-        originHostname === 'localhost' ||
-        originHostname === '127.0.0.1' ||
-        originHostname === '::1' ||
-        originHostname === '0.0.0.0'
-    ) {
-        return requestOrigin;
-    }
-
-    if (requestHost) {
-        const hostHostname = requestHost.split(':')[0].toLowerCase();
-        if (originHostname === hostHostname) {
+        const url = new URL(requestOrigin);
+        if (url.origin !== requestOrigin) return null;
+        // Preview and custom domains can call their own deployment.
+        if (url.protocol === 'https:' && url.host === requestHost.toLowerCase()) {
             return requestOrigin;
         }
+        if (
+            process.env.NODE_ENV !== 'production' &&
+            ['http:', 'https:'].includes(url.protocol) &&
+            ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(url.hostname)
+        ) {
+            return requestOrigin;
+        }
+    } catch {
+        return null;
     }
 
     return null; // Reject unknown origins
@@ -209,54 +202,45 @@ function authenticate(req, expectedToken) {
 // RATE LIMITING
 // ============================================================================
 
-/**
- * Check rate limit for a given key using Redis.
- * @param {string} key - Rate limit key (e.g., 'ip:192.168.1.1' or 'user:admin')
- * @param {number} limit - Maximum requests allowed
- * @param {number} windowMs - Time window in milliseconds
- * @returns {Promise<{ limited: boolean, remaining: number, retryAfterMs?: number }>}
- */
+// Set the expiry atomically and repair any counters left without a TTL.
+const INCREMENT_WINDOW = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl < 0 then
+    redis.call('PEXPIRE', KEYS[1], ARGV[1])
+    ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+`;
+
 async function checkRateLimit(
     key,
     limit = CONFIG.RATE_LIMIT_MAX_REQUESTS,
     windowMs = CONFIG.RATE_LIMIT_WINDOW_MS
 ) {
-    if (!redis) {
-        console.warn('Rate limiting is disabled because Redis is not configured.');
-        return { limited: false, remaining: limit, resetAt: new Date(Date.now() + windowMs) };
-    }
-
-    const windowSec = Math.ceil(windowMs / 1000);
-    const rateLimitKey = `rate_limit:security:${key}`;
-
-    try {
-        const count = await redis.incr(rateLimitKey);
-
-        if (count === 1) {
-            await redis.expire(rateLimitKey, windowSec);
-        }
-
-        const ttl = await redis.ttl(rateLimitKey);
-
-        if (count > limit) {
+    // Limit key size and keep request identifiers out of Redis.
+    const digest = crypto.createHash('sha256').update(key).digest('hex');
+    if (redis) {
+        try {
+            const [count, ttl] = await redis.eval(
+                INCREMENT_WINDOW,
+                ['rate_limit:security:' + digest],
+                [windowMs]
+            );
+            if (!Number.isFinite(count) || !Number.isFinite(ttl))
+                throw new Error('Invalid counter');
+            const retryAfterMs = Math.max(1, ttl);
             return {
-                limited: true,
-                remaining: 0,
-                retryAfterMs: ttl * 1000,
-                resetAt: new Date(Date.now() + ttl * 1000).toISOString(),
+                limited: count > limit,
+                remaining: Math.max(0, limit - count),
+                retryAfterMs,
+                resetAt: new Date(Date.now() + retryAfterMs).toISOString(),
             };
+        } catch {
+            console.warn('Using local rate limits because Redis is unavailable.');
         }
-
-        return {
-            limited: false,
-            remaining: limit - count,
-            resetAt: new Date(Date.now() + ttl * 1000).toISOString(),
-        };
-    } catch (error) {
-        console.error('Redis rate limit check failed:', error);
-        // Fail open
-        return { limited: false, remaining: limit, resetAt: new Date(Date.now() + windowMs) };
     }
+    return checkLocalLimit(digest, limit, windowMs);
 }
 
 // ============================================================================
@@ -453,6 +437,7 @@ function createSecuredHandler(options, handler) {
 
     return async (req, res) => {
         const clientIp = getClientIp(req);
+        const endpoint = (req.url || '').split('?')[0];
         const requestId = req.headers['x-request-id'] || `req-${Date.now()}`;
         const startTime = Date.now();
 
@@ -472,7 +457,7 @@ function createSecuredHandler(options, handler) {
                 ip: clientIp,
                 origin: req.headers.origin,
                 success: false,
-                endpoint: req.url,
+                endpoint,
             });
             return res.status(403).json({
                 error: 'Origin not allowed',
@@ -492,7 +477,7 @@ function createSecuredHandler(options, handler) {
         if (rateLimit) {
             const rateLimitKey = rateLimit.keyPrefix
                 ? `${rateLimit.keyPrefix}:${clientIp}`
-                : `${req.url}:${clientIp}`;
+                : `${endpoint}:${clientIp}`;
             const rateLimitResult = await checkRateLimit(
                 rateLimitKey,
                 rateLimit.limit,
@@ -511,7 +496,7 @@ function createSecuredHandler(options, handler) {
                     action: 'RATE_LIMITED',
                     ip: clientIp,
                     success: false,
-                    endpoint: req.url,
+                    endpoint,
                     method: req.method,
                 });
 
@@ -533,7 +518,7 @@ function createSecuredHandler(options, handler) {
                     action: 'AUTH_FAILED',
                     ip: clientIp,
                     success: false,
-                    endpoint: req.url,
+                    endpoint,
                     method: req.method,
                     reason: authResult.error,
                 });
@@ -555,7 +540,7 @@ function createSecuredHandler(options, handler) {
                     action: 'VALIDATION_FAILED',
                     ip: clientIp,
                     success: false,
-                    endpoint: req.url,
+                    endpoint,
                     method: req.method,
                     reason: validation.error,
                 });
@@ -582,7 +567,7 @@ function createSecuredHandler(options, handler) {
                 action: 'REQUEST_SUCCESS',
                 ip: clientIp,
                 success: true,
-                endpoint: req.url,
+                endpoint,
                 method: req.method,
                 duration: Date.now() - startTime,
             });
@@ -595,7 +580,7 @@ function createSecuredHandler(options, handler) {
                 action: 'REQUEST_ERROR',
                 ip: clientIp,
                 success: false,
-                endpoint: req.url,
+                endpoint,
                 method: req.method,
                 error: error.message,
             });

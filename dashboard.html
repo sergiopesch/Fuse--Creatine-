@@ -1,34 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="robots" content="noindex, nofollow" />
         <title>FUSE | Command Center - Secure Dashboard</title>
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <link rel="stylesheet" href="css/style.css" />
-        <link rel="stylesheet" href="css/dashboard.css" />
-        <link rel="stylesheet" href="css/biometric-gate.css" />
-        <link rel="stylesheet" href="css/consent.css" />
+        <link rel="stylesheet" href="css/fonts.css" />
+        <link rel="stylesheet" href="css/console-base.css?v=20261212" />
+        <link rel="stylesheet" href="css/dashboard.css?v=20261212" />
+        <link rel="stylesheet" href="css/biometric-gate.css?v=20261212" />
+        <link rel="stylesheet" href="css/consent.css?v=20261212" />
 
         <!-- Cookie Consent Manager -->
-        <script defer src="js/consent-manager.js"></script>
+        <script defer src="js/consent-manager.js?v=20261212"></script>
     </head>
     <body class="dashboard-page">
-        <!-- Skip link for accessibility -->
-        <a href="#main-content" class="skip-link">Skip to main content</a>
-
-        <!-- Elite Biometric Authentication Gate -->
-        <div class="biometric-gate" id="biometricGate">
-            <div class="biometric-gate-content biometric-supported">
+        <!-- Owner sign-in -->
+        <div class="biometric-gate" id="biometricGate" role="region" aria-labelledby="gateTitle">
+            <div class="biometric-gate-content">
                 <!-- Premium Biometric Icon with Scanner Effects -->
-                <div class="biometric-icon-container" id="biometricIcon">
+                <div class="biometric-icon-container" id="biometricIcon" aria-hidden="true">
                     <div class="rotating-glow"></div>
                     <div class="biometric-ring-outer"></div>
                     <div class="biometric-ring-middle"></div>
@@ -98,111 +90,89 @@
                     <div class="scanning-line"></div>
                 </div>
 
-                <!-- Magic Link Confirmation (shown after sending) -->
-                <div class="magic-link-input" id="magicLinkInput" style="display: none;">
-                    <!-- Populated dynamically after magic link is sent -->
-                </div>
+                <h1 class="biometric-title" id="gateTitle">Owner sign-in</h1>
+                <p class="biometric-subtitle" id="gateSubtitle">Checking access…</p>
+                <p class="biometric-message" id="gateMessage"></p>
+                <noscript>Enable JavaScript to sign in to the dashboard.</noscript>
 
-                        <!-- Setup Button (for first-time setup) -->
-                        <button class="btn-biometric btn-setup" id="btnSetup" style="display: none">
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                <path d="M9 12l2 2 4-4" />
-                            </svg>
-                            <span id="btnSetupText">Secure This Dashboard</span>
-                        </button>
-
-                        <!-- Link Device Button (for non-owner devices) -->
-                        <button
-                            class="btn-biometric btn-link-device"
-                            id="btnLinkDevice"
-                            style="display: none"
+                <div class="biometric-actions">
+                    <button class="btn-biometric btn-primary-bio" id="btnAuthenticate" style="display: none">
+                        <span id="btnAuthText">Unlock dashboard</span>
+                    </button>
+                    <!-- Setup Button (for first-time setup) -->
+                    <button class="btn-biometric btn-setup" id="btnSetup" style="display: none">
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
                         >
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path
-                                    d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                                />
-                                <path
-                                    d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                                />
-                            </svg>
-                            <span id="btnLinkDeviceText">I Have a Link Code</span>
-                        </button>
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            <path d="M9 12l2 2 4-4" />
+                        </svg>
+                        <span id="btnSetupText">Secure This Dashboard</span>
+                    </button>
 
-                        <!-- Magic Link Button (for non-owner or no-biometric devices) -->
-                        <button
-                            class="btn-biometric btn-magic-link"
-                            id="btnMagicLink"
-                            style="display: none"
+                    <!-- Link Device Button (for non-owner devices) -->
+                    <button
+                        class="btn-biometric btn-link-device"
+                        id="btnLinkDevice"
+                        style="display: none"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
                         >
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path
-                                    d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"
-                                />
-                                <polyline points="22,6 12,13 2,6" />
-                            </svg>
-                            <span id="btnMagicLinkText">Send Magic Link to Email</span>
-                        </button>
-
-                    <!-- Magic Link Email Input (hidden by default) -->
-                    <div class="magic-link-input" id="magicLinkInput" style="display: none">
-                        <p class="link-instruction">
-                            Enter your admin email to receive a secure access link:
-                        </p>
-                        <div class="magic-link-form">
-                            <input
-                                type="email"
-                                id="magicEmailInput"
-                                placeholder="your@email.com"
-                                autocomplete="email"
-                                autocapitalize="none"
+                            <path
+                                d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
                             />
-                            <button class="btn-biometric btn-send-magic" id="btnSendMagic">
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                >
-                                    <line x1="22" y1="2" x2="11" y2="13" />
-                                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                                </svg>
-                                <span>Send</span>
-                            </button>
-                        </div>
-                        <button class="btn-text-link" id="btnCancelMagic">Cancel</button>
-                    </div>
+                            <path
+                                d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                            />
+                        </svg>
+                        <span id="btnLinkDeviceText">I Have a Link Code</span>
+                    </button>
+
+                    <!-- Magic Link Button (for non-owner or no-biometric devices) -->
+                    <button
+                        class="btn-biometric btn-magic-link"
+                        id="btnMagicLink"
+                        style="display: none"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path
+                                d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"
+                            />
+                            <polyline points="22,6 12,13 2,6" />
+                        </svg>
+                        <span id="btnMagicLinkText">Email a sign-in link</span>
+                    </button>
+
+                    <a class="btn-biometric btn-secondary-bio" id="retryAccess" href="/dashboard" style="display: none">Try again</a>
 
                     <!-- Device Link Input (hidden by default) -->
                     <div class="device-link-input" id="deviceLinkInput" style="display: none">
                         <p class="link-instruction">
-                            Enter the 6-character code from your authorized device:
+                            Enter the six-character code from your authorised device.
                         </p>
                         <div class="link-code-container">
                             <input
                                 type="text"
                                 id="linkCodeInput"
+                                aria-label="Device link code"
                                 maxlength="6"
                                 placeholder="ABC123"
                                 autocomplete="off"
@@ -223,7 +193,9 @@
                         <button class="btn-text-link" id="btnCancelLink">Cancel</button>
                     </div>
 
-                    <div class="biometric-status" id="biometricStatus">
+                </div>
+
+                <div class="biometric-status" id="biometricStatus" role="status" aria-live="polite">
                         <svg
                             class="status-icon"
                             viewBox="0 0 24 24"
@@ -232,94 +204,42 @@
                             stroke-width="2"
                         ></svg>
                         <span id="statusText"></span>
-                    </div>
-                </div>
-
-                <!-- Not supported state -->
-                <div class="biometric-not-supported">
-                    <p class="biometric-subtitle">
-                        Biometric authentication is not available on this device.
-                    </p>
-
-                    <div class="biometric-alt-actions">
-                        <p>
-                            You can still access this dashboard using a magic link sent to the admin
-                            email.
-                        </p>
-                        <button class="btn-biometric btn-magic-link" id="btnMagicLinkAlt">
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path
-                                    d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"
-                                />
-                                <polyline points="22,6 12,13 2,6" />
-                            </svg>
-                            <span>Send Magic Link to Email</span>
-                        </button>
-                        <div class="magic-link-input" id="magicLinkInputAlt" style="display: none;">
-                            <!-- Populated dynamically after magic link is requested -->
-                        </div>
-                        <button
-                            class="btn-biometric btn-secondary-bio"
-                            onclick="window.location.href = '/'"
-                        >
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path d="M19 12H5M12 19l-7-7 7-7" />
-                            </svg>
-                            <span>Return to Home</span>
-                        </button>
-                    </div>
                 </div>
 
                 <div class="biometric-footer">
-                    <div class="security-badge">
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                            <path
-                                d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"
-                            />
-                        </svg>
-                        <span>WebAuthn Secured</span>
-                    </div>
+                    <a href="/">Back to FUSE</a>
+                    <button type="button" data-cookie-preferences>Cookie settings</button>
                 </div>
             </div>
+        </div>
+
+        <div id="dashboardContent" hidden>
+        <a href="#main-content" class="skip-link">Skip to main content</a>
 
         <!-- Dashboard Header -->
 
         <header class="dashboard-header" role="banner">
             <div class="header-left">
-                <a href="index.html" class="logo-link">
+                <a href="/" class="logo-link">
                     <span class="logo-text">FUSE</span>
                 </a>
                 <span class="header-divider"></span>
                 <div class="header-greeting">
-                    <h1 class="dashboard-title" id="greetingTitle">Command Center</h1>
+                    <h1 class="dashboard-title" id="greetingTitle" tabindex="-1">Command Center</h1>
                     <span class="greeting-subtitle" id="greetingSubtitle"
-                        >Your digital workforce awaits</span
+                        >Workforce overview</span
                     >
                 </div>
             </div>
             <div class="header-right">
                 <nav class="header-nav" aria-label="Global navigation">
                     <a class="header-nav-link" href="/research-lab">Research Lab</a>
-                    <a class="header-nav-link" href="admin.html">Admin</a>
-                    <a class="header-nav-link" href="index.html">Home</a>
+                    <a class="header-nav-link" href="/admin">Admin</a>
+                    <a class="header-nav-link" href="/">Home</a>
                 </nav>
                 <div class="system-status" title="System Status">
-                    <span class="status-indicator online" id="globalStatus"></span>
-                    <span class="status-text" id="globalStatusText">All Systems Operational</span>
+                    <span class="status-indicator warning" id="globalStatus"></span>
+                    <span class="status-text" id="globalStatusText">Checking configuration</span>
                 </div>
                 <div class="header-time">
                     <svg
@@ -335,6 +255,7 @@
                     </svg>
                     <span id="currentTime"></span>
                 </div>
+                <button class="header-nav-link" type="button" id="dashboardSignOut">Sign out</button>
                 <div class="biometric-verified-badge" id="verifiedBadge">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
@@ -351,8 +272,11 @@
             role="main"
             aria-label="Dashboard main content"
         >
-            <!-- Quick Stats Row -->
-            <section class="quick-stats">
+            <div class="agent-summary">
+                <h2 id="summaryTitle">Agent totals</h2>
+                <p id="agentSyncStatus" role="status">Checking agent data…</p>
+            </div>
+            <section class="quick-stats" aria-labelledby="summaryTitle">
                 <div class="stat-card primary">
                     <div class="stat-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor">
@@ -362,16 +286,8 @@
                         </svg>
                     </div>
                     <div class="stat-content">
-                        <span class="stat-value" id="totalAgents">23</span>
+                        <span class="stat-value" id="totalAgents">—</span>
                         <span class="stat-label">Total Agents</span>
-                    </div>
-                    <div class="stat-trend positive">
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                            <path
-                                d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6h-6z"
-                            />
-                        </svg>
-                        <span>+5 this week</span>
                     </div>
                 </div>
                 <div class="stat-card success">
@@ -383,11 +299,11 @@
                         </svg>
                     </div>
                     <div class="stat-content">
-                        <span class="stat-value" id="activeAgents">17</span>
-                        <span class="stat-label">Active Now</span>
+                        <span class="stat-value" id="activeAgents">—</span>
+                        <span class="stat-label">Active agents</span>
                     </div>
                     <div class="stat-trend">
-                        <span class="utilization" id="utilization">74%</span>
+                        <span class="utilization" id="utilization">—</span>
                         <span>utilization</span>
                     </div>
                 </div>
@@ -400,11 +316,11 @@
                         </svg>
                     </div>
                     <div class="stat-content">
-                        <span class="stat-value" id="pendingTasks">12</span>
-                        <span class="stat-label">Pending Tasks</span>
+                        <span class="stat-value" id="pendingTasks">—</span>
+                        <span class="stat-label">Tasks in progress</span>
                     </div>
                     <div class="stat-trend">
-                        <span>3 critical</span>
+                        <span>Agent queue</span>
                     </div>
                 </div>
                 <div class="stat-card info">
@@ -416,11 +332,11 @@
                         </svg>
                     </div>
                     <div class="stat-content">
-                        <span class="stat-value">7</span>
+                        <span class="stat-value" id="teamCount">—</span>
                         <span class="stat-label">Teams</span>
                     </div>
                     <div class="stat-trend">
-                        <span>All operational</span>
+                        <span>Registered</span>
                     </div>
                 </div>
             </section>
@@ -449,12 +365,11 @@
                             <div class="nav-card-content">
                                 <h3>Research Lab World</h3>
                                 <p>
-                                    Watch scientist agents test coffee-compatible formulation routes
+                                    Explore a simulated coffee formulation lab
                                 </p>
                             </div>
                             <div class="nav-card-stats">
-                                <span class="live-indicator"></span>
-                                <span>7 scientist agents active</span>
+                                <span>Simulation</span>
                             </div>
                             <span class="nav-card-arrow">
                                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -475,8 +390,7 @@
                                 <p>View signup analytics, manage data, and export reports</p>
                             </div>
                             <div class="nav-card-stats">
-                                <span class="metric-indicator"></span>
-                                <span>Real-time metrics</span>
+                                <span>Signups</span>
                             </div>
                             <span class="nav-card-arrow">
                                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -487,16 +401,16 @@
                     </div>
                 </section>
 
-                <!-- Digital Workforce Overview -->
-                <section class="workforce-section">
+                <!-- Illustrative workforce data -->
+                <section class="workforce-section" aria-labelledby="workforceTitle" aria-describedby="sampleNote">
                     <div class="section-header">
-                        <h2 class="section-title">
+                        <h2 class="section-title" id="workforceTitle">
                             <svg viewBox="0 0 24 24" fill="currentColor">
                                 <path
                                     d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
                                 />
                             </svg>
-                            Digital Workforce
+                            Sample workforce
                         </h2>
                         <div class="section-controls">
                             <div class="view-toggle">
@@ -516,8 +430,8 @@
                                 </button>
                             </div>
                             <div class="filter-dropdown">
-                                <select id="statusFilter">
-                                    <option value="all">All Status</option>
+                                <select id="statusFilter" aria-label="Filter sample agents by status">
+                                    <option value="all">All statuses</option>
                                     <option value="working">Working</option>
                                     <option value="idle">Idle</option>
                                 </select>
@@ -525,6 +439,9 @@
                         </div>
                     </div>
 
+                    <p class="sample-note" id="sampleNote">
+                        Team workloads, tasks and performance figures below are examples. Sync updates the agent totals and provider settings only.
+                    </p>
                     <!-- Team Sections -->
                     <div class="teams-container" id="teamsContainer">
                         <!-- Developer Team -->
@@ -775,32 +692,31 @@
                             API Configuration
                         </h3>
                         <div class="api-providers">
-                            <a href="/dashboard" class="api-provider">
+                            <div class="api-provider">
                                 <div class="provider-info">
                                     <span class="provider-icon anthropic"></span>
                                     <span class="provider-name">Anthropic</span>
                                 </div>
-                                <span class="provider-status" id="anthropicApiStatus">Not Set</span>
-                            </a>
-                            <a href="/dashboard" class="api-provider">
+                                <span class="provider-status" id="anthropicApiStatus">Unknown</span>
+                            </div>
+                            <div class="api-provider">
                                 <div class="provider-info">
                                     <span class="provider-icon openai"></span>
                                     <span class="provider-name">OpenAI</span>
                                 </div>
-                                <span class="provider-status" id="openaiApiStatus">Not Set</span>
-                            </a>
-                            <a href="/dashboard" class="api-provider">
+                                <span class="provider-status" id="openaiApiStatus">Unknown</span>
+                            </div>
+                            <div class="api-provider">
                                 <div class="provider-info">
                                     <span class="provider-icon gemini"></span>
                                     <span class="provider-name">Gemini</span>
                                 </div>
-                                <span class="provider-status" id="geminiApiStatus">Not Set</span>
-                            </a>
+                                <span class="provider-status" id="geminiApiStatus">Unknown</span>
+                            </div>
                         </div>
-                        <a href="/dashboard" class="btn-link">Configure APIs</a>
                     </div>
 
-                    <!-- Recent Activity -->
+                    <!-- Sample activity -->
                     <div class="sidebar-card activity-card">
                         <h3 class="card-title">
                             <svg viewBox="0 0 24 24" fill="currentColor">
@@ -808,47 +724,43 @@
                                     d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"
                                 />
                             </svg>
-                            Recent Activity
+                            Sample activity
                         </h3>
                         <div class="activity-list" id="recentActivity">
-                            <a href="/dashboard#teamsContainer" class="activity-item">
+                            <a href="#workforceTitle" class="activity-item">
                                 <div class="activity-dot sales"></div>
                                 <div class="activity-content">
                                     <span class="activity-text"
                                         >Sales Director completed pipeline review</span
                                     >
-                                    <span class="activity-time">2 min ago</span>
                                 </div>
                             </a>
-                            <a href="/dashboard#teamsContainer" class="activity-item">
+                            <a href="#workforceTitle" class="activity-item">
                                 <div class="activity-dot dev"></div>
                                 <div class="activity-content">
                                     <span class="activity-text"
                                         >Architect started system design task</span
                                     >
-                                    <span class="activity-time">5 min ago</span>
                                 </div>
                             </a>
-                            <a href="/dashboard#teamsContainer" class="activity-item">
+                            <a href="#workforceTitle" class="activity-item">
                                 <div class="activity-dot marketing"></div>
                                 <div class="activity-content">
                                     <span class="activity-text"
                                         >Growth Lead updated campaign metrics</span
                                     >
-                                    <span class="activity-time">12 min ago</span>
                                 </div>
                             </a>
-                            <a href="/dashboard#teamsContainer" class="activity-item">
+                            <a href="#workforceTitle" class="activity-item">
                                 <div class="activity-dot comms"></div>
                                 <div class="activity-content">
                                     <span class="activity-text"
                                         >Content Strategist published blog post</span
                                     >
-                                    <span class="activity-time">25 min ago</span>
                                 </div>
                             </a>
                         </div>
-                        <a href="/dashboard#recentActivity" class="btn-link">View All Activity</a>
+                        <a href="#workforceTitle" class="btn-link">View sample teams</a>
                     </div>
 
                     <!-- System Health -->
@@ -859,55 +771,56 @@
                                     d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
                                 />
                             </svg>
-                            System Health
+                            Service setup
                         </h3>
                         <div class="health-indicators">
                             <div class="health-row">
                                 <span class="health-label">API Latency</span>
-                                <span class="health-value good" id="apiLatencyValue">24ms</span>
+                                <span class="health-value good" id="apiLatencyValue">—</span>
                             </div>
                             <div class="health-row">
-                                <span class="health-label">Memory Usage</span>
-                                <span class="health-value good">68%</span>
+                                <span class="health-label">Chat configuration</span>
+                                <span class="health-value" id="chatConfig">—</span>
                             </div>
                             <div class="health-row">
-                                <span class="health-label">Error Rate</span>
-                                <span class="health-value good">0.02%</span>
+                                <span class="health-label">Signup configuration</span>
+                                <span class="health-value" id="signupConfig">—</span>
                             </div>
                         </div>
-                        <button class="btn-secondary btn-sm" onclick="runHealthCheck()">
+                        <button class="btn-secondary btn-sm" id="checkHealth">
                             Run Health Check
                         </button>
                     </div>
                 </aside>
             </div>
+            <button type="button" class="cookie-settings" data-cookie-preferences>Cookie settings</button>
         </main>
 
         <!-- Quick Action FAB -->
         <div class="fab-container">
-            <button class="fab-main" id="fabMain">
+            <button class="fab-main" id="fabMain" aria-controls="fabMenu" aria-label="Quick actions" aria-expanded="false">
                 <svg viewBox="0 0 24 24" fill="currentColor">
                     <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
                 </svg>
             </button>
-            <div class="fab-menu" id="fabMenu">
-                <a href="/dashboard#teamsContainer" class="fab-action" title="New Task">
+            <div class="fab-menu" id="fabMenu" inert>
+                <a href="#workforceTitle" class="fab-action" title="Sample teams">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path
                             d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"
                         />
                     </svg>
-                    <span>New Task</span>
+                    <span>Sample teams</span>
                 </a>
-                <a href="/dashboard#teamsContainer" class="fab-action" title="Broadcast">
+                <a href="/research-lab" class="fab-action" title="Research Lab">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path
                             d="M7.58 4.08L6.15 2.65C3.75 4.48 2.17 7.3 2.03 10.5h2c.15-2.65 1.51-4.97 3.55-6.42zm12.39 6.42h2c-.15-3.2-1.73-6.02-4.12-7.85l-1.42 1.43c2.02 1.45 3.39 3.77 3.54 6.42zM18 11c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2v-5zm-6 11c.14 0 .27-.01.4-.04.65-.14 1.18-.58 1.44-1.18.1-.24.15-.5.15-.78h-4c.01 1.1.9 2 2.01 2z"
                         />
                     </svg>
-                    <span>Broadcast</span>
+                    <span>Research Lab</span>
                 </a>
-                <button class="fab-action" onclick="syncAllAgents()" title="Sync All">
+                <button class="fab-action" id="refreshAgents" title="Sync All">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path
                             d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"
@@ -919,27 +832,11 @@
         </div>
 
         <!-- Toast Container -->
-        <div class="toast-container" id="toastContainer"></div>
+        <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+        </div>
 
-        <script src="js/biometric-auth.js"></script>
-        <script src="js/dashboard.js"></script>
+        <script src="js/biometric-auth.js?v=20261212"></script>
+        <script src="js/dashboard.js?v=20261212"></script>
 
-        <!-- Vercel Analytics & Speed Insights -->
-        <script>
-            window.va =
-                window.va ||
-                function () {
-                    (window.vaq = window.vaq || []).push(arguments);
-                };
-        </script>
-        <script defer src="/_vercel/insights/script.js"></script>
-        <script>
-            window.si =
-                window.si ||
-                function () {
-                    (window.siq = window.siq || []).push(arguments);
-                };
-        </script>
-        <script defer src="/_vercel/speed-insights/script.js"></script>
-    </body>
+        </body>
 </html>

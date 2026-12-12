@@ -64,7 +64,7 @@ const BiometricAuth = (() => {
             localStorage.setItem(test, test);
             localStorage.removeItem(test);
             return true;
-        } catch (e) {
+        } catch {
             return false;
         }
     }
@@ -99,7 +99,7 @@ const BiometricAuth = (() => {
                 '[BiometricAuth] Using sessionStorage for device ID (private mode detected)'
             );
             return deviceId;
-        } catch (e) {
+        } catch {
             // Last resort: in-memory (will not persist across page reloads)
             if (!memoryDeviceId) {
                 const array = new Uint8Array(16);
@@ -236,6 +236,7 @@ const BiometricAuth = (() => {
         try {
             const response = await fetch(`${CONFIG.API_BASE}/biometric-authenticate`, {
                 method: 'POST',
+                signal: AbortSignal.timeout(15000),
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'verify-session',
@@ -245,7 +246,7 @@ const BiometricAuth = (() => {
             });
 
             const data = await response.json();
-            if (data.success && data.verified) {
+            if (response.ok && data.success && data.verified) {
                 state.isVerified = true;
                 return true;
             }
@@ -285,6 +286,7 @@ const BiometricAuth = (() => {
         try {
             const response = await fetch(`${CONFIG.API_BASE}/biometric-authenticate`, {
                 method: 'POST',
+                signal: AbortSignal.timeout(15000),
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'check-access',
@@ -295,7 +297,7 @@ const BiometricAuth = (() => {
             const data = await response.json();
 
             // Handle service errors (503) - don't assume "no owner"
-            if (!data.success && data.code) {
+            if (!response.ok || !data.success || typeof data.hasOwner !== 'boolean') {
                 console.error('[BiometricAuth] Service error:', data.code);
                 return {
                     hasOwner: null, // Unknown - service error
@@ -316,6 +318,7 @@ const BiometricAuth = (() => {
                 isOwnerDevice: data.isOwnerDevice,
                 canRegister: !data.hasOwner || data.isOwnerDevice,
                 canAuthenticate: data.canAuthenticate,
+                canLinkDevice: data.canLinkDevice,
                 message: data.message,
                 serviceError: false,
             };
@@ -391,7 +394,7 @@ const BiometricAuth = (() => {
             if (credentialId && userId) {
                 return { credentialId, userId, source: 'localStorage' };
             }
-        } catch (error) {
+        } catch {
             // Ignore storage access errors
         }
 
@@ -401,7 +404,7 @@ const BiometricAuth = (() => {
             if (credentialId && userId) {
                 return { credentialId, userId, source: 'sessionStorage' };
             }
-        } catch (error) {
+        } catch {
             // Ignore storage access errors
         }
 
@@ -416,14 +419,14 @@ const BiometricAuth = (() => {
             localStorage.setItem(CONFIG.CREDENTIAL_STORAGE_KEY, credentialId);
             localStorage.setItem(CONFIG.USER_ID_KEY, userId);
             return;
-        } catch (error) {
+        } catch {
             // Ignore storage errors and fallback
         }
 
         try {
             sessionStorage.setItem(CONFIG.CREDENTIAL_STORAGE_KEY, credentialId);
             sessionStorage.setItem(CONFIG.USER_ID_KEY, userId);
-        } catch (error) {
+        } catch {
             console.warn('[BiometricAuth] Unable to persist credential locally');
         }
     }
@@ -435,14 +438,14 @@ const BiometricAuth = (() => {
         try {
             localStorage.removeItem(CONFIG.CREDENTIAL_STORAGE_KEY);
             localStorage.removeItem(CONFIG.USER_ID_KEY);
-        } catch (error) {
+        } catch {
             // Ignore storage errors
         }
 
         try {
             sessionStorage.removeItem(CONFIG.CREDENTIAL_STORAGE_KEY);
             sessionStorage.removeItem(CONFIG.USER_ID_KEY);
-        } catch (error) {
+        } catch {
             // Ignore storage errors
         }
     }
@@ -511,7 +514,7 @@ const BiometricAuth = (() => {
             if (error.message.includes('secured') || error.message.includes('denied')) {
                 throw error;
             }
-            throw new Error('Unable to connect to authentication server');
+            throw new Error('Unable to connect to authentication server', { cause: error });
         }
 
         onProgress?.(`Waiting for ${state.authenticatorType}...`);
@@ -629,9 +632,9 @@ const BiometricAuth = (() => {
             console.error('[BiometricAuth] Registration failed:', error);
 
             if (error.name === 'NotAllowedError') {
-                throw new Error(`${state.authenticatorType} verification was cancelled`);
+                throw new Error(`${state.authenticatorType} verification was cancelled`, { cause: error });
             } else if (error.name === 'NotSupportedError') {
-                throw new Error(`This device doesn't support ${state.authenticatorType}`);
+                throw new Error(`This device doesn't support ${state.authenticatorType}`, { cause: error });
             }
 
             throw error;
@@ -720,9 +723,9 @@ const BiometricAuth = (() => {
                 throw error;
             }
             if (error.name === 'TypeError' && error.message.includes('Failed to fetch')) {
-                throw new Error('Cannot connect to server. Please check your internet connection.');
+                throw new Error('Cannot connect to server. Please check your internet connection.', { cause: error });
             }
-            throw new Error('Unable to connect to authentication server: ' + error.message);
+            throw new Error('Unable to connect to authentication server: ' + error.message, { cause: error });
         }
 
         onProgress?.(`Waiting for ${state.authenticatorType}...`);
@@ -827,10 +830,10 @@ const BiometricAuth = (() => {
             console.error('[BiometricAuth] Authentication failed:', error);
 
             if (error.name === 'NotAllowedError') {
-                throw new Error(`${state.authenticatorType} verification was cancelled`);
+                throw new Error(`${state.authenticatorType} verification was cancelled`, { cause: error });
             } else if (error.name === 'InvalidStateError') {
                 clearCredentials();
-                throw new Error('Credentials not found. Please set up biometric access again.');
+                throw new Error('Credentials not found. Please set up biometric access again.', { cause: error });
             }
 
             throw error;
@@ -930,6 +933,7 @@ const BiometricAuth = (() => {
         try {
             const response = await fetch(`${CONFIG.API_BASE}/magic-link`, {
                 method: 'POST',
+                signal: AbortSignal.timeout(15000),
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'send',
@@ -961,19 +965,18 @@ const BiometricAuth = (() => {
         try {
             const response = await fetch(`${CONFIG.API_BASE}/magic-link`, {
                 method: 'POST',
+                signal: AbortSignal.timeout(15000),
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'verify', token: token.trim() })
             });
 
             const data = await response.json().catch(() => null);
-            if (!data || !data.success) {
+            if (!response.ok || !data?.success || !data.verified || !data.sessionToken) {
                 throw new Error(data?.error || 'Magic link expired or invalid. Please request a new one.');
             }
 
             // Store session token from server
-            if (data.sessionToken) {
-                storeSessionToken(data.sessionToken);
-            }
+            storeSessionToken(data.sessionToken);
 
             state.isVerified = true;
             state.isOwner = true;
@@ -998,7 +1001,7 @@ const BiometricAuth = (() => {
         try {
             const t = new URLSearchParams(window.location.search).get('magic_token');
             return (t && typeof t === 'string') ? t.trim() : null;
-        } catch (e) {
+        } catch {
             return null;
         }
     }

@@ -24,26 +24,6 @@
         claims: '#8fb8ff',
     };
 
-    const bootstrapStations = [
-        { id: 'central-rail', name: 'Central Sample Rail', color: '#d7ed69', x: 39, y: 38, w: 24, h: 22 },
-        { id: 'encapsulation', name: 'Encapsulation Bench', color: '#ff3b30', x: 10, y: 7, w: 24, h: 20 },
-        { id: 'coffee', name: 'Coffee Matrix Bar', color: '#c58b59', x: 42, y: 6, w: 23, h: 22 },
-        { id: 'claims', name: 'Claims Gate', color: '#8fb8ff', x: 75, y: 42, w: 20, h: 18 },
-        { id: 'evidence', name: 'Evidence Desk', color: '#44d7b6', x: 6, y: 36, w: 24, h: 23 },
-        { id: 'sensory', name: 'Sensory Booth', color: '#f5b56b', x: 76, y: 6, w: 20, h: 22 },
-        { id: 'pilot', name: 'Pilot Mixer', color: '#b890ff', x: 43, y: 64, w: 28, h: 22 },
-    ];
-
-    const bootstrapAgents = [
-        ['mira', 'Dr. Mira Solvay', 'Encapsulation Scientist', 'encapsulation', '#ff3b30', 24, 17],
-        ['theo', 'Dr. Theo Roast', 'Coffee Matrix Chemist', 'coffee', '#c58b59', 51, 17],
-        ['ava', 'Dr. Ava Palate', 'Sensory Scientist', 'sensory', '#f5b56b', 86, 17],
-        ['max', 'Dr. Max Flux', 'Creatine Evidence Lead', 'evidence', '#44d7b6', 18, 48],
-        ['nina', 'Dr. Nina Claims', 'Regulatory Scientist', 'claims', '#8fb8ff', 85, 52],
-        ['jules', 'Jules Batch', 'Manufacturing Engineer', 'pilot', '#b890ff', 57, 75],
-        ['pipette', 'Pipette', 'Lab Assistant Agent', 'central-rail', '#d7ed69', 51, 50],
-    ];
-
     const defaultCharacterProfile = {
         skin: '#c99b78',
         hair: '#171a1c',
@@ -102,7 +82,8 @@
     const state = {
         data: null,
         selectedAgentId: 'mira',
-        isRunning: true,
+        isRunning: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        failed: false,
         timer: null,
         isBusy: false,
     };
@@ -114,9 +95,12 @@
     }
 
     function escapeHtml(value) {
-        const div = document.createElement('div');
-        div.textContent = value === null || value === undefined ? '' : String(value);
-        return div.innerHTML;
+        return String(value ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#39;');
     }
 
     function safeToken(value, fallback) {
@@ -199,12 +183,6 @@
         return `Tick ${String(value || 0).padStart(3, '0')}`;
     }
 
-    function formatTime(value) {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return '--:--';
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    }
-
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, Number(value) || 0));
     }
@@ -225,164 +203,6 @@
             travelDuration: 1800 + (seed % 8) * 260,
             delay: -((seed * 41 + labClock * 97) % walkDuration),
             stepDelay: -((seed * 67 + labClock * 53) % stepDuration),
-        };
-    }
-
-    function createBootstrapState() {
-        const timestamp = new Date().toISOString();
-        const currentExperiment = {
-            title: 'Hot coffee disappearance run',
-            stationId: 'coffee',
-            leadAgentId: 'theo',
-            supportAgentId: 'mira',
-            hypothesisId: 'FUSE-POR-01',
-            evidenceLevel: 'Simulation',
-            progress: 38,
-        };
-        const agents = bootstrapAgents.map(([id, name, role, stationId, color, x, y]) => ({
-            id,
-            name,
-            role,
-            stationId,
-            color,
-            x,
-            y,
-            targetStationId: stationId,
-            intent: id === 'theo' || id === 'mira' ? currentExperiment.title : 'Working independently at station.',
-            reflection: `${name} is operating inside the FUSE research world.`,
-            motion: motionFor(id),
-            needs: { focus: 70, evidence: 64, social: 48, caution: 58 },
-        }));
-
-        return {
-            version: 2,
-            mode: 'living research world',
-            labClock: 0,
-            labDay: 47,
-            mission:
-                'Find a manufacturable way to make creatine monohydrate dissolve quickly in hot coffee while keeping the coffee experience clean, dose-accurate, and evidence-gated.',
-            guardrail:
-                'Agent findings are internal hypotheses until wet-lab and legal review upgrade the evidence level.',
-            stations: bootstrapStations,
-            labObjects: [],
-            agents,
-            hypotheses: [
-                {
-                    id: 'FUSE-POR-01',
-                    name: 'Porous Monohydrate Agglomerate',
-                    summary: 'Fast wetting route under active review.',
-                    evidenceLevel: 'Simulation',
-                    scores: { dissolve: 72, taste: 75, mouthfeel: 68, dose: 91, heat: 86, make: 76, claims: 84 },
-                },
-            ],
-            currentExperiment,
-            conversations: [
-                {
-                    id: 'bootstrap-conversation',
-                    timestamp,
-                    from: 'theo',
-                    to: 'mira',
-                    hypothesisId: 'FUSE-POR-01',
-                    topic: currentExperiment.title,
-                    lines: [
-                        { speakerId: 'theo', text: 'Checking coffee clarity against the latest cup run.' },
-                        { speakerId: 'mira', text: 'I am tuning the carrier so wetting improves without grit.' },
-                    ],
-                },
-            ],
-            memories: [],
-            reflections: [],
-            batchResults: [],
-            disputes: [
-                {
-                    id: 'bootstrap-dispute',
-                    timestamp,
-                    title: 'Does faster wetting disturb crema before the powder disappears?',
-                    hypothesisId: 'FUSE-POR-01',
-                    status: 'open',
-                },
-            ],
-            experimentQueue: [],
-            dailyDiscovery: {
-                status: 'waiting',
-                headline: 'Daily autonomous discovery has not run yet.',
-                provider: 'deterministic',
-                topInsight: 'Waiting for the first daily AI synthesis.',
-            },
-            weeklyReview: {
-                status: 'waiting',
-                headline: 'Weekly GPT-5.5 development review has not run yet.',
-            },
-            progressAssessment: {
-                status: 'deterministic-progress',
-                progressScore: 0,
-                threshold: 8,
-                modelCallRecommended: false,
-                reason: 'Waiting for the first daily progress assessment.',
-                signals: [],
-            },
-            formulationBoard: {
-                status: 'evidence-gated',
-                leadingRoute: {
-                    hypothesisId: 'FUSE-POR-01',
-                    routeName: 'Porous Monohydrate Agglomerate',
-                    reasonForMovement: 'Bootstrap route while the API state loads.',
-                    evidenceGap: 'Awaiting daily synthesis, FTO clearance, and wet-lab testing.',
-                },
-                scorecard: [
-                    {
-                        key: 'dissolutionSpeed',
-                        label: 'Dissolution speed',
-                        target: '<3s in hot coffee',
-                        score: 70,
-                        status: 'test next',
-                        rationale: 'Waiting for the latest lab telemetry.',
-                    },
-                    {
-                        key: 'tasteNeutrality',
-                        label: 'Taste neutrality',
-                        target: 'No detectable change',
-                        score: 66,
-                        status: 'watch',
-                        rationale: 'Waiting for the sensory route to load.',
-                    },
-                    {
-                        key: 'manufacturingPath',
-                        label: 'Manufacturing path',
-                        target: 'Doseable sachet route',
-                        score: 72,
-                        status: 'candidate',
-                        rationale: 'Simple agglomerate route remains the bootstrap candidate.',
-                    },
-                    {
-                        key: 'legalIpSafety',
-                        label: 'Legal/IP safety',
-                        target: 'FTO cleared',
-                        score: 45,
-                        status: 'blocked',
-                        rationale: 'FTO is the hard gate before investment.',
-                    },
-                ],
-                gates: [],
-            },
-            discoveryReplay: {
-                title: 'Current formulation finding replay',
-                subtitle: 'The world will replay the latest internal finding after the API state loads.',
-                activeBeatIndex: 0,
-                evidenceLevel: 'Internal simulation',
-                beats: [
-                    {
-                        order: 1,
-                        stationId: 'coffee',
-                        stationName: 'Coffee Matrix Bar',
-                        agentId: 'theo',
-                        agentName: 'Dr. Theo Roast',
-                        action: 'Check the disappearance run against coffee conditions.',
-                        x: 53.5,
-                        y: 17,
-                    },
-                ],
-            },
         };
     }
 
@@ -407,194 +227,171 @@
     }
 
     function statusClass(value) {
-        return safeToken(String(value || 'watch').toLowerCase().replace(/\s+/g, '-'), 'watch');
+        return safeToken(
+            String(value || 'watch')
+                .toLowerCase()
+                .replace(/\s+/g, '-'),
+            'watch'
+        );
     }
 
-    function modelPolicyLabel(discovery, progress) {
-        if (discovery.modelCallUsed) return 'model used';
-        if (discovery.status === 'deterministic-progress') return 'model gated';
-        if (discovery.status === 'fallback') return 'fallback';
-        if (progress.modelCallRecommended) return 'model recommended';
-        return 'model gated';
+    function updateControls() {
+        const unavailable = !state.data || state.failed;
+        const complete = state.data?.complete;
+        const paused = !state.isRunning || unavailable || els.resetDialog.open;
+        document.body.classList.toggle('world-paused', paused);
+        document.body.classList.toggle('world-error', state.failed);
+        els.advanceWorld.disabled = els.resetWorld.disabled = state.isBusy || unavailable;
+        if (complete) els.advanceWorld.disabled = true;
+        els.retryWorld.disabled = state.isBusy;
+        els.toggleWorld.disabled = unavailable || complete;
+        els.toggleWorld.textContent = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
+        const mode = state.failed
+            ? 'Disconnected'
+            : !state.data
+              ? 'Connecting'
+              : complete
+                ? 'Complete'
+                : paused
+                  ? 'Paused'
+                  : 'Running';
+        if (els.worldMode.textContent !== mode) els.worldMode.textContent = mode;
     }
 
-    function setBusy(isBusy) {
-        state.isBusy = isBusy;
-        ['advanceWorld', 'resetWorld'].forEach(id => {
-            if (els[id]) els[id].disabled = isBusy;
-        });
-    }
-
-    async function requestState(action = 'state', body = null) {
-        const options = body
-            ? {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ action, ...body }),
-              }
-            : { method: 'GET' };
-
-        const url = body ? API_URL : `${API_URL}?action=${encodeURIComponent(action)}`;
-        const response = await fetch(url, options);
-        const payload = await response.json();
-        if (!response.ok || !payload.success) {
-            throw new Error(payload.error || 'Research lab world request failed');
+    // Schedule from the end of each request. Never replay a failed write.
+    function scheduleTick() {
+        clearTimeout(state.timer);
+        if (
+            state.isRunning &&
+            !state.failed &&
+            !state.isBusy &&
+            !document.hidden &&
+            !els.resetDialog.open
+        ) {
+            state.timer = setTimeout(() => requestState('tick'), TICK_INTERVAL_MS);
         }
-        state.data = payload.data;
-        if (!getAgent(state.selectedAgentId)) {
-            state.selectedAgentId = state.data.agents?.[0]?.id || 'mira';
-        }
-        render();
-        return payload.data;
     }
 
-    async function advanceWorld() {
+    async function requestState(action = 'state') {
         if (state.isBusy) return;
-        setBusy(true);
+        clearTimeout(state.timer);
+        state.isBusy = true;
+        updateControls();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
         try {
-            await requestState('tick', { action: 'tick' });
-        } catch (error) {
-            showError(error);
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    async function resetWorld() {
-        if (state.isBusy) return;
-        setBusy(true);
-        try {
-            await requestState('reset', { action: 'reset' });
-        } catch (error) {
-            showError(error);
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    function showError(error) {
-        console.error('[ResearchWorld]', error);
-        els.worldMode.textContent = 'World paused: API error';
-        document.body.classList.add('world-error');
-    }
-
-    function startTimer() {
-        stopTimer();
-        if (!state.isRunning) return;
-        state.timer = window.setInterval(() => {
-            advanceWorld();
-        }, TICK_INTERVAL_MS);
-    }
-
-    function stopTimer() {
-        if (state.timer) {
-            window.clearInterval(state.timer);
-            state.timer = null;
-        }
-    }
-
-    function toggleWorld() {
-        state.isRunning = !state.isRunning;
-        els.toggleWorld.textContent = state.isRunning ? 'Pause' : 'Resume';
-        els.worldMode.textContent = state.isRunning
-            ? state.data?.mode || 'World running'
-            : 'Paused';
-        startTimer();
-    }
-
-    function renderStations() {
-        els.stationGrid.innerHTML = (state.data.stations || [])
-            .map(station => {
-                const active = station.id === state.data.currentExperiment?.stationId;
-                return `
-                    <article
-                        class="station-room${active ? ' is-active' : ''}"
-                        style="--x: ${station.x}; --y: ${station.y}; --w: ${station.w}; --h: ${station.h}; --station-color: ${escapeHtml(station.color)}"
-                    >
-                        <strong>${escapeHtml(station.name)}</strong>
-                        <small>${escapeHtml(station.purpose)}</small>
-                    </article>
-                `;
-            })
-            .join('');
-    }
-
-    function renderAgents() {
-        const activeConversation = state.data.conversations?.[0];
-        const speakingIds = new Set();
-        if (activeConversation) {
-            speakingIds.add(activeConversation.from);
-            speakingIds.add(activeConversation.to);
-        }
-
-        els.agentCount.textContent = String(state.data.agents.length);
-        els.agentRoster.innerHTML = state.data.agents
-            .map(agent => {
-                const selected = agent.id === state.selectedAgentId;
-                return `
-                    <button
-                        class="agent-card${selected ? ' is-selected' : ''}"
-                        type="button"
-                        data-agent="${escapeHtml(agent.id)}"
-                        style="--agent-color: ${escapeHtml(agent.color)}"
-                    >
-                        <span class="agent-avatar">${labCharacterMarkup(agent, 'portrait')}</span>
-                        <span>
-                            <strong>${escapeHtml(agent.name)}</strong>
-                            <span>${escapeHtml(agent.role)}</span>
-                            <em class="agent-intent">${escapeHtml(agent.intent)}</em>
-                        </span>
-                    </button>
-                `;
-            })
-            .join('');
-
-        els.agentRoster.querySelectorAll('[data-agent]').forEach(button => {
-            button.addEventListener('click', () => {
-                state.selectedAgentId = button.getAttribute('data-agent');
-                render();
+            const read = action === 'state';
+            const response = await fetch(read ? API_URL + '?action=state' : API_URL, {
+                method: read ? 'GET' : 'POST',
+                headers: read ? {} : { 'Content-Type': 'application/json' },
+                body: read ? undefined : JSON.stringify({ action }),
+                signal: controller.signal,
             });
-        });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const payload = await response.json();
+            if (
+                !payload.success ||
+                !Array.isArray(payload.data?.agents) ||
+                !payload.data.agents.length
+            ) {
+                throw new Error('Invalid lab response');
+            }
+            state.data = payload.data;
+            if (state.data.complete) state.isRunning = false;
+            if (!getAgent(state.selectedAgentId)) state.selectedAgentId = state.data.agents[0].id;
+            render();
+            if (state.failed) {
+                els.labError.hidden = true;
+                els.toggleWorld.disabled = false;
+                els.toggleWorld.focus();
+            }
+            state.failed = false;
+        } catch (error) {
+            console.warn('[ResearchWorld]', error.message);
+            state.failed = true;
+            state.isRunning = false;
+            els.labError.hidden = false;
+            els.errorMessage.textContent = state.data
+                ? 'Updates paused. Reconnect to check the latest lab state.'
+                : 'Could not load the simulation. Check your connection and try again.';
+            if (!state.data) els.activeExperiment.textContent = 'Lab unavailable';
+        } finally {
+            clearTimeout(timeout);
+            state.isBusy = false;
+            updateControls();
+            scheduleTick();
+        }
+    }
 
-        const renderedAgents = state.data.agents
-            .map(agent => {
-                const target = getStation(agent.targetStationId) || getStation(agent.stationId);
+    function updateSelection() {
+        document.querySelectorAll('[data-agent]').forEach(button => {
+            button.setAttribute(
+                'aria-pressed',
+                String(button.dataset.agent === state.selectedAgentId)
+            );
+        });
+        renderSelectedAgent();
+    }
+
+    // Preserve the buttons across ticks so keyboard focus and position transitions survive.
+    function renderAgents() {
+        const conversation = state.data.conversations?.[0];
+        const agents = state.data.agents;
+        els.agentCount.textContent = String(agents.length);
+        els.stationGrid.innerHTML = renderReplayBeacons() + renderInteractionLink(conversation);
+        for (const container of [els.agentRoster, els.agentLayer]) {
+            const onMap = container === els.agentLayer;
+            const buttons = Array.from(container.children);
+            agents.forEach((agent, index) => {
+                let button = buttons[index];
+                if (!button || button.dataset.agent !== agent.id) {
+                    const next = document.createElement('button');
+                    next.type = 'button';
+                    next.className = onMap ? 'world-agent' : 'agent-card';
+                    next.dataset.agent = agent.id;
+                    next.setAttribute('aria-controls', 'agentNotebook');
+                    if (onMap) next.setAttribute('aria-label', agent.name + ', ' + agent.role);
+                    next.innerHTML = onMap
+                        ? '<span class="world-agent-core">' + labCharacterMarkup(agent) + '</span>'
+                        : '<span class="agent-avatar" aria-hidden="true">' +
+                          labCharacterMarkup(agent, 'portrait') +
+                          '</span><span class="agent-info"><strong>' +
+                          escapeHtml(agent.name) +
+                          '</strong><span>' +
+                          escapeHtml(agent.role) +
+                          '</span></span>';
+                    if (button) button.replaceWith(next);
+                    else container.append(next);
+                    button = next;
+                }
+                button.style.setProperty('--agent-color', safeHex(agent.color, '#ffffff'));
+                const lead = state.data.currentExperiment?.leadAgentId === agent.id;
+                button.classList.toggle('is-active', lead);
+                if (!onMap) return;
+                button.classList.toggle(
+                    'is-speaking',
+                    conversation?.from === agent.id || conversation?.to === agent.id
+                );
                 const x = clamp(agent.x, 4, 96);
                 const y = clamp(agent.y, 4, 96);
-                const pathX = target ? target.x + target.w / 2 - x : 0;
-                const pathY = target ? target.y + target.h / 2 - y : 0;
-                const pathLength = clamp(Math.hypot(pathX, pathY) * 7.2, 46, 240);
-                const pathAngle = Math.atan2(pathY, pathX);
-                const line = activeConversation?.lines?.find(item => item.speakerId === agent.id);
-                const isSpeaking = speakingIds.has(agent.id) && line;
-                const active = state.data.currentExperiment?.leadAgentId === agent.id;
-                const seed = stableSeed(agent.id);
-                const motion = agent.motion || {};
-                const fallbackMotion = motionFor(agent.id, state.data.labClock);
-                const walkDuration = clamp(motion.walkDuration || fallbackMotion.walkDuration, 700, 2600);
-                const stepDuration = clamp(motion.stepDuration || fallbackMotion.stepDuration, 520, 1500);
-                const travelDuration = clamp(
-                    motion.travelDuration || fallbackMotion.travelDuration,
-                    1400,
-                    4200
-                );
-                const walkDelay = clamp(motion.delay || -(seed * 37), -1600, 0);
-                const stepDelay = clamp(motion.stepDelay || -(seed * 53), -1200, 0);
-                const facing = pathX < -1 ? -1 : 1;
-
-                return `
-                    <div
-                        class="world-agent${active ? ' is-active' : ''}${isSpeaking ? ' is-speaking' : ''}"
-                        style="--x: ${x}; --y: ${y}; --depth: ${Math.round(y)}; --agent-color: ${escapeHtml(agent.color)}; --path-length: ${pathLength}px; --path-angle: ${pathAngle}rad; --walk-duration: ${walkDuration}ms; --step-duration: ${stepDuration}ms; --travel-duration: ${travelDuration}ms; --walk-delay: ${walkDelay}ms; --step-delay: ${stepDelay}ms; --facing: ${facing}"
-                    >
-                        <span class="world-agent-core">${labCharacterMarkup(agent, 'world')}</span>
-                        <span class="agent-label">${escapeHtml(agent.name.replace(/^Dr\\.\\s+/, '').split(' ')[0])}</span>
-                    </div>
-                `;
-            })
-            .join('');
-
-        els.agentLayer.innerHTML = `${renderReplayBeacons()}${renderInteractionLink(activeConversation)}${renderedAgents}`;
+                const target = getStation(agent.targetStationId) || getStation(agent.stationId);
+                const motion = agent.motion || motionFor(agent.id, state.data.labClock);
+                const properties = {
+                    '--x': x,
+                    '--y': y,
+                    '--depth': Math.round(y),
+                    '--facing': target && target.x + target.w / 2 < x - 1 ? -1 : 1,
+                    '--step-duration': clamp(motion.stepDuration, 520, 1500) + 'ms',
+                    '--travel-duration': clamp(motion.travelDuration, 1400, 4200) + 'ms',
+                    '--walk-delay': clamp(motion.delay, -1600, 0) + 'ms',
+                    '--step-delay': clamp(motion.stepDelay, -1200, 0) + 'ms',
+                };
+                for (const [name, value] of Object.entries(properties))
+                    button.style.setProperty(name, value);
+            });
+            buttons.slice(agents.length).forEach(button => button.remove());
+        }
+        updateSelection();
     }
 
     function renderReplayBeacons() {
@@ -632,22 +429,23 @@
         const x2 = clamp(to.x, 4, 96);
         const y2 = clamp(to.y, 4, 96);
         const mx = (x1 + x2) / 2;
-        const my = Math.max(9, Math.min(86, (y1 + y2) / 2 - 5));
+        const my = Math.max(4, (y1 + y2) / 2 - 8);
         const dx = x2 - x1;
         const dy = y2 - y1;
-        const distance = clamp(Math.hypot(dx, dy), 6, 42);
-        const angle = Math.atan2(dy, dx);
+        const scaledY = (dy * 760) / 978;
+        const distance = Math.hypot(dx, scaledY);
+        const angle = Math.atan2(scaledY, dx);
         const fromName = from.name.replace(/^Dr\.\s+/, '').split(' ')[0];
         const toName = to.name.replace(/^Dr\.\s+/, '').split(' ')[0];
 
         return `
             <div
                 class="interaction-link"
-                style="--x1: ${x1}; --y1: ${y1}; --mx: ${mx}; --my: ${my}; --distance: ${distance}; --link-angle: ${angle}rad; --agent-color: ${escapeHtml(from.color)}"
+                style="--x1: ${x1}; --y1: ${y1}; --mx: ${mx}; --my: ${my}; --distance: ${distance}; --link-angle: ${angle}rad; --agent-color: ${safeHex(from.color, '#ffffff')}"
                 aria-label="${escapeHtml(from.name)} talking with ${escapeHtml(to.name)}"
             >
                 <span class="interaction-line"></span>
-                <span class="interaction-chip">${escapeHtml(fromName)} &lt;-&gt; ${escapeHtml(toName)}</span>
+                <span class="interaction-chip">${escapeHtml(fromName)} ↔ ${escapeHtml(toName)}</span>
             </div>
         `;
     }
@@ -659,6 +457,7 @@
         const leading = hypotheses[0];
         els.leadScore.textContent = leading ? `${scoreAverage(leading.scores)}/100` : '--';
 
+        els.missionStatus.textContent = 'Top score ' + els.leadScore.textContent;
         els.hypothesisList.innerHTML = hypotheses
             .map((hypothesis, index) => {
                 const rows = Object.entries(metricLabels)
@@ -693,6 +492,9 @@
         const station = getStation(agent?.stationId);
         if (!agent) return;
 
+        els.focusAgent.textContent = [agent.name, station?.name].filter(Boolean).join(' · ');
+        if (els.selectedAgentName.textContent !== agent.name) $('agentNotebook').scrollTop = 0;
+        els.focusIntent.textContent = agent.intent;
         els.selectedAgentName.textContent = agent.name;
         els.selectedAgentStation.textContent = station?.name || '--';
 
@@ -732,7 +534,7 @@
         const scratch = agent.scratch || {};
 
         els.selectedAgentDetail.innerHTML = `
-            <article class="selected-detail" style="--agent-color: ${escapeHtml(agent.color)}">
+            <article class="selected-detail" style="--agent-color: ${safeHex(agent.color, '#ffffff')}">
                 <strong>${escapeHtml(agent.role)}</strong>
                 <p>${escapeHtml(agent.intent)}</p>
                 <p>${escapeHtml(agent.reflection)}</p>
@@ -754,11 +556,10 @@
     }
 
     function renderConversations() {
-        const conversations = state.data.conversations || [];
+        const conversations = (state.data.conversations || []).slice(0, 5);
         els.conversationCount.textContent = String(conversations.length);
         els.conversationFeed.innerHTML = conversations.length
             ? conversations
-                  .slice(0, 5)
                   .map(conversation => {
                       const from = getAgent(conversation.from);
                       const to = getAgent(conversation.to);
@@ -772,8 +573,8 @@
                       return `
                         <article class="conversation-item">
                             <div class="conversation-meta">
-                                <span>${escapeHtml(formatTime(conversation.timestamp))}</span>
-                                <span>${escapeHtml(from?.name || conversation.from)} -> ${escapeHtml(to?.name || conversation.to)}</span>
+                                <span>${escapeHtml(formatClock(conversation.createdTick))}</span>
+                                <span>${escapeHtml(from?.name || conversation.from)} → ${escapeHtml(to?.name || conversation.to)}</span>
                                 <span>${escapeHtml(hypothesis?.id || 'LAB')}</span>
                             </div>
                             <div class="conversation-lines">${lines}</div>
@@ -785,17 +586,16 @@
     }
 
     function renderMemories() {
-        const memories = state.data.memories || [];
+        const memories = (state.data.memories || []).slice(0, 8);
         els.memoryCount.textContent = String(memories.length);
         els.memoryFeed.innerHTML = memories.length
             ? memories
-                  .slice(0, 8)
                   .map(memory => {
                       const agent = getAgent(memory.agentId);
                       return `
                         <article class="memory-item">
                             <div class="memory-meta">
-                                <span>${escapeHtml(formatTime(memory.timestamp))}</span>
+                                <span>${escapeHtml(formatClock(memory.createdTick))}</span>
                                 <span>${escapeHtml(memory.type || 'memory')}</span>
                                 <span>${escapeHtml(memory.evidenceLevel)}</span>
                                 <span>importance ${escapeHtml(memory.importance)}</span>
@@ -810,11 +610,10 @@
     }
 
     function renderQueue() {
-        const queue = state.data.experimentQueue || [];
+        const queue = (state.data.experimentQueue || []).slice(0, 7);
         els.queueCount.textContent = String(queue.length);
         els.experimentQueue.innerHTML = queue.length
             ? queue
-                  .slice(0, 7)
                   .map(item => {
                       return `
                         <article class="queue-item">
@@ -918,145 +717,77 @@
         `;
     }
 
-    function renderDailyDiscovery() {
-        const discovery = state.data.dailyDiscovery || {};
-        const progress = discovery.progressAssessment || state.data.progressAssessment || {};
-        els.dailyProvider.textContent = discovery.model || discovery.provider || 'Deterministic';
-
-        const signals = (progress.signals || [])
-            .slice(0, 4)
-            .map(signal => {
-                return `
-                    <li>
-                        <span>${escapeHtml(signal.label || signal.key)} · ${escapeHtml(signal.status || 'watch')}</span>
-                        <p>${escapeHtml(signal.detail)}</p>
-                    </li>
-                `;
-            })
+    function renderBatches() {
+        els.dailyDiscoveryDetail.innerHTML = (state.data.batchResults || [])
+            .map(
+                batch => `
+                <tr>
+                    <th scope="row">${escapeHtml(batch.batchId)}</th>
+                    <td>${escapeHtml(batch.seconds)} s</td>
+                    <td>${escapeHtml(batch.grit)}</td>
+                    <td>${escapeHtml(batch.taste)}</td>
+                </tr>
+            `
+            )
             .join('');
-        const findings = (discovery.agentFindings || [])
-            .slice(0, 4)
-            .map(item => {
-                const agent = getAgent(item.agentId);
-                return `
-                    <li>
-                        <span>${escapeHtml(agent?.name || item.agentId)} · ${escapeHtml(item.confidence || 'watch')}</span>
-                        <p>${escapeHtml(item.finding)}</p>
-                    </li>
-                `;
-            })
-            .join('');
-        const nextTest = discovery.nextPhysicalTest;
-
-        els.dailyDiscoveryDetail.innerHTML = `
-            <article class="daily-discovery-card">
-                <strong>${escapeHtml(discovery.headline || 'Daily discovery has not run yet.')}</strong>
-                <p>${escapeHtml(discovery.topInsight || 'The lab is waiting for the next daily synthesis run.')}</p>
-                ${
-                    nextTest
-                        ? `<div class="daily-test">
-                            <span>Next physical test</span>
-                            <strong>${escapeHtml(nextTest.title)}</strong>
-                            <p>${escapeHtml(nextTest.successCriteria)}</p>
-                        </div>`
-                        : ''
-                }
-                <div class="progress-policy">
-                    <span>Progress policy</span>
-                    <strong>${escapeHtml(progress.progressScore ?? '--')}/${escapeHtml(progress.threshold ?? '--')} · ${escapeHtml(modelPolicyLabel(discovery, progress))}</strong>
-                    <p>${escapeHtml(progress.reason || discovery.modelCallSkippedReason || 'Progress policy has not assessed this run yet.')}</p>
-                    <ul>${signals || '<li><p>No progress signals recorded yet.</p></li>'}</ul>
-                </div>
-                <ul>${findings || '<li><p>No model-backed findings recorded yet.</p></li>'}</ul>
-            </article>
-        `;
-    }
-
-    function renderWeeklyReview() {
-        const review = state.data.weeklyReview || {};
-        els.weeklyProvider.textContent = review.model || review.provider || 'Waiting';
-
-        const tests = (review.requiredRealWorldTests || [])
-            .slice(0, 3)
-            .map(test => {
-                return `
-                    <li>
-                        <span>${escapeHtml(test.title)}</span>
-                        <p>${escapeHtml(test.passCriteria)}</p>
-                    </li>
-                `;
-            })
-            .join('');
-
-        els.weeklyReviewDetail.innerHTML = `
-            <article class="weekly-review-card">
-                <div class="weekly-score">
-                    <span>${escapeHtml(review.developmentRecommendation || 'waiting')}</span>
-                    <strong>${escapeHtml(review.readinessScore ?? '--')}</strong>
-                </div>
-                <strong>${escapeHtml(review.headline || 'Weekly development review has not run yet.')}</strong>
-                <p>${escapeHtml(review.rationale || 'The lab is waiting for its first weekly GPT-5.5 readiness review.')}</p>
-                <div class="weekly-decision">
-                    <span>Sergio decision</span>
-                    <p>${escapeHtml(review.sergioDecisionNeeded || 'No decision queued yet.')}</p>
-                </div>
-                <ul>${tests || '<li><p>No required physical tests recorded yet.</p></li>'}</ul>
-            </article>
-        `;
     }
 
     function renderTopline() {
         const current = state.data.currentExperiment || {};
         const station = getStation(current.stationId);
-        const hypothesis = getHypothesis(current.hypothesisId);
-        const dispute = state.data.disputes?.[0];
-
-        els.worldMode.textContent = state.isRunning ? state.data.mode : 'Paused';
-        els.labDay.textContent = `Day ${escapeHtml(state.data.labDay || 47)}`;
+        const batch = current.batchId;
+        const progress = clamp(current.progress, 0, 100);
+        els.labDay.textContent = 'Day ' + (state.data.labDay ?? '—');
         els.labClock.textContent = formatClock(state.data.labClock);
-        els.missionText.textContent = state.data.mission;
-        els.activeExperiment.textContent = current.title || 'Loading';
-        els.evidenceGate.textContent = current.evidenceLevel || 'Hypothesis';
-        els.dailyRun.textContent = state.data.dailyDiscovery?.lastRunDate || 'Waiting';
-        els.weeklyRun.textContent = state.data.weeklyReview?.lastRunDate || 'Waiting';
-        els.activeDispute.textContent = dispute ? dispute.title : 'None';
+        els.missionText.textContent = state.data.complete
+            ? 'Two simulated weeks complete. Review the results or reset to replay.'
+            : state.data.mission;
+        els.activeExperiment.textContent = current.title || 'No current experiment';
+        els.experimentMeta.textContent = [
+            station?.name,
+            current.hypothesisId,
+            batch,
+            progress + '%',
+        ]
+            .filter(Boolean)
+            .join('  /  ');
+        els.evidenceGate.hidden = !current.evidenceLevel || current.evidenceLevel === 'Simulation';
+        els.evidenceGate.textContent = current.evidenceLevel || '';
+        els.activeDispute.textContent = state.data.disputes?.[0]?.title || 'None';
         els.guardrailText.textContent = state.data.guardrail;
-        els.experimentProgress.style.setProperty(
-            '--progress',
-            `${clamp(current.progress, 0, 100)}%`
-        );
-
-        if (station && hypothesis) {
-            els.activeExperiment.textContent = `${current.title} at ${station.name} for ${hypothesis.id}`;
-        }
+        els.experimentProgress.style.width = progress + '%';
+        els.experimentProgress.parentElement.setAttribute('aria-valuenow', String(progress));
     }
 
     function render() {
         if (!state.data) return;
         renderTopline();
-        renderStations();
         renderAgents();
         renderHypotheses();
-        renderSelectedAgent();
         renderConversations();
         renderMemories();
         renderQueue();
         renderFormulationBoard();
         renderDiscoveryReplay();
-        renderDailyDiscovery();
-        renderWeeklyReview();
+        renderBatches();
     }
 
     function cacheElements() {
         [
             'worldMode',
+            'resetDialog',
+            'labError',
+            'errorMessage',
+            'retryWorld',
+            'focusAgent',
+            'focusIntent',
+            'experimentMeta',
             'missionText',
             'advanceWorld',
             'toggleWorld',
             'resetWorld',
             'labDay',
             'labClock',
-            'dailyRun',
             'agentCount',
             'agentRoster',
             'activeExperiment',
@@ -1067,6 +798,7 @@
             'experimentProgress',
             'guardrailText',
             'leadScore',
+            'missionStatus',
             'hypothesisList',
             'selectedAgentName',
             'selectedAgentStation',
@@ -1081,40 +813,50 @@
             'experimentQueue',
             'formulationBoardState',
             'formulationBoardDetail',
-            'dailyProvider',
             'dailyDiscoveryDetail',
-            'weeklyRun',
-            'weeklyProvider',
-            'weeklyReviewDetail',
         ].forEach(id => {
             els[id] = $(id);
         });
     }
 
     function bindEvents() {
-        els.advanceWorld.addEventListener('click', advanceWorld);
-        els.toggleWorld.addEventListener('click', toggleWorld);
-        els.resetWorld.addEventListener('click', resetWorld);
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
-                stopTimer();
+        els.advanceWorld.addEventListener('click', () => requestState('tick'));
+        els.retryWorld.addEventListener('click', () => requestState());
+        els.toggleWorld.addEventListener('click', () => {
+            state.isRunning = !state.isRunning;
+            updateControls();
+            scheduleTick();
+        });
+        els.resetWorld.addEventListener('click', () => {
+            els.resetDialog.returnValue = '';
+            els.resetDialog.showModal();
+            updateControls();
+            scheduleTick();
+        });
+        els.resetDialog.addEventListener('close', () => {
+            if (els.resetDialog.returnValue === 'reset') {
+                state.isRunning = false;
+                requestState('reset');
             } else {
-                startTimer();
+                updateControls();
+                scheduleTick();
             }
         });
+        for (const container of [els.agentRoster, els.agentLayer]) {
+            container.addEventListener('click', event => {
+                const button = event.target.closest('[data-agent]');
+                if (!button) return;
+                state.selectedAgentId = button.dataset.agent;
+                updateSelection();
+            });
+        }
+        document.addEventListener('visibilitychange', scheduleTick);
     }
 
-    async function init() {
+    function init() {
         cacheElements();
         bindEvents();
-        state.data = createBootstrapState();
-        render();
-        startTimer();
-        try {
-            await requestState('state');
-        } catch (error) {
-            showError(error);
-        }
+        requestState();
     }
 
     document.addEventListener('DOMContentLoaded', init);

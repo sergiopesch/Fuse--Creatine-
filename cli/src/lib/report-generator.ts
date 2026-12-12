@@ -2,14 +2,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { REPORTS_DIR } from './constants';
 import { readAllTeamContexts, TeamContext } from './team-scanner';
-import { getAllTasks } from './queue-manager';
+import { getAllTasks, Task } from './queue-manager';
 
 function formatDate(date: Date): string {
   return date.toISOString().split('T')[0];
 }
 
 function getWeekNumber(date: Date): string {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
@@ -21,6 +21,7 @@ export function generateDailyReport(): string {
   const today = formatDate(new Date());
   const contexts = readAllTeamContexts();
   const tasks = getAllTasks();
+  const completedToday = tasks.completed.filter(t => t.completedAt && formatDate(new Date(t.completedAt)) === today);
 
   let report = `# FUSE Creatine — Daily Report\n\n`;
   report += `**Date**: ${today}\n\n`;
@@ -32,7 +33,7 @@ export function generateDailyReport(): string {
   report += `|--------|-------|\n`;
   report += `| Pending | ${tasks.pending.length} |\n`;
   report += `| Active | ${tasks.active.length} |\n`;
-  report += `| Completed Today | ${tasks.completed.filter(t => t.completedAt?.startsWith(today)).length} |\n\n`;
+  report += `| Completed Today | ${completedToday.length} |\n\n`;
 
   if (tasks.active.length > 0) {
     report += `### Active Tasks\n\n`;
@@ -48,6 +49,10 @@ export function generateDailyReport(): string {
       report += `- **[${task.team.toUpperCase()}]** ${task.description} (${task.priority})\n`;
     }
     report += `\n`;
+  }
+
+  if (completedToday.length) {
+    report += completedSection(completedToday);
   }
 
   // Team summaries
@@ -77,10 +82,18 @@ export function generateDailyReport(): string {
   return report;
 }
 
+function completedSection(tasks: Task[]): string {
+  const items = tasks.map(task =>
+    `- **[${task.team.toUpperCase()}]** ${task.description}${task.outcome ? ' → ' + task.outcome : ''}`
+  );
+  return '## Completed Tasks\n\n' + items.join('\n') + '\n\n';
+}
+
 export function generateWeeklyReport(): string {
   const week = getWeekNumber(new Date());
   const contexts = readAllTeamContexts();
   const tasks = getAllTasks();
+  const completedThisWeek = tasks.completed.filter(t => t.completedAt && getWeekNumber(new Date(t.completedAt)) === week);
 
   let report = `# FUSE Creatine — Weekly Report\n\n`;
   report += `**Week**: ${week}\n\n`;
@@ -91,7 +104,7 @@ export function generateWeeklyReport(): string {
   const totalBlockers = contexts.reduce((sum, ctx) => sum + ctx.blockers.length, 0);
   report += `- **Teams**: ${contexts.length} active\n`;
   report += `- **Total Blockers**: ${totalBlockers}\n`;
-  report += `- **Tasks Completed**: ${tasks.completed.length}\n`;
+  report += `- **Tasks Completed**: ${completedThisWeek.length}\n`;
   report += `- **Tasks Pending**: ${tasks.pending.length}\n`;
   report += `- **Tasks Active**: ${tasks.active.length}\n\n`;
 
@@ -129,17 +142,8 @@ export function generateWeeklyReport(): string {
     }
   }
 
-  // Completed tasks
-  if (tasks.completed.length > 0) {
-    report += `## Completed Tasks\n\n`;
-    for (const task of tasks.completed) {
-      report += `- **[${task.team.toUpperCase()}]** ${task.description}`;
-      if (task.outcome) {
-        report += ` → ${task.outcome}`;
-      }
-      report += `\n`;
-    }
-    report += `\n`;
+  if (completedThisWeek.length) {
+    report += completedSection(completedThisWeek);
   }
 
   // Save report
