@@ -33,6 +33,8 @@
 #journey {
     --scene: max(610px, 100svh);
     position: relative;
+    /* Confine the sticky backdrop to its chapters without creating a scroll container. */
+    overflow: clip;
     isolation: isolate;
     background: #020101;
 }
