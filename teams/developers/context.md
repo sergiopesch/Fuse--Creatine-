@@ -10,6 +10,8 @@ The local Node 24 build includes the research website, a public simulation and p
 
 One 3D block follows the homepage scroll from the cup splash through the powder close-up and into coffee. Keep the illustrated sequence usable with reduced motion or without WebGL 2. **Enter the lab** leads to `/research-lab`, where the full-screen scene, agent close-ups, 2D map and **Lab notebook** share one visitor simulation.
 
+The experiment monitor follows the current lead across steps. **Inspect batch** opens a local replay in the glass chamber. While it is open, the simulation timer stops. The time slider and batch menu read the latest results without changing them.
+
 Both scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile interactions and fallbacks.
 
 ## Active Work

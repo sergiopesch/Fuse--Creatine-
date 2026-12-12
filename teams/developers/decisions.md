@@ -6,6 +6,10 @@ Each decision follows: **Date | Decision | Rationale | Impact**
 
 ---
 
+## 2026-12-12 | Separate replays from simulation steps
+
+Visitors can follow the scientist leading each experiment or inspect a recorded batch. Wait for the room or fallback map before starting the clock. Suspend automatic steps during inspection and preserve the previous playback setting on exit. The replay uses the batch time to animate the same block seen on the homepage. It never submits results.
+
 ## 2026-12-12 | Let the page scroll drive the block
 
 Use one moving block to connect the splash, powder close-up and view inside the coffee. Ordinary scrolling lets visitors reverse the sequence or move straight to the research. Keep the same content and lab link available in an illustrated layout for reduced motion and devices without WebGL 2.

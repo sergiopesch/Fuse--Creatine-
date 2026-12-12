@@ -31,13 +31,16 @@ The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame
 
 `js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
 
+**Follow** selects the lead specified by the simulation on each handover. **Inspect batch** uses the same Blender block as the homepage in a close-up of the chamber. The replay reads the selected batch duration, divides elapsed time by that duration and passes the fraction to `sampleAt`. This drives an illustrative particle animation. Only the simulation supplies results, and scrubbing sends no requests. The map and notebook remain available without WebGL 2.
+
 ### Visual checks
 
 Run [the browser suite](../README.md#check-a-change), then check these interactions on a phone and with a keyboard.
 
 1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**.
 2. Pause the simulation, focus an agent and open the notebook. Move between tabs, close with Escape and check that focus returns to the opener. Check that the selected agent and paused step survive switching views.
-3. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
+3. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
+4. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 

@@ -15,6 +15,23 @@
     const intro = select('.introduction');
     const copy = select('.science-head');
     const down = select('.down');
+    const meter = document.querySelector('.scroll-meter');
+    const [firstCaption, secondCaption] = select('.caption').children;
+    function reveal(layer, amount, origin) {
+        // A travelling, feathered boundary preserves contrast between exposures.
+        const radius = 145 * amount - 40;
+        layer.style.opacity = amount > 0 ? 1 : 0;
+        layer.style.maskImage =
+            amount > 0 && amount < 1
+                ? 'radial-gradient(ellipse farthest-corner at ' +
+                  origin +
+                  ', black ' +
+                  radius +
+                  '%, transparent ' +
+                  (radius + 40) +
+                  '%)'
+                : 'none';
+    }
     const beans = Array.from(cup.querySelectorAll('.bean'));
     const lab = document.querySelector('.lab-entry');
     const labImage = lab.querySelector('img');
@@ -96,6 +113,10 @@
         // Load later photographs as the reader approaches their chapters.
         if (first < height - 1 || first < innerHeight - 1) story.classList.add('arriving');
         if (second < height * 1.26) story.classList.add('diving');
+        meter.style.transform =
+            'scaleX(' +
+            clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) +
+            ')';
         if (media.matches) return;
         if (labTop < innerHeight && labTop > -lab.offsetHeight) {
             const position = (innerHeight - labTop) / (innerHeight + lab.offsetHeight);
@@ -122,9 +143,13 @@
             bean.style.transform =
                 'translateY(' + -turn * depth + 'vh) rotate(' + turn * depth * 5 + 'deg)';
         });
-        paper.style.opacity = light;
+        reveal(paper, light, '37% 43%');
+        firstCaption.style.opacity =
+            smooth(0.26, 0.42, progress) * (1 - smooth(0.6, 0.74, progress));
+        secondCaption.style.opacity = smooth(0.26, 0.41, dive) * (1 - smooth(0.59, 0.72, dive));
+        story.classList.toggle('resting', progress === 0);
         paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
-        liquid.style.opacity = amber;
+        reveal(liquid, amber, '73% 66%');
         liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
         shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
         const toLeft = (endX - x) * turn;
@@ -149,8 +174,8 @@
         fallback.style.opacity = 1 - dissolve;
         // Keep text fully legible on each photograph. Never hide a focused link.
         const heroFade = 1 - smooth(0.06, 0.4, progress);
-        const productFade = smooth(0.57, 0.92, progress) * (1 - smooth(0.05, 0.39, dive));
-        const scienceFade = smooth(0.52, 0.88, dive);
+        const productFade = smooth(0.59, 0.84, progress) * (1 - smooth(0.05, 0.39, dive));
+        const scienceFade = smooth(0.55, 0.82, dive);
         intro.style.opacity = heroFade;
         down.style.opacity = 1 - smooth(0, 0.15, progress);
         formula.style.opacity = productFade;
@@ -223,4 +248,71 @@
     mode();
     // A sharp poster appears immediately. The shader is ready before most first scrolls.
     window.addEventListener('load', () => setTimeout(enhance, 650), { once: true });
+})();
+
+// Backlit vapour and airborne droplets rise from the rim in separate depth planes.
+// Only the small transparent overlay animates while the WebGL model is stationary.
+(() => {
+    const canvas = document.getElementById('aroma');
+    const ctx = canvas.getContext('2d');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    if (!ctx || navigator.connection?.saveData) return;
+    const vapour = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    vapour.addColorStop(0, 'rgba(246,193,141,.032)');
+    vapour.addColorStop(1, 'rgba(239,174,119,0)');
+    let frame,
+        visible = false,
+        last = 0;
+    function draw(now) {
+        frame = requestAnimationFrame(draw);
+        if (now - last < 48) return;
+        last = now;
+        const t = now * 0.001;
+        ctx.clearRect(0, 0, 720, 480);
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 44; j++) {
+                const f = (j / 44 + t * 0.12 + i * 0.09) % 1;
+                const y = 445 - f * 415;
+                const x =
+                    121 +
+                    151 * i +
+                    Math.sin(5 * f + 1.3 * t + i * 2.1) * 30 +
+                    26 * Math.sin(f * 10 - t * 0.84 + i);
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(0.57 * Math.cos(f * 10 - t * 0.84 + i));
+                ctx.scale(17 + 64 * f, 51 + 49 * f);
+                ctx.globalAlpha = Math.sin(Math.PI * f) * 0.76;
+                ctx.fillStyle = vapour;
+                ctx.fillRect(-1, -1, 2, 2);
+                ctx.restore();
+            }
+        }
+        for (let i = 1; i <= 46; i++) {
+            const f = (i * 0.618 + t * (0.13 + (i % 5) * 0.046)) % 1;
+            const x = 366 + Math.sin(7 * i) * (162 + 134 * f);
+            const y = 443 - (236 + 147 * Math.cos(i)) * 4 * f * (1 - f);
+            const size = 0.72 + (i % 7) ** 2 * 0.055;
+            ctx.globalAlpha = Math.sin(f * Math.PI) * 0.85;
+            ctx.fillStyle = '#b45817';
+            ctx.beginPath();
+            ctx.arc(x, y, size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffeebd';
+            ctx.beginPath();
+            ctx.arc(x - 0.28 * size, y - 0.45 * size, 0.48 * size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+    function sync() {
+        cancelAnimationFrame(frame);
+        if (visible && !document.hidden && !reduced.matches) frame = requestAnimationFrame(draw);
+    }
+    new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        sync();
+    }).observe(document.querySelector('#hero'));
+    document.addEventListener('visibilitychange', sync);
+    reduced.addEventListener('change', sync);
 })();

@@ -26,11 +26,19 @@
     window.matchMedia('(max-width: 820px)').addEventListener('change', () => setMenu(false));
 
     const range = byId('doseRange');
+    const cupSize = byId('cupSize');
     function updateAmount() {
         byId('doseValue').textContent = range.value + ' g';
-        byId('concentration').textContent = range.valueAsNumber / 0.25 + ' g/l';
+        const ml = Number(cupSize.value);
+        const y = 90 - ml / 5;
+        byId('coffeeLevel').setAttribute('y', y);
+        byId('coffeeLine').setAttribute('transform', 'translate(0 ' + (y - 42) + ')');
+        byId('cupCaption').textContent = ml + ' ml';
+        byId('concentration').textContent =
+            Number(((range.valueAsNumber * 1000) / ml).toFixed(1)) + ' g/l';
         range.setAttribute('aria-valuetext', range.value + ' grams');
     }
+    cupSize.addEventListener('change', updateAmount);
     range.addEventListener('input', updateAmount);
     updateAmount();
 

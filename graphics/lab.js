@@ -40,16 +40,18 @@ export async function mountLab(canvas, labels, onLoss) {
         !!info &&
         /swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
     const room = buildRoom(scene);
-    let gltf;
+    let gltf, block;
     try {
-        [gltf] = await Promise.all([
+        [gltf, block] = await Promise.all([
             new GLTFLoader().loadAsync('/assets/lab/team.glb'),
+            new GLTFLoader().loadAsync('/assets/models/fuse.glb').catch(() => null),
             scene.userData.skylineReady,
         ]);
     } catch (error) {
         renderer.dispose();
         throw error;
     }
+    if (block) room.setBlock(block.scene);
     const models = labels.map(label => gltf.scene.getObjectByName(label.dataset.agent));
     if (models.some(node => !node)) {
         renderer.dispose();
@@ -128,14 +130,26 @@ export async function mountLab(canvas, labels, onLoss) {
         goal.yaw = clamp(yaw, leftBench ? lerp(-0.08, -span, high) : -span, span);
         goal.pitch = pitch;
         goal.distance = centered ? detailSize : distance;
-        goal.offset = centered ? lerp(0.079, 0.175, portrait) * (1 - 0.47 * close) : 0;
+        goal.offset = centered ? lerp(0.079, 0.1, portrait) * (1 - 0.47 * close) : 0;
         const normalFov = lerp(horizon, 0.91, portrait);
         goal.fov = radToDeg(lerp(normalFov, centered ? normalFov : 0.82, high));
+        if (mode === 'sample') {
+            Object.assign(goal, {
+                x: 0,
+                y: 1.505,
+                z: 0,
+                pitch: 0.213,
+                yaw: 0.35,
+                distance: lerp(2.05, 2.72, portrait),
+                fov: radToDeg(lerp(0.66, 0.96, portrait)),
+                offset: lerp(0.135, 0.11, portrait),
+            });
+        }
         if (mode === 'close') goal.fov *= 0.74;
         if (mode === 'home' && running && !motion.matches) {
             // Very slow lateral dolly instead of continuous automatic rotation.
-            goal.yaw += sin(time * 0.125) * 0.012;
-            goal.pitch += sin(time * 0.17) * 0.003;
+            goal.yaw += sin(time * 0.125) * 0.034;
+            goal.pitch += sin(time * 0.17) * 0.008;
         }
     }
     function stageCamera(now) {
@@ -190,6 +204,7 @@ export async function mountLab(canvas, labels, onLoss) {
             const x = 0.5 + 0.5 * point.x;
             const y = 0.5 - 0.5 * point.y;
             label.hidden =
+                mode === 'sample' ||
                 point.z < 0 ||
                 point.z > 1 ||
                 x < 0.024 ||
@@ -237,7 +252,7 @@ export async function mountLab(canvas, labels, onLoss) {
         previous = now;
         time += dt;
         dirty = false;
-        room.sample.rotation.y = 0.28 + time * 0.15;
+        room.sample.rotation.y = 0.44 + Math.sin(time * 0.28) * 0.52;
         const progress =
             moving && !motion.matches ? smoothstep(now - moving.start, 0, moving.duration) : 1;
         let fill = 0;
@@ -313,6 +328,7 @@ export async function mountLab(canvas, labels, onLoss) {
                 yaw = 0.015;
                 pitch = 1.376;
                 break;
+            case 'sample':
             case 'close':
             case 'home':
                 reset();
@@ -509,6 +525,10 @@ export async function mountLab(canvas, labels, onLoss) {
                 cancelAnimationFrame(frame);
                 frame = 0;
             }
+        },
+        sampleAt(fraction) {
+            room.inspect(fraction);
+            invalidate();
         },
         view,
     };

@@ -76,7 +76,7 @@ function drawDisplay(texture, experiment, scores) {
 // percentage complete. The platform keeps the specimen at the meniscus.
 function buildIndicator(scene, sample, screen, softSpot, random) {
     const cremaMap = painted(256, 256, (ctx, w, h) => {
-        ctx.fillStyle = '#b76f38';
+        ctx.fillStyle = '#82401c';
         ctx.fillRect(0, 0, w, h);
         for (let i = 0; i < 5800; i++) {
             ctx.fillStyle = i % 3 ? '#e8ac6875' : '#75461d7a';
@@ -121,7 +121,9 @@ function buildIndicator(scene, sample, screen, softSpot, random) {
         })
     );
     beam.rotation.x = pi / 2;
-    const count = 256;
+    // Each grain has a fixed release time, so the scrubber can run in reverse.
+    let replay = null;
+    const count = 1050;
     const dust = new THREE.BufferGeometry();
     const positions = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
@@ -131,6 +133,7 @@ function buildIndicator(scene, sample, screen, softSpot, random) {
         positions[i * 3 + 1] = random();
         positions[i * 3 + 2] = Math.cos(a) * r;
     }
+    const seeds = positions.slice();
     dust.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const particles = new THREE.Points(
         dust,
@@ -183,8 +186,51 @@ function buildIndicator(scene, sample, screen, softSpot, random) {
         particles.rotation.y = -time * 0.169;
         dust.setDrawRange(0, Math.round(77 + 163 * value));
         beam.position.y = sample.position.y + 0.023 + 0.081 * Math.sin(1.15 * time);
+        if (replay === null) return;
+        const t = replay;
+        const mix = THREE.MathUtils.smoothstep(t, 0.08, 1);
+        const surface = 1.39 + 0.033 * mix;
+        liquid.scale.y = surface - 1.197;
+        liquid.position.y = (surface + 1.197) / 2;
+        crema.position.y = surface;
+        crema.rotation.y = 8 * t;
+        const radius = Math.sqrt(1 - mix);
+        sample.scale.setScalar(radius);
+        sample.visible = radius > 0.01;
+        sample.position.y =
+            surface + radius * (0.163 - 0.106 * THREE.MathUtils.smoothstep(t, 0, 0.2));
+        sample.rotation.set(-0.12 - 0.5 * mix, 0.34 + mix * 3, 0.2 * Math.cos(t * 11));
+        beam.position.y = surface + 0.01;
+        beam.material.opacity = 0.22 + 0.5 * Math.sin(t * pi);
+        particles.position.y = surface;
+        particles.scale.y = 1;
+        particles.material.size = 0.022;
+        particles.material.opacity = 0.94 * (1 - THREE.MathUtils.smoothstep(t, 0.82, 1));
+        dust.setDrawRange(0, count);
+        for (let i = 0; i < positions.length; i += 3) {
+            const age = t - 0.08 - seeds[i + 1] * 0.76;
+            const angle = i * 2.4 + age * 11;
+            const r = Math.min(0.428, 0.1 * radius + age * (0.42 + Math.abs(seeds[i])));
+            positions[i] = Math.sin(angle) * r;
+            positions[i + 1] = age > 0 ? age * (1.75 + 1.58 * seeds[i + 2] - 5.2 * age) : -0.08;
+            positions[i + 2] = Math.cos(angle) * r;
+        }
+        dust.attributes.position.needsUpdate = true;
     }
-    return { update, setExperiment };
+    function inspect(fraction) {
+        replay = fraction;
+        if (replay === null) {
+            positions.set(seeds);
+            dust.attributes.position.needsUpdate = true;
+            sample.visible = true;
+            sample.scale.setScalar(1);
+            sample.rotation.z = sample.rotation.x = 0;
+            particles.material.size = 0.018;
+            particles.material.opacity = 0.87;
+            beam.material.opacity = 0.48;
+        }
+    }
+    return { update, setExperiment, inspect };
 }
 export function buildRoom(scene) {
     const atmosphere = buildAtmosphere(scene);
@@ -773,7 +819,7 @@ export function buildRoom(scene) {
             ctx.fillRect(random() * w, random() * h, r, r);
         }
     });
-    const sample = new THREE.Mesh(
+    const prototype = new THREE.Mesh(
         new RoundedBoxGeometry(0.235, 0.226, 0.235, 3, 0.016),
         new THREE.MeshStandardMaterial({
             map: sampleMap,
@@ -782,6 +828,23 @@ export function buildRoom(scene) {
             roughness: 0.74,
         })
     );
+    const sample = new THREE.Group();
+    sample.add(prototype);
+    function setBlock(model) {
+        sample.remove(prototype);
+        prototype.geometry.dispose();
+        prototype.material.dispose();
+        model.scale.setScalar(0.116);
+        model.traverse(mesh => {
+            if (!mesh.isMesh) return;
+            if (mesh.material.name === 'Recess') mesh.material.color.setHex(0x87674f);
+            if (mesh.material.name === 'Powder') {
+                mesh.material.bumpMap = sampleMap;
+                mesh.material.bumpScale = 0.004;
+            }
+        });
+        sample.add(model);
+    }
     sample.position.y = 1.359;
     sample.rotation.y = 0.26;
     sample.castShadow = true;
@@ -905,5 +968,12 @@ export function buildRoom(scene) {
         scene.add(mesh);
         return mesh;
     }
-    return { sample, shadow, update, setExperiment: indicator.setExperiment };
+    return {
+        sample,
+        setBlock,
+        inspect: indicator.inspect,
+        shadow,
+        update,
+        setExperiment: indicator.setExperiment,
+    };
 }

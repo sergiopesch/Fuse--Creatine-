@@ -64,10 +64,20 @@
         <header class="masthead">
             <div class="wrap bar">
                 <a class="wordmark" href="/" aria-label="FUSE Creatine home"
-                    ><span>Fuse</span> Creatine</a
+                    ><svg aria-hidden="true" viewBox="0 0 112 30" fill="currentColor">
+                        <g transform="translate(11 0) skewX(-22)">
+                            <path d="M0 29V6Q0 1 5 1H25V8H8V12H23V18H8V29Z" />
+                            <path d="M27 1H35V22H44V1H52V23Q52 29 46 29H33Q27 29 27 23Z" />
+                            <path
+                                d="M54 29V22H70V18H60Q54 18 54 12V7Q54 1 60 1H78V8H62V12H72Q78 12 78 18V23Q78 29 72 29Z"
+                            />
+                            <path d="M80 29V7Q80 1 86 1H103V8H88V12H101V18H88V22H103V29Z" />
+                        </g>
+                    </svg>
+                    Creatine</a
                 >
                 <nav class="links" id="mobileMenu" aria-label="Main">
-                    <a href="#product">The concept</a>
+                    <a href="#product">Concept</a>
                     <a href="#science">Science</a>
                     <a href="/research-lab">Research lab</a>
                     <a href="#faq">FAQ</a>
@@ -97,6 +107,7 @@
                 </button>
             </div>
         </header>
+        <div class="scroll-meter" aria-hidden="true"></div>
         <main id="main-content">
             <div id="journey">
                 <div class="cinema" aria-hidden="true">
@@ -109,11 +120,15 @@
                             alt=""
                             fetchpriority="high"
                         />
-                        <i class="bean bean-a"></i><i class="bean bean-b"></i
+                        <canvas id="aroma" width="720" height="480"></canvas
+                        ><i class="bean bean-a"></i><i class="bean bean-b"></i
                         ><i class="bean bean-c"></i><i class="bean bean-d"></i>
                     </div>
                     <div class="powder"></div>
                     <div class="liquid"></div>
+                    <div class="caption">
+                        <span>From powder to block</span><span>Into the coffee</span>
+                    </div>
                     <div class="flight" id="flight">
                         <div class="cast-shadow"></div>
                         <img
@@ -128,7 +143,10 @@
                 <section class="hero chapter" id="hero" aria-labelledby="headline">
                     <div class="wrap introduction">
                         <h1 id="headline">Creatine<br />for <span>coffee.</span></h1>
-                        <p>We’re developing a creatine block for your morning coffee.</p>
+                        <p>
+                            We’re developing a single block of creatine designed to dissolve in your
+                            morning coffee.
+                        </p>
                         <div class="actions">
                             <button class="update-button" data-updates aria-haspopup="dialog">
                                 Get updates
@@ -145,10 +163,25 @@
                                     <path d="M5 19 19 5M5 5h14v14" />
                                 </svg>
                             </button>
-                            <a href="/research-lab">Explore the lab</a>
+                            <a href="/research-lab"
+                                ><svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.55"
+                                    stroke-linejoin="round"
+                                >
+                                    <path
+                                        d="M8 2h8m-6 0v7L3 20q-1 2 2 2h14q3 0 2-2L14 9V2M7 14h10"
+                                    /></svg
+                                >Explore the lab</a
+                            >
                         </div>
                     </div>
-                    <a href="#product" class="down" aria-label="Scroll to the concept">
+                    <a href="#product" class="down"
+                        ><span aria-hidden="true" class="track">01<i></i>05</span
+                        ><span>Scroll to explore</span>
                         <svg
                             viewBox="0 0 32 32"
                             fill="none"
@@ -164,6 +197,7 @@
                     <div class="wrap concept">
                         <div class="specimen" aria-hidden="true"></div>
                         <div class="formula">
+                            <div class="folio">02 / 05 &nbsp; Concept</div>
                             <h2 id="conceptTitle">One small<br /><span>block.</span></h2>
                             <p class="lead">
                                 A single portion of creatine monohydrate, pressed into a block. Our
@@ -244,6 +278,7 @@
 
                 <section class="chapter" id="science" aria-labelledby="scienceTitle">
                     <div class="wrap science-head">
+                        <div class="folio">03 / 05 &nbsp; Research</div>
                         <h2 id="scienceTitle">The science.</h2>
                         <p class="lead">
                             What happens between the first stir and the last sip? We’re studying how
@@ -367,9 +402,54 @@
                             exercise with a daily intake of 3 g.
                         </p>
                         <div class="amount">
+                            <div class="cup-preview" aria-hidden="true">
+                                <svg viewBox="0 0 140 110" fill="none">
+                                    <defs>
+                                        <clipPath id="cupShape">
+                                            <path
+                                                d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
+                                            />
+                                        </clipPath>
+                                    </defs>
+                                    <path
+                                        d="M99 24h14c27 0 15 43-16 43M4 99h107"
+                                        stroke="currentColor"
+                                        stroke-width="5"
+                                        stroke-linecap="round"
+                                    />
+                                    <g clip-path="url(#cupShape)">
+                                        <rect
+                                            id="coffeeLevel"
+                                            width="102"
+                                            y="42"
+                                            height="100"
+                                            fill="#704226"
+                                        />
+                                        <path
+                                            id="coffeeLine"
+                                            d="M10 42h96"
+                                            stroke="#f8b473"
+                                            stroke-width="7"
+                                        />
+                                    </g>
+                                    <path
+                                        d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
+                                        stroke="currentColor"
+                                        stroke-width="4"
+                                    />
+                                </svg>
+                                <span id="cupCaption">250 ml</span>
+                            </div>
+                            <div class="cup-settings">
+                                <label for="cupSize">Cup size</label>
+                                <select id="cupSize">
+                                    <option value="150">150 ml</option>
+                                    <option value="250" selected>250 ml</option>
+                                    <option value="350">350 ml</option>
+                                </select>
+                            </div>
                             <label for="doseRange"
-                                >Amount in a 250 ml cup
-                                <output id="doseValue" for="doseRange">3 g</output></label
+                                >Creatine <output id="doseValue" for="doseRange">3 g</output></label
                             >
                             <input
                                 type="range"
@@ -402,10 +482,11 @@
                         alt="A simulated lab with scientists around a lit sample chamber"
                 /></noscript>
                 <div class="wrap">
+                    <div class="folio">04 / 05 &nbsp; Simulation</div>
                     <h2 id="labTitle">Inside the lab.</h2>
                     <p class="lead">
-                        Follow six virtual scientists and their robot assistant as they simulate a
-                        day of testing.
+                        Follow six virtual scientists and their robot assistant. Watch the block
+                        break apart, then compare batches for grit and taste.
                     </p>
                     <a class="update-button" href="/research-lab"
                         >Enter the lab
@@ -424,7 +505,10 @@
             </section>
             <section id="faq" class="paper" aria-labelledby="faqTitle">
                 <div class="wrap faq">
-                    <h2 id="faqTitle">FAQ</h2>
+                    <div>
+                        <div class="folio">05 / 05 &nbsp; Questions</div>
+                        <h2 id="faqTitle">FAQ</h2>
+                    </div>
                     <div>
                         <details>
                             <summary>
@@ -500,10 +584,20 @@
         <footer class="wrap">
             <div class="bar">
                 <a class="wordmark" href="/" aria-label="FUSE Creatine home"
-                    ><span>Fuse</span> Creatine</a
+                    ><svg aria-hidden="true" viewBox="0 0 112 30" fill="currentColor">
+                        <g transform="translate(11 0) skewX(-22)">
+                            <path d="M0 29V6Q0 1 5 1H25V8H8V12H23V18H8V29Z" />
+                            <path d="M27 1H35V22H44V1H52V23Q52 29 46 29H33Q27 29 27 23Z" />
+                            <path
+                                d="M54 29V22H70V18H60Q54 18 54 12V7Q54 1 60 1H78V8H62V12H72Q78 12 78 18V23Q78 29 72 29Z"
+                            />
+                            <path d="M80 29V7Q80 1 86 1H103V8H88V12H101V18H88V22H103V29Z" />
+                        </g>
+                    </svg>
+                    Creatine</a
                 >
                 <nav class="links" aria-label="Footer">
-                    <a href="#product">The concept</a>
+                    <a href="#product">Concept</a>
                     <a href="#science">Science</a>
                     <a href="/research-lab">Research lab</a>
                     <a href="#faq">FAQ</a>

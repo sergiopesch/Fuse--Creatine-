@@ -145,3 +145,32 @@ test('focus on a researcher, control the camera and switch to the map and back',
     await expect(page.locator('#openNotebook')).toBeFocused();
     await expect(ava).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('follow the lead through a handover and replay either batch without advancing', async ({
+    page,
+}) => {
+    test.setTimeout(90000);
+    await page.goto('/research-lab');
+    await expect(page.locator('#inspect')).toBeVisible({ timeout: 30000 });
+    await page.locator('#follow').click();
+    await expect(page.locator('#labScene')).toHaveAttribute('data-focus-agent', 'theo');
+    await page.locator('#stepOnce').click();
+    await expect(page.locator('#labScene')).toHaveAttribute('data-focus-agent', 'ava', {
+        timeout: 15000,
+    });
+    await expect(page.locator('#stepCount')).toHaveText('01 / 42');
+    await page.locator('#closeAgent').click();
+    await page.locator('#inspect').click();
+    await expect(page.locator('#labScene')).toHaveAttribute('data-camera', 'sample');
+    await expect(page.locator('#agentRoster')).toBeHidden();
+    await expect(page.locator('#stepOnce')).toBeDisabled();
+    await expect(page.locator('#comparisonText')).toContainText('B-400');
+    await page.locator('#batchSelect').selectOption({ label: 'B-400' });
+    await page.locator('#sampleTime').press('End');
+    await expect(page.locator('#elapsed')).toContainText('7.6 / 7.6');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#inspect')).toBeFocused();
+    await expect(page.locator('#batchId')).toHaveText('B-401');
+    await expect(page.locator('#stepCount')).toHaveText('01 / 42');
+    await expect(page.locator('#fullscreenPlayback')).toHaveAccessibleName('Resume simulation');
+});

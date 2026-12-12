@@ -44,7 +44,7 @@ test('explore the continuous story and check amounts in reduced motion', async (
     await expect(page.locator('[data-studio], #blockStudio, .gallery')).toHaveCount(0);
     await expect(page.locator('#journey')).not.toHaveClass(/moving/);
     await expect(page.locator('.stand-in')).toBeVisible();
-    await page.getByRole('link', { name: 'Scroll to the concept' }).click();
+    await page.getByRole('link', { name: 'Scroll to explore' }).click();
     await expect(page.locator('#conceptTitle')).toBeInViewport();
     await page.getByText('Inside the block').click();
     await expect(page.getByText(/It needs to hold together/)).toBeVisible();
@@ -56,6 +56,8 @@ test('explore the continuous story and check amounts in reduced motion', async (
     await page.getByText('Explore the research and amounts').click();
     await page.getByRole('slider').press('ArrowRight');
     await expect(page.locator('#concentration')).toHaveText('16 g/l');
+    await page.getByLabel('Cup size').selectOption('350');
+    await expect(page.locator('#concentration')).toHaveText('11.4 g/l');
     await page.getByText('Will it change the taste of my coffee?').click();
     await expect(page.getByText(/Preserving the taste/)).toBeVisible();
 });

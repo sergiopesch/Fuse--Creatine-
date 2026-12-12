@@ -161,7 +161,6 @@ body:not(.world-paused) .play {
 }
 .lab-world {
     isolation: isolate;
-    --map-space: clamp(100px, 15cqh, 210px);
 }
 #labScene {
     cursor: grab;
@@ -234,11 +233,29 @@ body:not(.world-paused) .play {
 }
 
 .lab-world:not(.has-cover, .has-scene) {
+    /* Reserve room for the simulation monitor and team before scaling the floor plan. */
+    --side: calc(clamp(266px, 21.4vw, 520px) + var(--edge));
+    --above: 0px;
+    --below: clamp(142px, 17cqh, 240px);
+    inset: var(--above) 0 var(--below) var(--side);
     margin: auto;
-    bottom: var(--map-space);
-    width: min(98cqw, (100cqh - var(--map-space)) * 978 / 760);
+    width: min(98cqw - var(--side), (100cqh - var(--above) - var(--below)) * 978 / 760);
     height: auto;
     aspect-ratio: 978/760;
+}
+@media (max-width: 900px) {
+    .lab-world:not(.has-cover, .has-scene) {
+        --side: 0px;
+        --above: min(220px, 36cqh);
+        --below: 158px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .lab-world:not(.has-cover, .has-scene) {
+        --side: 248px;
+        --above: 0px;
+        --below: 84px;
+    }
 }
 .lab-world:not(.has-scene, .has-cover) #labScene,
 .lab-world:is(.has-scene, .has-cover) :is(.lab-world-map, #stationGrid, .world-agent-core),
@@ -381,9 +398,6 @@ body:not(.world-paused) .play {
     pointer-events: auto;
     text-shadow: none;
 }
-.experiment {
-    width: 21.4vw;
-}
 .eyebrow {
     display: block;
     font-size: 0.85em;
@@ -394,13 +408,6 @@ body:not(.world-paused) .play {
 .eyebrow span:last-child {
     display: none;
 }
-.experiment h2 {
-    font-size: clamp(1.06rem, 1.34vw, 2.4rem);
-    font-weight: 620;
-    line-height: 1.2;
-    margin: 0.1em 0 0.28em;
-    text-wrap: balance;
-}
 .experiment-reading {
     display: flex;
     align-items: center;
@@ -410,8 +417,8 @@ body:not(.world-paused) .play {
 }
 .experiment-progress {
     flex: 1;
-    background: #ffffff40;
-    height: 0.6em;
+    background: #ffffff38;
+    height: 3px;
     border-radius: 1em;
     overflow: hidden;
 }
@@ -419,7 +426,7 @@ body:not(.world-paused) .play {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: #fa362a;
+    background: #ff6048;
     transition: width 0.4s;
 }
 .agent-roster {
@@ -921,12 +928,6 @@ dialog::backdrop {
     .game-hud {
         gap: 1.25em;
     }
-    .experiment {
-        width: 23.5vw;
-    }
-    #agentRoster {
-        padding-left: 1.25em;
-    }
     .view-bar,
     .view-controls {
         gap: 0.55em;
@@ -941,20 +942,6 @@ dialog::backdrop {
         grid-template-columns: 1fr auto auto;
         gap: 1em;
     }
-    .experiment {
-        width: auto;
-        max-width: 27em;
-        grid-column: 1;
-        grid-row: 1;
-    }
-    #agentRoster {
-        padding-left: 0;
-        border: none;
-        grid-row: 1;
-        grid-column: 2 / 4;
-        justify-self: end;
-        gap: 0.56em;
-    }
     .view-bar {
         grid-row: 2;
         grid-column: 1 / 3;
@@ -963,9 +950,6 @@ dialog::backdrop {
     #openNotebook {
         grid-row: 2;
         grid-column: 3;
-    }
-    .lab-world {
-        --map-space: 172px;
     }
     .world-header > :is(h1, .lab-day, .back)::before {
         margin-inline: 1em 0.65em;
@@ -996,20 +980,6 @@ dialog::backdrop {
     .game-hud::before {
         inset: -45% 0 0;
     }
-    .experiment {
-        grid-column: 1 / 3;
-        max-width: none;
-    }
-    .experiment h2 {
-        font-size: 1.32em;
-    }
-    #agentRoster {
-        grid-row: 2;
-        grid-column: 1 / 3;
-        gap: 0;
-        justify-content: space-between;
-        width: 100%;
-    }
     .agent-card {
         width: min(11.8vw, 3.5em);
     }
@@ -1028,9 +998,6 @@ dialog::backdrop {
         grid-row: 3;
         grid-column: 2;
         padding-inline: 1em;
-    }
-    .lab-world {
-        --map-space: 208px;
     }
     .agent-name {
         font-size: 0.75rem;
@@ -1136,18 +1103,8 @@ dialog::backdrop {
         gap: 0.8em;
         padding-block: 0.6em;
     }
-    .experiment {
-        width: 24vw;
-    }
-    .experiment h2 {
-        font-size: 1em;
-    }
     .eyebrow {
         display: none;
-    }
-    #agentRoster {
-        width: auto;
-        gap: 0.25em;
     }
     .agent-card {
         width: 4.3vw;
@@ -1168,9 +1125,6 @@ dialog::backdrop {
     }
     #openNotebook svg {
         display: none;
-    }
-    .lab-world {
-        --map-space: 76px;
     }
     .world-agent-core {
         width: 26px;
@@ -1197,18 +1151,6 @@ dialog::backdrop {
         gap: 0.4em;
         grid-template-columns: 1fr 1fr;
     }
-    .experiment {
-        width: auto;
-        grid-column: 1;
-        grid-row: 1;
-    }
-    #agentRoster {
-        grid-column: 2;
-        grid-row: 1;
-        justify-content: space-between;
-        width: 100%;
-        gap: 0.2em;
-    }
     .agent-card {
         width: clamp(24px, 5.5vw, 34px);
     }
@@ -1221,9 +1163,6 @@ dialog::backdrop {
         grid-column: 2;
         grid-row: 2;
         justify-self: end;
-    }
-    .lab-world {
-        --map-space: 100px;
     }
     .agent-focus {
         width: calc(100% - 2 * var(--edge));
@@ -1252,4 +1191,673 @@ dialog::backdrop {
             scale: 1;
         }
     }
+}
+
+/* Keep experiment controls in reach while the camera tracks the team. */
+.world-header {
+    min-height: max(56px, 3.5vw);
+    font-size: 0.95em;
+}
+#stepOnce,
+#fullscreenPlayback {
+    border: 1px solid #ffffff69;
+    min-height: 2.46em;
+    justify-content: center;
+    padding: 0.4em 0.86em;
+    border-radius: 0.48em;
+    gap: 0.5em;
+    margin-left: 0.8em;
+    font-size: 0.92em;
+}
+#stepOnce svg {
+    width: 1.05em;
+}
+#fullscreenPlayback svg {
+    color: #ff654b;
+}
+.world-header h1 {
+    font-weight: 550;
+}
+.world-header .back {
+    min-width: 32px;
+    justify-content: flex-end;
+}
+.game-stage .game-hud {
+    display: flex;
+    gap: 1.3em;
+    justify-content: space-between;
+    padding-block: 1em max(2.3em, env(safe-area-inset-bottom));
+    align-items: flex-end;
+}
+.game-stage .view-bar {
+    margin-left: auto;
+}
+.team-tray > strong {
+    display: block;
+    margin-bottom: 0.65em;
+    font-weight: 560;
+    letter-spacing: 0.015em;
+}
+.game-stage #agentRoster {
+    border: none;
+    padding: 0;
+    gap: 1.08em;
+}
+#agentRoster .agent-card {
+    position: relative;
+    border-color: #ffffffa6;
+    width: clamp(41px, 3.36vw, 92px);
+}
+#agentRoster .agent-card span {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 0.35em);
+    transform: translateX(-50%);
+    font-size: 0.86em;
+    font-weight: 540;
+    text-shadow: 0 1px 5px black;
+}
+#agentRoster .agent-card.is-active {
+    border-color: #ff583b;
+    box-shadow: 0 0 0 1px #ff583b;
+}
+#agentRoster .agent-card.is-active::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -3%;
+    width: 0.66em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #120c09;
+}
+.agent-name {
+    background: #140f0ccc;
+    border-radius: 5px;
+    padding: 0.32em 0.56em;
+    font-size: clamp(12px, 0.83vw, 23px);
+    text-shadow: none;
+}
+.agent-name::before {
+    background: #ffedda;
+}
+.world-agent.is-active .agent-name {
+    background: #c12b14;
+}
+.world-agent.is-active .agent-name::before {
+    background: white;
+}
+#focusRole {
+    font-size: 0.83em;
+    color: #ffb688;
+}
+.agent-focus {
+    bottom: 99%;
+}
+.game-stage .experiment,
+#inspection {
+    position: absolute;
+    top: var(--edge);
+    left: var(--edge);
+    width: clamp(266px, 21.4vw, 520px);
+    max-width: calc(100% - 2 * var(--edge));
+    z-index: 2;
+    font-size: clamp(14px, 0.98vw, 26px);
+    padding: 1.12em 1.35em 0.7em;
+    background: linear-gradient(125deg, #1d1512ec, #1c120dde);
+    border: 1px solid #ffffff50;
+    border-radius: 1.05em;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 8px 42px #0004;
+    font-variant-numeric: tabular-nums;
+}
+.monitor-head,
+.leader,
+.metrics,
+#inspect,
+.scrubber {
+    display: flex;
+    align-items: center;
+}
+.monitor-head {
+    gap: 0.56em;
+    font-size: 0.82em;
+    font-weight: 580;
+    letter-spacing: 0.09em;
+    line-height: 1.3;
+    text-transform: uppercase;
+}
+.monitor-head::before {
+    content: '';
+    width: 0.78em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px #ff492888;
+}
+.world-paused .monitor-head::before {
+    background: #ffbc78;
+}
+#stepCount {
+    border-left: 1px solid #ffffff69;
+    padding-left: 0.7em;
+    color: #eee4dc;
+}
+#foldPanel {
+    margin: -0.83em -0.7em -0.83em auto;
+    padding: 0.76em;
+}
+#foldPanel[aria-expanded='false'] svg {
+    transform: rotate(180deg);
+}
+.game-stage .experiment h2,
+#sampleTitle {
+    font-size: 1.6em;
+    letter-spacing: -0.036em;
+    font-weight: 650;
+    margin: 0.42em 0;
+    line-height: 1.12;
+}
+.leader {
+    gap: 0.66em;
+    padding: 0.9em 0;
+}
+#leadPhoto {
+    height: 2.7em;
+    width: 2.7em;
+    border-radius: 100%;
+    object-fit: cover;
+    border: 1px solid #ffffff88;
+}
+.leader span {
+    flex: 1;
+}
+.leader strong {
+    display: block;
+    font-size: 0.94em;
+    font-weight: 550;
+    letter-spacing: -0.015em;
+}
+.leader small {
+    color: #ddd1c9;
+    display: block;
+    font-size: 0.77em;
+}
+#follow,
+#replay {
+    color: white;
+    border: 1px solid #ffffff8c;
+    border-radius: 0.46em;
+    padding: 0.45em 0.7em;
+    font-size: 0.88em;
+    font-weight: 580;
+}
+#follow[aria-pressed='true'],
+#replay:hover,
+#follow:hover {
+    background: var(--paper);
+    color: #150b08;
+}
+.metrics {
+    padding: 0.84em 0;
+    border-block: 1px solid #ffffff36;
+    font-size: 0.74em;
+    letter-spacing: 0.075em;
+    text-transform: uppercase;
+    font-weight: 550;
+}
+.metrics div {
+    flex: 1;
+}
+.metrics div + div {
+    padding-left: 1.6em;
+    border-left: 1px solid #ffffff48;
+}
+.metrics strong {
+    display: block;
+    font-size: 1.55em;
+    letter-spacing: -0.03em;
+    text-transform: none;
+    font-weight: 620;
+}
+#inspect {
+    gap: 0.36em;
+    min-height: 3em;
+    font-size: 0.9em;
+    font-weight: 570;
+    width: 100%;
+    margin-top: 0.26em;
+}
+#inspect svg {
+    margin-left: auto;
+    color: #ff8a72;
+}
+#inspect:hover {
+    color: #ff9b80;
+}
+#inspection {
+    top: auto;
+    left: 50%;
+    translate: -50% 0;
+    bottom: var(--edge);
+    width: min(38em, 95%);
+    padding: 1.2em 1.5em;
+}
+#inspection .close {
+    position: absolute;
+    top: 0.5em;
+    right: 0.6em;
+}
+#inspection p {
+    font-size: 0.88em;
+    color: #d7cdc5;
+}
+#inspection #comparisonText {
+    color: white;
+    font-size: 1em;
+    margin-bottom: 0.2em;
+}
+.scrubber {
+    gap: 0.9em;
+    margin: 1em 0;
+}
+#replay {
+    width: 5.3em;
+}
+#sampleTime {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--accent);
+    height: 2em;
+    cursor: ew-resize;
+}
+#elapsed {
+    font-size: 0.92em;
+}
+body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
+    display: none;
+}
+.inspecting #labScene {
+    pointer-events: none;
+}
+.has-scene #labScene {
+    filter: contrast(1.04) saturate(0.92);
+}
+.lab-world.has-cover::after {
+    content: 'Building the room…';
+    position: absolute;
+    bottom: 25%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.6em 1.3em;
+    background: #100e0bdb;
+    color: #fff;
+    border-radius: 32px;
+    white-space: nowrap;
+    font-size: 0.85em;
+}
+@media (min-width: 901px) and (max-height: 750px) {
+    .game-stage .experiment {
+        top: 16px;
+        left: 16px;
+        font-size: 13px;
+        padding-block: 1em 0.48em;
+    }
+}
+@media (max-width: 900px) {
+    .game-stage .game-hud {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.95em;
+        padding-block: 0.7em max(1em, env(safe-area-inset-bottom));
+    }
+    .team-tray {
+        grid-column: 1/-1;
+        margin: 0 auto;
+        padding-bottom: 1.36em;
+        width: min(450px, 100%);
+    }
+    .team-tray > strong {
+        display: none;
+    }
+    .game-stage #agentRoster {
+        width: 100%;
+        gap: 0;
+        justify-content: space-between;
+    }
+    #agentRoster .agent-card {
+        width: clamp(33px, 10.7vw, 48px);
+    }
+    #agentRoster .agent-card span {
+        font-size: 0.78em;
+    }
+    .game-stage .view-bar {
+        grid-column: 1;
+        grid-row: 2;
+        margin: 0;
+    }
+    .game-stage #openNotebook {
+        grid-row: 2;
+        grid-column: 2;
+    }
+    .game-stage .experiment {
+        top: 12px;
+        left: var(--edge);
+        width: 260px;
+        padding: 0.9em 1.1em 0.55em;
+        font-size: 13px;
+    }
+    .world-header .back span {
+        display: none;
+    }
+    .agent-focus {
+        bottom: 100%;
+        padding: 0.8em 1em;
+    }
+}
+@media (max-width: 620px) {
+    #stepOnce span,
+    .world-header .lab-day,
+    #playbackText {
+        display: none;
+    }
+    #stepOnce,
+    #fullscreenPlayback {
+        margin-left: 7px;
+        width: 36px;
+        height: 36px;
+        font-size: 14px;
+        padding: 0;
+    }
+    .world-header .back::before {
+        display: none;
+    }
+    .world-header .back {
+        min-width: 34px;
+    }
+    .game-stage .experiment {
+        width: calc(100% - 2 * var(--edge));
+        top: 10px;
+        padding: 1em 1.12em 0.45em;
+    }
+    .game-stage .experiment h2 {
+        font-size: 1.4em;
+        margin: 0.25em 0 0.4em;
+    }
+    #readings {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        column-gap: 1em;
+        align-items: center;
+    }
+    .experiment-reading {
+        grid-column: 1/-1;
+    }
+    .leader {
+        gap: 0.4em;
+        padding: 0.7em 0;
+        grid-column: 1/-1;
+    }
+    .leader small {
+        display: none;
+    }
+    #leadPhoto {
+        width: 2.25em;
+        height: 2.25em;
+    }
+    .leader strong {
+        font-size: 1.1em;
+    }
+    .metrics {
+        width: 100%;
+        border: none;
+    }
+    .metrics div + div {
+        padding-left: 0.68em;
+    }
+    .metrics strong {
+        font-size: 1.39em;
+    }
+    #inspect {
+        border-left: 1px solid #fff4;
+        padding-left: 0.84em;
+        flex-wrap: wrap;
+        max-width: 8em;
+        justify-content: center;
+        gap: 0;
+        font-size: 0.96em;
+        line-height: 1.2;
+    }
+    #inspect svg {
+        display: none;
+    }
+    #inspect span {
+        width: 100%;
+        font-weight: 400;
+        color: #ebdad1;
+    }
+    #inspection {
+        font-size: 13px;
+        padding: 1em;
+    }
+    #inspection .close {
+        top: 0.22em;
+        right: 0.33em;
+    }
+    .scrubber {
+        gap: 0.45em;
+    }
+    #elapsed {
+        font-size: 0.85em;
+    }
+}
+@media (max-width: 360px) {
+    .world-header {
+        padding-inline: 10px;
+        font-size: 0.86rem;
+    }
+    .game-stage #openNotebook {
+        padding: 0.5em;
+        font-size: 0.88em;
+    }
+    #openNotebook svg {
+        display: none;
+    }
+    .game-stage .view-bar button {
+        width: 32px;
+    }
+    #stepOnce,
+    #fullscreenPlayback {
+        width: 32px;
+        height: 32px;
+    }
+    .game-stage .experiment {
+        font-size: 12px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .game-stage .game-hud {
+        display: flex;
+        gap: 0.7em;
+        padding-block: 0.4em 1.6em;
+    }
+    .team-tray {
+        margin: 0;
+        padding: 0;
+        width: auto;
+    }
+    .team-tray > strong,
+    .world-header .lab-day {
+        display: none;
+    }
+    .game-stage #agentRoster {
+        gap: 0.44em;
+    }
+    #agentRoster .agent-card {
+        width: 4.65vw;
+    }
+    #agentRoster .agent-card span {
+        font-size: 1.32vw;
+    }
+    .game-stage .experiment {
+        top: 6px;
+        left: 10px;
+        width: 238px;
+        font-size: 12px;
+        max-height: calc(100% - 84px);
+        overflow: auto;
+    }
+    .game-stage .view-bar {
+        margin-left: auto;
+    }
+    .game-stage .view-bar button {
+        width: 30px;
+    }
+    #openNotebook svg,
+    #expandButton {
+        display: none;
+    }
+    .game-stage .agent-focus {
+        inset: auto 0.8em 100% auto;
+    }
+    #inspection {
+        bottom: 4px;
+        left: 6px;
+        translate: none;
+        width: 38%;
+        padding: 0.8em;
+        font-size: 12px;
+        max-height: 95%;
+        overflow: auto;
+    }
+    #inspection .scrubber {
+        flex-wrap: wrap;
+    }
+    #inspection .close {
+        width: 32px;
+        right: 0.15em;
+        top: 0.15em;
+    }
+}
+
+/* The team's names must remain visible without covering a close-up. */
+@media (max-width: 900px) {
+    .game-stage:has(.agent-focus:not([hidden])) .experiment .metrics,
+    .game-stage:has(.agent-focus:not([hidden])) .experiment #inspect,
+    .game-stage:has(.agent-focus:not([hidden])) .experiment #leadPhoto,
+    .game-stage:has(.agent-focus:not([hidden])) .experiment .leader span {
+        display: none;
+    }
+    .game-stage:has(.agent-focus:not([hidden])) .experiment .leader {
+        position: absolute;
+        right: 3em;
+        top: 0;
+        padding: 0.85em 0;
+    }
+    .game-stage:has(.agent-focus:not([hidden])) .experiment h2 {
+        max-width: 70%;
+        font-size: 1.23em;
+    }
+    .game-stage:has(.agent-focus:not([hidden])) .experiment {
+        padding-bottom: 0.85em;
+    }
+}
+@media (max-width: 540px) {
+    .game-stage:has(.agent-focus:not([hidden])) .experiment h2 {
+        margin-top: 0.6em;
+    }
+    .game-stage:has(.agent-focus:not([hidden])) .experiment .leader {
+        top: 1.45em;
+        right: 1.1em;
+    }
+    .agent-focus {
+        max-height: calc(100dvh - 315px);
+        overflow: auto;
+    }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .game-stage:has(.agent-focus:not([hidden])) .experiment .leader {
+        position: static;
+    }
+}
+.game-stage:has(.lab-world:not(.has-scene, .has-cover)) .experiment {
+    top: 10px;
+}
+.world-header #fullscreenPlayback:disabled,
+.world-header #stepOnce:disabled {
+    cursor: default;
+}
+#inspection select {
+    font: inherit;
+    border: 1px solid var(--line);
+    background: #271e1a;
+    color: white;
+    border-radius: 0.46em;
+    padding: 0.3em 0.65em;
+}
+#sampleTitle {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    font-size: 1.28em;
+}
+#sampleTitle select {
+    font-size: 0.86em;
+}
+#comparisonText {
+    font-variant-numeric: tabular-nums;
+}
+#inspection .eyebrow {
+    display: block;
+    font-size: 0.78em;
+    color: #fcd5bd;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    #sampleTitle {
+        font-size: 1.02em;
+    }
+}
+#labNotebook {
+    background: linear-gradient(145deg, #201915 0%, #100e0d 52%);
+    border-color: #ffffff45;
+}
+.notebook-tabs button {
+    font-weight: 580;
+    color: #ddd4cd;
+}
+.notebook-tabs button[aria-selected='true'] {
+    color: #fff;
+}
+#labNotebook .simulation-info {
+    font-size: 0.86em;
+    color: #efd7c7;
+}
+#labNotebook .simulation-info #worldMode {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+#worldMode::before {
+    content: '';
+    display: block;
+    width: 0.6em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ff644d;
+}
+#labNotebook #experimentTitle {
+    font-size: 1.53em;
+}
+#labNotebook .panel-title > span {
+    color: #ffbf92;
+    text-transform: uppercase;
+    font-size: 0.77em;
+    letter-spacing: 0.06em;
+}
+.batch-table tbody tr:first-child {
+    color: #ffcfad;
+}
+#labNotebook #experimentMeta {
+    color: #dbcbc0;
 }

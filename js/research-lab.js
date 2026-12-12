@@ -77,6 +77,7 @@
         els.labWorld.classList.toggle('has-scene', threeD);
         els.viewControls.hidden = els.cameraActions.hidden = !threeD;
         els.modeButton.hidden = !scene;
+        $('inspect').hidden = !threeD || !state.data?.batchResults?.length;
         els.modeButton.textContent = threeD ? '2D map' : '3D lab';
         els.viewStatus.textContent = threeD ? '3D lab · Drag to orbit' : 'Lab map';
         if (scene) scene.setActive(threeD);
@@ -104,7 +105,9 @@
         els.viewStatus.textContent = 'Loading 3D lab…';
         function fallback() {
             scene = null;
+            exitReplay();
             setView(false);
+            scheduleTick();
             els.viewStatus.textContent = 'Lab map · 3D unavailable';
         }
         try {
@@ -113,13 +116,195 @@
             scene = await mountLab(els.labScene, Array.from(els.agentLayer.children), fallback);
             updateScene();
             setView(true);
+            scheduleTick();
         } catch (error) {
             console.warn('[Lab view]', error.message);
             fallback();
         }
     }
 
+    const experiments = {
+        'Hot coffee disappearance run': 'Coffee dispersion',
+        'Tongue-cleanliness panel': 'Mouthfeel test',
+        'Carrier ratio screen': 'Mixing ratios',
+        'Dose integrity audit': 'Portion consistency',
+        'Claims boundary review': 'Evidence review',
+        'Pilot cube feasibility check': 'Block strength',
+        'FTO constrained taste screen': 'Flavour test',
+    };
+    let following = false;
+    let replayFrame = 0;
+    let replayStart = 0;
+    let benchOpen = false;
+    let folded = matchMedia('(max-height: 560px)').matches;
+
+    function fold(value) {
+        folded = value;
+        $('readings').hidden = value;
+        $('foldPanel').setAttribute('aria-expanded', String(!value));
+        $('foldPanel').setAttribute(
+            'aria-label',
+            value ? 'Expand experiment' : 'Collapse experiment'
+        );
+    }
+    function setFollowing(value) {
+        following = value;
+        $('follow').setAttribute('aria-pressed', String(value));
+        $('follow').textContent = value ? 'Following' : 'Follow';
+    }
+    function followLead() {
+        const lead = getAgent(state.data.currentExperiment.leadAgentId);
+        if (!lead) return;
+        state.selectedAgentId = lead.id;
+        els.agentFocus.hidden = false;
+        updateSelection();
+        if (els.labWorld.classList.contains('has-scene')) scene.view('focus', lead.id);
+    }
+    function renderMonitor() {
+        const { currentExperiment: test, batchResults, labClock, complete } = state.data;
+        const batch = batchResults[0];
+        const lead = getAgent(test.leadAgentId);
+        $('stepCount').textContent = String(labClock).padStart(2, '0') + ' / 42';
+        $('leader').hidden = !lead || complete;
+        if (lead) {
+            $('leadPhoto').src = portraitPath(lead.id);
+            $('leadName').textContent = lead.name;
+        }
+        if (complete) setFollowing(false);
+        if (following && lead && lead.id !== state.selectedAgentId) followLead();
+        const percent = Math.round((labClock / 42) * 100);
+        els.experimentProgress.style.width = percent + '%';
+        els.experimentProgress.parentElement.setAttribute('aria-valuenow', String(percent));
+        $('metrics').hidden = !batch;
+        if (!batch) return;
+        $('readTime').textContent = batch.seconds + ' s';
+        $('readGrit').textContent = batch.grit + '/100';
+        $('readTaste').textContent = batch.taste + '/100';
+        $('batchId').textContent = batch.batchId;
+        if (complete) fold(false);
+    }
+
+    // Replays use the visitor's current batch. They never write a step or
+    // feed an interpolated value back into the running experiment.
+    function seek(seconds) {
+        const slider = $('sampleTime');
+        const t = clamp(seconds, 0, Number(slider.max));
+        slider.value = t;
+        const label = t.toFixed(1) + ' / ' + slider.max + ' s';
+        if ($('elapsed').textContent !== label) $('elapsed').textContent = label;
+        scene?.sampleAt(t / Number(slider.max));
+    }
+    function stopReplay() {
+        cancelAnimationFrame(replayFrame);
+        replayFrame = 0;
+        $('replay').textContent = 'Play';
+    }
+    function animateReplay(now) {
+        // Let the camera arrive before starting the batch clock.
+        if (els.labScene.dataset.moving) {
+            replayStart = now;
+            replayFrame = requestAnimationFrame(animateReplay);
+            return;
+        }
+        const seconds = (now - replayStart) / 1000;
+        seek(seconds);
+        if (seconds >= Number($('sampleTime').max)) stopReplay();
+        else replayFrame = requestAnimationFrame(animateReplay);
+    }
+    function replay() {
+        if (replayFrame) {
+            stopReplay();
+            return;
+        }
+        const slider = $('sampleTime');
+        const offset = slider.valueAsNumber >= Number(slider.max) ? 0 : slider.valueAsNumber;
+        replayStart = performance.now() - offset * 1000;
+        $('replay').textContent = 'Pause';
+        replayFrame = requestAnimationFrame(animateReplay);
+    }
+    function inspect() {
+        if (!scene || state.isBusy || benchOpen) return;
+        const [current] = state.data.batchResults;
+        if (!current) return;
+        benchOpen = true;
+        setFollowing(false);
+        els.agentFocus.hidden = true;
+        document.body.classList.add('inspecting');
+        $('inspection').hidden = false;
+        updateControls();
+        scheduleTick();
+        const selector = $('batchSelect');
+        selector.replaceChildren(
+            ...state.data.batchResults.map((batch, i) => new Option(batch.batchId, String(i)))
+        );
+        scene.view('sample');
+        chooseBatch(0);
+        $('replay').focus();
+    }
+    function chooseBatch(index) {
+        stopReplay();
+        const current = state.data.batchResults[index];
+        const previous = state.data.batchResults[index + 1];
+        $('sampleTime').max = current.seconds;
+        const delta = previous ? Math.round(10 * (current.seconds - previous.seconds)) / 10 : 0;
+        $('comparisonText').textContent = previous
+            ? (delta === 0
+                  ? 'Same time as '
+                  : Math.abs(delta) + ' s ' + (delta > 0 ? 'slower' : 'faster') + ' than ') +
+              previous.batchId +
+              ' · Grit ' +
+              current.grit +
+              ' · Taste ' +
+              current.taste
+            : 'Oldest batch · Grit ' + current.grit + ' · Taste ' + current.taste;
+        seek(0);
+        if (state.isRunning && !reducedMotion.matches) replay();
+    }
+    function exitReplay() {
+        if (!benchOpen) return;
+        stopReplay();
+        benchOpen = false;
+        document.body.classList.remove('inspecting');
+        $('inspection').hidden = true;
+        if (scene) {
+            scene.sampleAt(null);
+            scene.view('home');
+        }
+        updateControls();
+        scheduleTick();
+        if (scene) $('inspect').focus();
+        else els.openNotebook.focus();
+    }
+    function bindMonitor() {
+        fold(folded);
+        $('foldPanel').onclick = () => fold(!folded);
+        $('stepOnce').onclick = () => els.advanceWorld.click();
+        $('follow').onclick = () => {
+            setFollowing(!following);
+            if (following) followLead();
+            else {
+                els.agentFocus.hidden = true;
+                scene?.view('home');
+            }
+        };
+        $('batchSelect').onchange = event => chooseBatch(Number(event.target.value));
+        $('inspect').onclick = inspect;
+        $('leaveBench').onclick = exitReplay;
+        $('replay').onclick = replay;
+        $('sampleTime').oninput = event => {
+            stopReplay();
+            seek(event.target.valueAsNumber);
+        };
+        document.addEventListener('keydown', event => {
+            if (benchOpen && event.key === 'Escape') exitReplay();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stopReplay();
+        });
+    }
+
     function bindView() {
+        bindMonitor();
         els.fullscreenPlayback.addEventListener('click', () => els.toggleWorld.click());
         els.modeButton.addEventListener('click', () =>
             setView(!els.labWorld.classList.contains('has-scene'))
@@ -131,7 +316,10 @@
         document.querySelectorAll('[data-view]').forEach(button => {
             button.addEventListener('click', () => {
                 const action = button.dataset.view;
-                if (action === 'home' || action === 'overhead') els.agentFocus.hidden = true;
+                if (action === 'home' || action === 'overhead') {
+                    setFollowing(false);
+                    els.agentFocus.hidden = true;
+                }
                 scene?.view(action);
                 if (els.labNotebook.open) els.labNotebook.close();
             });
@@ -197,6 +385,7 @@
         });
         notebook.addEventListener('close', () => els.labViewport.before(els.labError));
         function overview() {
+            setFollowing(false);
             els.agentFocus.hidden = true;
             scene?.view('home');
             els.agentRoster.querySelector('[aria-pressed="true"]')?.focus();
@@ -273,13 +462,20 @@
     function updateControls() {
         const unavailable = !state.data || state.failed;
         const complete = state.data?.complete;
-        const paused = !state.isRunning || unavailable || els.resetDialog.open;
+        const paused = !state.isRunning || unavailable || els.resetDialog.open || benchOpen;
+        $('inspect').hidden =
+            !scene ||
+            !els.labWorld.classList.contains('has-scene') ||
+            !state.data?.batchResults?.length;
+        $('inspect').disabled = unavailable || state.isBusy;
+        $('stepOnce').disabled = benchOpen || state.isBusy || unavailable || complete;
         document.body.classList.toggle('world-paused', paused);
         document.body.classList.toggle('world-error', state.failed);
         els.advanceWorld.disabled = els.resetWorld.disabled = state.isBusy || unavailable;
         if (complete) els.advanceWorld.disabled = true;
         els.retryWorld.disabled = state.isBusy;
-        els.fullscreenPlayback.disabled = els.toggleWorld.disabled = unavailable || complete;
+        els.fullscreenPlayback.disabled = els.toggleWorld.disabled =
+            benchOpen || unavailable || complete;
         els.toggleWorld.textContent = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
         const mode = state.failed
             ? 'Disconnected'
@@ -291,9 +487,12 @@
                   ? 'Paused'
                   : 'Running';
         if (els.worldMode.textContent !== mode) els.worldMode.textContent = mode;
+        $('playbackText').textContent = benchOpen ? 'Paused' : els.toggleWorld.textContent;
         const playback = complete
             ? 'Simulation finished'
-            : els.toggleWorld.textContent + ' simulation';
+            : benchOpen
+              ? 'Paused for batch replay'
+              : els.toggleWorld.textContent + ' simulation';
         els.fullscreenPlayback.setAttribute('aria-label', playback);
         els.fullscreenPlayback.title = playback;
         updateScene();
@@ -307,6 +506,8 @@
             !state.failed &&
             !state.isBusy &&
             !document.hidden &&
+            !els.labWorld.classList.contains('has-cover') &&
+            !benchOpen &&
             !els.resetDialog.open
         ) {
             state.timer = setTimeout(() => requestState('tick'), TICK_INTERVAL_MS);
@@ -362,6 +563,7 @@
             state.isBusy = false;
             updateControls();
             if (action === 'reset' && !state.failed) {
+                setFollowing(false);
                 els.agentFocus.hidden = true;
                 scene?.view('home');
                 if (els.labNotebook.open) els.advanceWorld.focus();
@@ -408,6 +610,11 @@
                     next.innerHTML = onMap
                         ? '<span class="world-agent-core">' + labCharacterMarkup(agent) + '</span>'
                         : labCharacterMarkup(agent);
+                    if (container === els.agentRoster) {
+                        const label = document.createElement('span');
+                        label.textContent = agent.name.replace(/^Dr[.] /, '').split(' ')[0];
+                        next.append(label);
+                    }
                     if (onMap) {
                         const name = document.createElement('span');
                         name.className = 'agent-name';
@@ -546,9 +753,13 @@
         const image = portraitPath(agent.id);
         if (els.profilePhoto.getAttribute('src') !== image) els.profilePhoto.src = image;
         els.profilePhoto.hidden = false;
-        els.focusAgent.textContent = [agent.name, station?.name].filter(Boolean).join(' · ');
+        els.focusAgent.textContent = agent.name;
+        $('focusRole').textContent = agent.role + ' · ' + (station?.name || 'Lab');
         if (els.selectedAgentName.textContent !== agent.name) $('agentNotebook').scrollTop = 0;
-        els.focusIntent.textContent = agent.intent;
+        els.focusIntent.textContent =
+            state.data.currentExperiment.leadAgentId === agent.id
+                ? state.data.disputes?.[0]?.title || agent.intent
+                : experiments[agent.intent] || agent.intent;
         els.selectedAgentName.textContent = agent.name;
         els.selectedAgentStation.textContent = station?.name || '--';
 
@@ -795,28 +1006,25 @@
         els.labClock.textContent = formatClock(state.data.labClock);
         els.missionText.textContent = state.data.complete
             ? 'Two simulated weeks complete. Review the results or reset to replay.'
-            : state.data.mission;
-        els.activeExperiment.textContent = current.title || 'No current experiment';
+            : 'Compare simulated batches to find which blocks disperse quickly without changing the taste or texture of coffee.';
+        els.activeExperiment.textContent = state.data.complete
+            ? 'Study complete'
+            : experiments[current.title] || current.title || 'No current experiment';
         els.experimentLabel.hidden = !!state.data.complete;
         els.experimentReading.hidden = !!state.data.complete;
         els.completionLabel.hidden = !state.data.complete;
         els.reviewResults.hidden = !state.data.complete;
         els.experimentTitle.textContent = els.activeExperiment.textContent;
         els.progressText.textContent = progress + '%';
-        els.experimentMeta.textContent = [
-            station?.name,
-            current.hypothesisId,
-            batch,
-            progress + '%',
-        ]
+        els.experimentMeta.textContent = [station?.name, batch, 'Test progress ' + progress + '%']
             .filter(Boolean)
             .join('  /  ');
         els.evidenceGate.hidden = !current.evidenceLevel || current.evidenceLevel === 'Simulation';
         els.evidenceGate.textContent = current.evidenceLevel || '';
         els.activeDispute.textContent = state.data.disputes?.[0]?.title || 'None';
-        els.guardrailText.textContent = state.data.guardrail;
-        els.experimentProgress.style.width = progress + '%';
-        els.experimentProgress.parentElement.setAttribute('aria-valuenow', String(progress));
+        els.guardrailText.textContent =
+            'These simulations can suggest questions to test. They cannot establish how the product performs.';
+        renderMonitor();
     }
 
     function render() {
@@ -927,6 +1135,7 @@
             container.addEventListener('click', event => {
                 const button = event.target.closest('[data-agent]');
                 if (!button) return;
+                setFollowing(false);
                 state.selectedAgentId = button.dataset.agent;
                 updateSelection();
                 els.agentFocus.hidden = false;
@@ -945,6 +1154,7 @@
         document.addEventListener('visibilitychange', scheduleTick);
         reducedMotion.addEventListener('change', event => {
             if (!event.matches) return;
+            stopReplay();
             state.isRunning = false;
             updateControls();
             scheduleTick();
