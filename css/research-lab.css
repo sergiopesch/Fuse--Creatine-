@@ -65,7 +65,7 @@ button {
     position: sticky;
     top: 0;
     z-index: 1000;
-    padding: 12px max(3vw, (100vw - 1350px)/2);
+    padding: 12px max(3vw, (100vw - 1650px)/2);
     border-bottom: 1px solid var(--world-line);
     background: #090a0bf5;
 }
@@ -138,7 +138,7 @@ button {
     color: #ff847d;
 }
 .world-shell {
-    width: min(1350px, 94%);
+    width: min(1650px, 94%);
     margin: 0 auto;
     padding: 24px 0 48px;
 }
@@ -242,8 +242,83 @@ dialog form {
 }
 .lab-view {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(310px, 25vw, 360px);
+    grid-template-columns: minmax(0, 1fr) clamp(294px, 23vw, 355px);
     gap: 16px;
+}
+.lab-viewport {
+    min-width: 0;
+    align-self: start;
+    border: 1px solid var(--world-line);
+    border-radius: 12px;
+    background: #111315;
+    overflow: hidden;
+}
+.lab-viewport:not(:fullscreen) #fullscreenPlayback {
+    display: none;
+}
+.lab-viewport:fullscreen {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+    background: #090a0b;
+}
+.lab-viewport:fullscreen .lab-world {
+    height: min(77.7vw, calc(100dvh - 54px));
+    margin: 0 auto;
+    width: auto;
+    max-width: 100%;
+}
+.lab-viewport:fullscreen .lab-world.has-scene {
+    height: min(95vw, calc(100dvh - 54px));
+    width: min(100vw, calc((100dvh - 54px) * 2.04));
+}
+.view-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--world-line);
+    background: #111315;
+    min-height: 50px;
+}
+.view-controls:not([hidden]) {
+    display: flex;
+    gap: 4px;
+}
+.view-bar button {
+    border: 1px solid var(--world-line);
+    background: #1b1e21;
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 20px;
+    line-height: 1;
+    border-radius: 7px;
+}
+#labelsButton,
+#modeButton,
+#fullscreenPlayback {
+    padding: 0 12px;
+    font:
+        600 12px Inter,
+        system-ui,
+        sans-serif;
+}
+.view-bar button:hover,
+#labelsButton[aria-pressed='true'] {
+    border-color: #779898;
+    background: #20343a;
+    color: #92f9e8;
+}
+#viewStatus {
+    margin-right: auto;
+    padding-left: 4px;
+    color: #c5cbce;
+    font:
+        600 11px/1.3 'JetBrains Mono',
+        monospace;
+    text-transform: uppercase;
 }
 .lab-world {
     position: relative;
@@ -251,12 +326,63 @@ dialog form {
     align-self: start;
     aspect-ratio: 978/760;
     background: #111;
-    border: 1px solid var(--world-line);
-    border-radius: 12px;
     overflow: hidden;
     isolation: isolate;
 }
+#labScene {
+    visibility: hidden;
+    cursor: grab;
+    touch-action: pan-y pinch-zoom;
+}
+#labScene:active {
+    cursor: grabbing;
+}
+.has-scene #labScene {
+    visibility: visible;
+}
+.has-scene .lab-world-map,
+.has-scene #stationGrid,
+.has-scene .world-agent-core,
+.lab-world:not(.has-scene) .agent-name {
+    display: none;
+}
+.has-scene .agent-layer {
+    pointer-events: none;
+}
+.has-scene .world-agent {
+    left: var(--scene-x);
+    top: var(--scene-y);
+    pointer-events: auto;
+    transform: translate(-50%, -100%);
+    min-height: 0;
+    border-radius: 12px;
+    transition: none;
+}
+.has-scene .world-agent::before {
+    display: none;
+}
+.agent-name {
+    display: block;
+    padding: 3px 8px;
+    border-radius: 12px;
+    font:
+        600 11px/1.25 Inter,
+        sans-serif;
+    color: white;
+    background: #080d12eb;
+    border: 1px solid color-mix(in srgb, var(--agent-color) 60%, #080d12);
+}
+.world-agent:hover .agent-name,
+.world-agent[aria-pressed='true'] .agent-name {
+    background: #fff;
+    color: #101214;
+}
+.has-scene.hide-names .world-agent:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+}
 .lab-world-map,
+#labScene,
 .agent-layer,
 #stationGrid {
     position: absolute;
@@ -265,7 +391,7 @@ dialog form {
     height: 100%;
 }
 .lab-world-map {
-    object-fit: cover;
+    object-fit: fill;
     user-select: none;
 }
 .world-agent {
@@ -840,362 +966,54 @@ dialog form {
     color: #c5cbce;
 }
 
-/* Moving scientist sprites replace the old initials markers. */
-.research-world-page .agent-avatar,
-.research-world-page .world-agent-core,
-.research-world-page .game-stage .agent-avatar,
-.research-world-page .game-stage .world-agent-core {
+.agent-avatar,
+.world-agent-core {
     display: block;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    color: inherit;
-    overflow: visible;
-}
-
-.research-world-page .agent-avatar {
-    width: 34px;
+    width: 42px;
     height: 42px;
+    flex: none;
 }
-
-.research-world-page .world-agent-core,
-.research-world-page .game-stage .world-agent-core {
-    width: 46px;
-    height: 66px;
-    transform-origin: 50% 88%;
-    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.56))
-        drop-shadow(0 0 10px color-mix(in srgb, var(--agent-color) 36%, transparent));
-}
-
-.research-world-page .world-agent.is-active .world-agent-core,
-.research-world-page .game-stage .world-agent.is-active .world-agent-core {
-    width: 52px;
-    height: 74px;
-}
-
-.lab-character {
-    position: relative;
+.agent-avatar img,
+.world-agent-core img {
     display: block;
     width: 100%;
     height: 100%;
-    color: var(--agent-color);
-    --char-skin: #c99b78;
-    --char-hair: #171a1c;
-    --char-coat: #f4f1e9;
-    --char-sleeve: #ece8dd;
-    --char-trousers: #15191d;
-    --char-shoes: #101214;
-    --char-accent: var(--agent-color);
-    --char-glasses: #d6f5ff;
+    border-radius: 50%;
+    object-fit: cover;
 }
-
-.lab-character-shadow {
-    position: absolute;
-    left: 12%;
-    right: 12%;
-    bottom: 0;
-    height: 13%;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.42);
-    filter: blur(1px);
+.world-agent-core {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    border: 2px solid var(--agent-color);
+    box-shadow: 0 4px 10px #000a;
 }
-
-.lab-character-sprite {
-    display: grid;
-    place-items: end center;
+.world-agent[aria-pressed='true'] .world-agent-core {
+    outline: 3px solid white;
 }
-
-.lab-character-sprite .lab-character-shadow {
-    left: 9%;
-    right: 9%;
-    bottom: -2%;
-    height: 11%;
-    opacity: 0.82;
+.agent-profile {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 10px;
 }
-
-.lab-character-image {
-    position: relative;
-    z-index: 2;
-    display: block;
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    object-fit: contain;
-    object-position: center bottom;
-    pointer-events: none;
-    user-select: none;
+.agent-profile img {
+    border-radius: 8px;
 }
-
-.research-world-page .game-stage .world-agent .lab-character-sprite {
-    transform-origin: 50% 88%;
+.agent-profile p {
+    font-size: 12px;
+    color: #b6bcc0;
 }
-
-.research-world-page .game-stage .world-agent .lab-character-sprite .lab-character-image {
-    animation: character-sprite-stride var(--step-duration, 720ms) steps(2) infinite;
-    animation-delay: var(--step-delay, 0ms);
+.research-world-page .agent-profile .cognition-station {
+    border: none;
+    padding: 0;
+    margin: 0;
 }
-
-.lab-character-head {
-    position: absolute;
-    z-index: 3;
-    left: 50%;
-    top: 5%;
-    width: 34%;
-    height: 23%;
-    transform: translateX(-50%);
-    border: 1px solid rgba(0, 0, 0, 0.28);
-    border-radius: 50% 50% 46% 46%;
-    background:
-        radial-gradient(circle at 36% 32%, rgba(255, 255, 255, 0.42), transparent 18%),
-        var(--char-skin);
-}
-
-.lab-character-hair {
-    position: absolute;
-    z-index: 4;
-    left: 50%;
-    top: 2%;
-    width: 38%;
-    height: 18%;
-    transform: translateX(-50%);
-    border-radius: 50% 50% 30% 30%;
-    background: var(--char-hair);
-}
-
-.character-hair-bob .lab-character-hair {
-    top: 1%;
-    width: 45%;
-    height: 27%;
-    border-radius: 50% 50% 42% 42%;
-    box-shadow:
-        -0.22em 0.3em 0 var(--char-hair),
-        0.22em 0.3em 0 var(--char-hair);
-}
-
-.lab-character-face {
-    position: absolute;
-    z-index: 5;
-    left: 50%;
-    top: 14%;
-    width: 19%;
-    height: 4%;
-    transform: translateX(-50%);
-}
-
-.lab-character-face::before,
-.lab-character-face::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    width: 3px;
-    height: 3px;
-    border-radius: 999px;
-    background: rgba(24, 18, 16, 0.82);
-}
-
-.lab-character-face::before {
-    left: 0;
-}
-
-.lab-character-face::after {
-    right: 0;
-}
-
-.lab-character-glasses {
-    display: none;
-    position: absolute;
-    z-index: 6;
-    left: 50%;
-    top: 12%;
-    width: 29%;
-    height: 9%;
-    transform: translateX(-50%);
-    border-top: 2px solid color-mix(in srgb, var(--char-glasses) 72%, #ffffff);
-}
-
-.lab-character-glasses::before,
-.lab-character-glasses::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    width: 38%;
-    height: 100%;
-    border: 1px solid color-mix(in srgb, var(--char-glasses) 72%, #ffffff);
-    border-radius: 40%;
-    background: rgba(188, 239, 255, 0.2);
-    box-shadow: inset 0 0 4px rgba(255, 255, 255, 0.5);
-}
-
-.lab-character-glasses::before {
-    left: 0;
-}
-
-.lab-character-glasses::after {
-    right: 0;
-}
-
-.character-accessory-goggles-vial .lab-character-glasses {
-    display: block;
-}
-
-.lab-character-body {
-    position: absolute;
-    z-index: 2;
-    left: 50%;
-    top: 28%;
-    width: 48%;
-    height: 46%;
-    transform: translateX(-50%);
-    border: 1px solid rgba(10, 12, 14, 0.55);
-    border-radius: 18% 18% 12% 12%;
-    background:
-        linear-gradient(90deg, transparent 47%, rgba(13, 16, 18, 0.65) 48% 52%, transparent 53%),
-        linear-gradient(
-            135deg,
-            var(--char-coat) 0 45%,
-            color-mix(in srgb, var(--char-coat) 76%, #8d918f) 46% 100%
-        );
-    box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.2),
-        inset 0 -10px 12px rgba(0, 0, 0, 0.12);
-}
-
-.lab-character-lapel {
-    position: absolute;
-    left: 50%;
-    top: 3px;
-    width: 46%;
-    height: 45%;
-    transform: translateX(-50%);
-    clip-path: polygon(50% 100%, 0 0, 100% 0);
-    background: color-mix(in srgb, var(--char-accent) 72%, #101214);
-    opacity: 0.86;
-}
-
-.lab-character-badge {
-    position: absolute;
-    right: 15%;
-    top: 42%;
-    width: 12%;
-    height: 10%;
-    border-radius: 999px;
-    background: var(--char-accent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--char-accent) 65%, transparent);
-}
-
-.character-detail-capsule .lab-character-badge {
-    width: 18%;
-    height: 8%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--char-accent) 0 47%, #ffffff 48% 52%, #f8f0e8 53% 100%);
-    transform: rotate(-18deg);
-}
-
-.lab-character-arm {
-    position: absolute;
-    z-index: 1;
-    top: 34%;
-    width: 13%;
-    height: 33%;
-    border-radius: 999px;
-    background: var(--char-sleeve);
-    transform-origin: 50% 8%;
-}
-
-.lab-character-arm.left {
-    left: 17%;
-    transform: rotate(13deg);
-}
-
-.lab-character-arm.right {
-    right: 17%;
-    transform: rotate(-13deg);
-}
-
-.lab-character-leg {
-    position: absolute;
-    z-index: 1;
-    bottom: 8%;
-    width: 14%;
-    height: 24%;
-    border-radius: 0 0 999px 999px;
-    background: var(--char-trousers);
-}
-
-.lab-character-leg.left {
-    left: 35%;
-}
-
-.lab-character-leg.right {
-    right: 35%;
-}
-
-.lab-character-leg::after {
-    content: '';
-    position: absolute;
-    left: -5%;
-    right: -22%;
-    bottom: -9%;
-    height: 18%;
-    border-radius: 999px;
-    background: var(--char-shoes);
-}
-
-.lab-character-tool {
-    display: none;
-    position: absolute;
-    z-index: 6;
-    right: 4%;
-    top: 52%;
-    width: 13%;
-    height: 22%;
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    border-radius: 2px 2px 5px 5px;
-    background: linear-gradient(
-        180deg,
-        transparent 0 24%,
-        color-mix(in srgb, var(--char-accent) 58%, #ffffff) 25% 100%
-    );
-    box-shadow: 0 0 8px color-mix(in srgb, var(--char-accent) 48%, transparent);
-}
-
-.character-accessory-goggles-vial .lab-character-tool {
-    display: block;
-}
-
-.world-agent:nth-child(2n) .lab-character {
-    --char-skin: #b88767;
-}
-
-.world-agent:nth-child(3n) .lab-character,
-.agent-card:nth-child(3n) .lab-character {
-    --char-skin: #8b5f49;
-}
-
-.world-agent:nth-child(4n) .lab-character,
-.agent-card:nth-child(4n) .lab-character {
-    --char-hair: #3a2a23;
-}
-
-.research-world-page .game-stage .world-agent {
+.lab-world:not(.has-scene) .world-agent {
     transition:
-        left var(--travel-duration, 2600ms) cubic-bezier(0.22, 1, 0.36, 1),
-        top var(--travel-duration, 2600ms) cubic-bezier(0.22, 1, 0.36, 1);
-    animation: none;
+        left var(--travel-duration, 1800ms) ease,
+        top var(--travel-duration, 1800ms) ease;
 }
-
-.research-world-page .game-stage .lab-character-world {
-    transform: scaleX(var(--facing, 1));
-    transform-origin: 50% 88%;
-}
-
-.research-world-page .game-stage .world-agent .lab-character-arm.left,
-.research-world-page .game-stage .world-agent .lab-character-leg.right {
-    animation: scientist-limb-a var(--step-duration, 620ms) steps(2) infinite;
-    animation-delay: var(--step-delay, 0ms);
-}
-
 .research-world-page .game-stage .interaction-link {
     position: absolute;
     inset: 0;
@@ -1280,85 +1098,6 @@ dialog form {
     white-space: nowrap;
 }
 
-.research-world-page .game-stage .world-agent .lab-character-arm.right,
-.research-world-page .game-stage .world-agent .lab-character-leg.left {
-    animation: scientist-limb-b var(--step-duration, 620ms) steps(2) infinite;
-    animation-delay: var(--step-delay, 0ms);
-}
-
-.research-world-page .game-stage .world-agent.is-speaking .world-agent-core {
-    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.56))
-        drop-shadow(0 0 16px color-mix(in srgb, var(--agent-color) 62%, transparent));
-}
-
-.research-world-page .game-stage .world-agent.is-speaking::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: 36%;
-    width: 100%;
-    height: 28%;
-    transform: translate(-50%, -50%);
-    border: 1px solid color-mix(in srgb, var(--agent-color) 72%, transparent);
-    border-radius: 999px;
-    opacity: 0.7;
-    pointer-events: none;
-    animation: interaction-pulse 1450ms ease-in-out infinite;
-    animation-delay: var(--walk-delay, 0ms);
-}
-
-@keyframes scientist-step {
-    0%,
-    100% {
-        transform: translate(-50%, -50%) scaleX(var(--facing, 1));
-    }
-    50% {
-        transform: translate(-50%, -50%) scaleX(calc(var(--facing, 1) * 0.98));
-    }
-}
-
-@keyframes scientist-limb-a {
-    0%,
-    100% {
-        transform: rotate(14deg);
-    }
-    50% {
-        transform: rotate(-10deg);
-    }
-}
-
-@keyframes scientist-limb-b {
-    0%,
-    100% {
-        transform: rotate(-14deg);
-    }
-    50% {
-        transform: rotate(10deg);
-    }
-}
-
-@keyframes character-sprite-stride {
-    0%,
-    100% {
-        transform: translateY(0) rotate(-1deg);
-    }
-    50% {
-        transform: translateY(-2px) rotate(1deg);
-    }
-}
-
-@keyframes interaction-pulse {
-    0%,
-    100% {
-        opacity: 0.25;
-        transform: translate(-50%, -50%) scale(0.86);
-    }
-    45% {
-        opacity: 0.82;
-        transform: translate(-50%, -50%) scale(1.12);
-    }
-}
-
 @keyframes replay-beacon-idle {
     0%,
     100% {
@@ -1386,6 +1125,14 @@ dialog form {
 .world-paused .lab-world *::after {
     animation-play-state: paused !important;
     transition: none !important;
+}
+@media (min-width: 961px) {
+    .lab-world {
+        aspect-ratio: 1.4;
+    }
+    .agent-card {
+        min-height: 52px;
+    }
 }
 @media (max-width: 1140px) {
     .lab-view {
@@ -1434,6 +1181,7 @@ dialog form {
         white-space: nowrap;
     }
     .agent-card {
+        min-width: 0;
         justify-content: center;
         padding: 6px 0;
     }
@@ -1508,10 +1256,52 @@ dialog form {
         gap: 4px;
         font-size: 12px;
     }
-    .research-world-page .game-stage .world-agent .world-agent-core,
-    .research-world-page .game-stage .world-agent.is-active .world-agent-core {
-        width: 26px;
-        height: 38px;
+    .world-agent-core {
+        width: 32px;
+        height: 32px;
+    }
+    .view-bar {
+        padding: 5px;
+        gap: 4px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .view-controls:not([hidden]) {
+        gap: 3px;
+    }
+    .view-bar button {
+        min-width: 30px;
+        min-height: 36px;
+        padding: 0;
+        font-size: 17px;
+    }
+    #labelsButton,
+    #modeButton,
+    #fullscreenPlayback {
+        font-size: 11px;
+        padding: 0 6px;
+    }
+    .lab-viewport:has(.has-scene) #viewStatus {
+        display: none;
+    }
+    .agent-name {
+        font-size: 10px;
+        padding: 2px 4px;
+    }
+    .has-scene .world-agent:not([hidden]) {
+        min-width: 24px;
+        min-height: 24px;
+        display: grid;
+        place-items: end center;
+    }
+    .world-agent:not(:focus-visible):not([aria-pressed='true']):not(.is-active) .agent-name {
+        height: 12px;
+        width: 12px;
+        padding: 0;
+        font-size: 0;
+        overflow: hidden;
+        background: var(--agent-color);
+        border: 2px solid #fff;
     }
     .research-world-page .game-stage .interaction-chip {
         display: none;
@@ -1521,8 +1311,8 @@ dialog form {
         height: 24px;
     }
     .research-world-page .agent-avatar {
-        width: 24px;
-        height: 34px;
+        width: clamp(26px, 8.6vw, 38px);
+        height: clamp(26px, 8.6vw, 38px);
     }
     .world-agent {
         min-height: 40px;
@@ -1532,5 +1322,87 @@ dialog form {
     }
     .lower-panel {
         padding: 14px;
+    }
+}
+
+@media (max-width: 351px) {
+    .view-bar {
+        padding: 4px 2px;
+        gap: 2px;
+    }
+    .view-bar button {
+        min-width: 27px;
+    }
+    #labelsButton,
+    #modeButton,
+    #fullscreenPlayback {
+        padding: 0 4px;
+    }
+    .view-controls:not([hidden]) {
+        gap: 2px;
+    }
+}
+
+/* Widescreen workstations leave room for larger controls and portraits.
+   Keep the canvas at native resolution and scale the interface separately. */
+@media (min-width: 1760px) {
+    :root {
+        --lab-scale: 1.125;
+    }
+    .world-shell {
+        width: min(90%, 3460px);
+        padding-top: 1.05vw;
+    }
+    .world-header {
+        padding: 0.62vw max(5vw, (100vw - 3460px)/2);
+    }
+    .world-header > *,
+    .game-hud,
+    .simulation-note,
+    .roster-panel,
+    .game-overlay-row,
+    .cognition-grid,
+    .game-footer,
+    .agent-layer,
+    .lab-viewport:not(:fullscreen) .view-bar,
+    #resetDialog {
+        zoom: var(--lab-scale);
+    }
+    .game-stage,
+    .lab-view {
+        gap: min(0.8vw, 32px);
+    }
+    .lab-view {
+        grid-template-columns: minmax(0, 1fr) min(21vw, 812px);
+    }
+    .lab-viewport {
+        border-radius: 0.6vw;
+    }
+    .lab-world {
+        aspect-ratio: 1.68;
+    }
+    .agent-avatar {
+        width: 52px;
+        height: 52px;
+    }
+}
+@media (min-width: 2150px) {
+    :root {
+        --lab-scale: 1.3;
+    }
+}
+@media (min-width: 2550px) {
+    :root {
+        --lab-scale: 1.5;
+    }
+}
+@media (min-width: 3000px) {
+    :root {
+        --lab-scale: 1.75;
+    }
+}
+@media (min-width: 3520px) {
+    :root {
+        --lab-scale: 2;
     }
 }

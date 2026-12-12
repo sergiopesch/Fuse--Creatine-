@@ -9,6 +9,7 @@
 | Vanilla JS    | ES2020+ | Interactive behavior                       |
 | Chart.js      | 4.4.1   | Self-hosted console charts                 |
 | WebP, WOFF2   | -       | Local concept imagery and typefaces        |
+| Three.js      | 0.187.0 | Optional WebGL 2 scenes and GLB loading ([MIT](../../assets/vendor/three-LICENSE.txt)) |
 
 ## Backend
 
@@ -58,3 +59,5 @@
 | Jest 30  | API and unit tests         |
 | Express 5 | Local loopback server |
 | Playwright, axe-core | Browser and accessibility checks |
+| esbuild 0.28.2 | Bundle the product viewer and lab as ES modules with shared code |
+| Blender 4.3+ | Optional [GLB exports and Cycles stills](../../README.md#regenerating-the-models) |

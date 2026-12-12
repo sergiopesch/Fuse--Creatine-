@@ -6,6 +6,12 @@ Each decision follows: **Date | Decision | Rationale | Impact**
 
 ---
 
+## 2026-12-12 | Separate studio stills and interactive views
+
+Keep Blender exports in the repository so a normal Node build needs no rendering tools. Reserve the 3840 px Cycles image for download and use smaller stills on the page. Load the shared Three.js code through dynamic imports and scale the canvas to the device. A missing model or unavailable WebGL 2 should leave the product image and the 2D lab usable. Switching views must preserve the visitor’s selection and simulated progress.
+
+---
+
 ## 2026-12-12 | Public build, visitor isolation and service readiness
 
 Build a dedicated static directory from the same file list used in development. Keep private team files, local tasks and API source outside that directory. Use self-hosted fonts and imagery, and defer optional analytics until consent. Check the initial resource budget and all six page layouts in desktop and mobile Chromium.

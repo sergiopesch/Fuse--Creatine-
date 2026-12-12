@@ -5,7 +5,7 @@
     --border: #242424;
     --text: #f5f5f5;
     --muted: #a0a0a0;
-    --fuse-red: #ff3b30;
+    --fuse-red: #ff4027;
     --fuse-red-light: #ff6961;
     --fuse-red-dark: #d70015;
     --accent: var(--fuse-red);
@@ -42,6 +42,7 @@ body.admin-page {
 }
 
 .admin {
+    --access-image: url(../assets/fuse-block.webp);
     max-width: 1200px;
     margin: 0 auto;
     padding: 48px 24px 80px;
@@ -70,18 +71,6 @@ body.admin-page {
     gap: 16px;
     flex-wrap: wrap;
     justify-content: flex-end;
-}
-
-.logo-link {
-    text-decoration: none;
-    flex-shrink: 0;
-}
-
-.logo-text {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 28px;
-    letter-spacing: 0.12em;
-    color: var(--fuse-red);
 }
 
 .header-divider {
@@ -1121,16 +1110,77 @@ tr:hover td {
     }
 }
 
-#loginCard {
-    width: 100%;
-    max-width: 480px;
-    margin: clamp(20px, 8vh, 96px) auto 0;
-    padding: clamp(20px, 4vw, 36px);
+#loginCard .muted,
+#loginCard .passkey-meta {
+    font-size: clamp(1rem, 1.15vw, 1.25rem);
+    line-height: 1.6;
+    color: #dfdcd9;
+}
+
+#loginCard .passkey-meta {
+    border-left: 2px solid var(--fuse-red);
+    padding-left: 1em;
+    color: #bdb9b5;
+    margin-block: 0.5em;
 }
 
 #loginCard .btn {
     width: 100%;
-    min-height: 46px;
+    border-color: #777;
+}
+
+#loginCard .btn:hover:not(:disabled) {
+    border-color: #f6f1e9;
+}
+
+.admin:has(#loginCard:not(.hidden)) .admin-title {
+    font-size: clamp(1rem, 1.3vw, 1.55rem);
+    margin: 0;
+    letter-spacing: -0.03em;
+}
+
+.admin:has(#loginCard:not(.hidden)) .admin-header {
+    padding: 0;
+    margin-bottom: 0;
+}
+
+.admin:has(#loginCard:not(.hidden)) .admin-nav-link {
+    color: #eee;
+    padding-block: 12px;
+    font-size: clamp(0.875rem, 1.1vw, 1.25rem);
+    letter-spacing: normal;
+    font-weight: 550;
+    text-transform: none;
+}
+
+.admin:has(#loginCard:not(.hidden)) .admin-nav-link:hover {
+    color: #ff8977;
+}
+
+@media (min-width: 950px) {
+    .admin:has(#loginCard:not(.hidden)) .cookie-settings {
+        margin-inline: 0 auto;
+    }
+}
+
+@media (max-height: 680px) and (max-width: 480px) {
+    .admin:has(#loginCard:not(.hidden)) .admin-header {
+        gap: 0;
+    }
+
+    #loginCard {
+        padding-block: 12px;
+    }
+
+    #loginCard .muted,
+    #loginCard .passkey-meta {
+        font-size: 0.9375rem;
+        line-height: 1.4;
+    }
+
+    #loginCard .passkey-meta {
+        margin-block: 0;
+    }
 }
 
 #loginCard .form {
@@ -1157,7 +1207,12 @@ tr:hover td {
 
 @media (max-width: 480px) {
     .admin-header-left {
+        gap: 10px;
         min-width: 0;
+    }
+
+    .admin-eyebrow {
+        font-size: 0.65rem;
     }
 
     .admin-nav {

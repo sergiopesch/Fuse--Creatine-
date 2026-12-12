@@ -13,6 +13,17 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 `scripts/public-files.js` controls the six public HTML routes, metadata and three asset directories. `npm run build` copies these to `dist/site`. Vercel runs the functions in `api/` separately. The loopback adapter in `scripts/dev.js` applies the same redirects and API rewrites as `vercel.json`.
 
+## Graphics
+
+[The graphics build](../scripts/graphics.js) uses esbuild to bundle `graphics/studio.js` and `graphics/lab.js` as ES modules with a shared, hashed Three.js chunk. Both local startup and the static build generate `js/generated/`. Serve the entries, shared chunk and licence notices together. Three.js and its glTF loader are [MIT licensed](../assets/vendor/three-LICENSE.txt). WebGL 2 is the browser rendering API.
+
+- **Product.** [Blender](../graphics/blender/block.py) exports `assets/models/fuse.glb` before applying Cycles materials for the transparent WebP stills. The 3840 × 3840 still is a download. The browser applies its own procedural surface in `graphics/mineral.js` and sizes the canvas to its container and pixel density. `js/studio-loader.js` imports the viewer on request or on first pointer movement over the hero with a fine, hovering pointer, normal motion and data saving off. Touch users can open it explicitly.
+- **Lab.** After the first simulation response, `js/research-lab.js` can import the 3D scene. `graphics/lab-room.js` builds the room and `graphics/lab.js` animates the seven named characters from [the team export](../graphics/blender/team.py). Keep character IDs aligned with the API and `assets/lab/portraits/`. The fictional AI portraits are separate from the Blender models. Both views use the same simulation state.
+
+### Visual checks
+
+Run [the browser suite](../README.md#check-a-change), then check the viewer on a touch screen and with a keyboard. Switch lighting, rotate, zoom, reset and download the still. In the lab, pause, select an agent, switch views and confirm that the step and selection stay put. Repeat with WebGL 2 disabled or the generated modules blocked. The still, 2D map, roster and simulation controls should remain usable.
+
 ## Data boundaries
 
 - The built-in guide runs in the browser. Custom questions use the selected provider through `/api/chat`. Health reports readiness based on configuration.
@@ -102,7 +113,7 @@ Teams communicate via shared markdown files:
 | Layer          | Technology                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------- |
 | CLI            | TypeScript, Commander.js, chalk                                                           |
-| Frontend       | HTML, CSS, JavaScript, native dialogs, local fonts and Chart.js                                                             |
+| Frontend       | HTML, CSS, JavaScript, native dialogs, local fonts, Chart.js and optional Three.js scenes |
 | Backend        | Vercel Functions (Node.js 24)                                                           |
 | Storage        | Upstash Redis, Vercel Blob                                                                |
 | AI             | OpenAI or Anthropic for chat, OpenAI for optional internal synthesis |

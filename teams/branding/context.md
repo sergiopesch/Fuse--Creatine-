@@ -1,12 +1,14 @@
 # Branding Team — Current Context
 
-**Last Updated**: 2026-05-17
+**Last Updated**: 2026-12-12
 **Team Code**: BRD
 **Orchestration Mode**: manual
 
 ## Current State
 
-Core brand identity established. Website design live. Design system needs documentation. Packaging design not yet started.
+The site presents the block as a design concept. Its appearance, dimensions and behaviour in coffee still need physical validation. Keep concept labels visible when reusing images. The lab’s six researchers and Pipette are fictional characters. Their AI portraits illustrate the simulation and must never be presented as staff photographs or endorsements.
+
+Use [the square Cycles still](../../assets/models/block-3840.webp) for high-resolution artwork and the 480 or 800 px variants on the page. The interactive model uses adjustable lighting and adaptive resolution, so its appearance can differ from the still. The [research illustrations](../../assets/science/) and [portraits](../../assets/lab/portraits/) are separate from the [Blender exports](../../README.md#regenerating-the-models).
 
 ## Active Work
 

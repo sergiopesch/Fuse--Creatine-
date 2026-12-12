@@ -24,60 +24,18 @@
         claims: '#8fb8ff',
     };
 
-    const defaultCharacterProfile = {
-        skin: '#c99b78',
-        hair: '#171a1c',
-        coat: '#f4f1e9',
-        sleeve: '#ece8dd',
-        trousers: '#15191d',
-        shoes: '#101214',
-        accent: null,
-        glasses: '#d6f5ff',
-        hairStyle: 'cap',
-        accessory: 'none',
-        detail: 'badge',
-    };
+    let scene;
+    let loadingScene = false;
 
-    const characterProfiles = {
-        mira: {
-            asset: 'assets/lab/characters/mira-solvay.svg',
-            skin: '#b8795d',
-            hair: '#191416',
-            coat: '#f7f2e9',
-            sleeve: '#efe8db',
-            trousers: '#252b31',
-            shoes: '#101214',
-            accent: '#ff3b30',
-            glasses: '#bcefff',
-            hairStyle: 'bob',
-            accessory: 'goggles-vial',
-            detail: 'capsule',
-        },
-        theo: {
-            asset: 'assets/lab/characters/theo-roast.svg',
-            accent: '#c58b59',
-        },
-        ava: {
-            asset: 'assets/lab/characters/ava-palate.svg',
-            accent: '#f5b56b',
-        },
-        max: {
-            asset: 'assets/lab/characters/max-flux.svg',
-            accent: '#44d7b6',
-        },
-        nina: {
-            asset: 'assets/lab/characters/nina-claims.svg',
-            accent: '#8fb8ff',
-        },
-        jules: {
-            asset: 'assets/lab/characters/jules-batch.svg',
-            accent: '#b890ff',
-        },
-        pipette: {
-            asset: 'assets/lab/characters/pipette.svg',
-            accent: '#d7ed69',
-        },
-    };
+    function portraitPath(id) {
+        return '/assets/lab/portraits/' + safeToken(id, 'mira') + '.webp';
+    }
+
+    function labCharacterMarkup(agent) {
+        return (
+            '<img src="' + portraitPath(agent.id) + '" alt="" draggable="false" decoding="async">'
+        );
+    }
 
     const state = {
         data: null,
@@ -113,70 +71,76 @@
         return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(color) ? color : fallback;
     }
 
-    function safeCharacterAsset(value) {
-        const asset = String(value || '');
-        return /^assets\/lab\/characters\/[a-z0-9-]+\.svg$/i.test(asset) ? asset : '';
-    }
-
-    function resolveCharacterProfile(agent) {
-        const custom = characterProfiles[agent.id] || {};
-        const profile = {
-            ...defaultCharacterProfile,
-            ...custom,
-            ...(agent.character || {}),
-        };
-        profile.accent = profile.accent || agent.color || defaultCharacterProfile.accent;
-        return profile;
-    }
-
-    function characterStyle(profile) {
-        return [
-            ['--char-skin', safeHex(profile.skin, defaultCharacterProfile.skin)],
-            ['--char-hair', safeHex(profile.hair, defaultCharacterProfile.hair)],
-            ['--char-coat', safeHex(profile.coat, defaultCharacterProfile.coat)],
-            ['--char-sleeve', safeHex(profile.sleeve, defaultCharacterProfile.sleeve)],
-            ['--char-trousers', safeHex(profile.trousers, defaultCharacterProfile.trousers)],
-            ['--char-shoes', safeHex(profile.shoes, defaultCharacterProfile.shoes)],
-            ['--char-accent', safeHex(profile.accent, '#ff3b30')],
-            ['--char-glasses', safeHex(profile.glasses, defaultCharacterProfile.glasses)],
-        ]
-            .map(([name, value]) => `${name}: ${value}`)
-            .join('; ');
-    }
-
-    function labCharacterMarkup(agent, variant = 'world') {
-        const safeName = escapeHtml(agent.name);
-        const profile = resolveCharacterProfile(agent);
-        const hairStyle = safeToken(profile.hairStyle, defaultCharacterProfile.hairStyle);
-        const accessory = safeToken(profile.accessory, defaultCharacterProfile.accessory);
-        const detail = safeToken(profile.detail, defaultCharacterProfile.detail);
-        const asset = safeCharacterAsset(profile.asset);
-        if (asset) {
-            return `
-                <span class="lab-character lab-character-${variant} lab-character-sprite" style="${characterStyle(profile)}" aria-label="${safeName}">
-                    <span class="lab-character-shadow"></span>
-                    <img class="lab-character-image" src="${asset}" alt="" decoding="async" draggable="false" />
-                </span>
-            `;
+    function setView(threeD) {
+        els.labWorld.classList.toggle('has-scene', threeD);
+        els.viewControls.hidden = !threeD;
+        els.modeButton.hidden = !scene;
+        els.modeButton.textContent = threeD ? '2D map' : '3D lab';
+        els.viewStatus.textContent = threeD ? '3D lab · Drag to orbit' : 'Lab map';
+        if (scene) scene.setActive(threeD);
+        if (!threeD) {
+            for (const label of els.agentLayer.children) label.hidden = false;
         }
-        return `
-            <span class="lab-character lab-character-${variant} character-hair-${hairStyle} character-accessory-${accessory} character-detail-${detail}" style="${characterStyle(profile)}" aria-label="${safeName}">
-                <span class="lab-character-shadow"></span>
-                <span class="lab-character-head"></span>
-                <span class="lab-character-hair"></span>
-                <span class="lab-character-face"></span>
-                <span class="lab-character-glasses"></span>
-                <span class="lab-character-body">
-                    <span class="lab-character-lapel"></span>
-                    <span class="lab-character-badge"></span>
-                </span>
-                <span class="lab-character-arm left"></span>
-                <span class="lab-character-arm right"></span>
-                <span class="lab-character-leg left"></span>
-                <span class="lab-character-leg right"></span>
-                <span class="lab-character-tool"></span>
-            </span>
-        `;
+    }
+
+    function updateScene() {
+        if (!scene || !state.data) return;
+        scene.update(
+            state.data,
+            state.selectedAgentId,
+            !document.body.classList.contains('world-paused')
+        );
+    }
+
+    async function prepareScene() {
+        if (loadingScene) return;
+        loadingScene = true;
+        els.viewStatus.textContent = 'Loading 3D lab…';
+        function fallback() {
+            scene = null;
+            setView(false);
+            els.viewStatus.textContent = 'Lab map · 3D unavailable';
+        }
+        try {
+            if (!window.WebGL2RenderingContext) return fallback();
+            const { mountLab } = await import('/js/generated/lab.js');
+            scene = await mountLab(els.labScene, Array.from(els.agentLayer.children), fallback);
+            updateScene();
+            setView(true);
+        } catch (error) {
+            console.warn('[Lab view]', error.message);
+            fallback();
+        }
+    }
+
+    function bindView() {
+        els.fullscreenPlayback.addEventListener('click', () => els.toggleWorld.click());
+        els.modeButton.addEventListener('click', () =>
+            setView(!els.labWorld.classList.contains('has-scene'))
+        );
+        els.labelsButton.addEventListener('click', () => {
+            const hidden = els.labWorld.classList.toggle('hide-names');
+            els.labelsButton.setAttribute('aria-pressed', String(!hidden));
+        });
+        els.viewControls.addEventListener('click', event => {
+            if (event.target.dataset.view) scene?.view(event.target.dataset.view);
+        });
+        if (document.fullscreenEnabled) {
+            els.expandButton.hidden = false;
+            els.expandButton.addEventListener('click', async () => {
+                try {
+                    if (document.fullscreenElement) await document.exitFullscreen();
+                    else await els.labViewport.requestFullscreen();
+                } catch {
+                    els.expandButton.hidden = true;
+                }
+            });
+            document.addEventListener('fullscreenchange', () => {
+                const title = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+                els.expandButton.title = title;
+                els.expandButton.setAttribute('aria-label', title);
+            });
+        }
     }
 
     function formatClock(value) {
@@ -187,23 +151,30 @@
         return Math.max(min, Math.min(max, Number(value) || 0));
     }
 
-    function stableSeed(value) {
-        return String(value)
-            .split('')
-            .reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    }
-
-    function motionFor(agentId, labClock = 0) {
-        const seed = stableSeed(agentId);
-        const walkDuration = 920 + (seed % 9) * 170;
-        const stepDuration = 620 + (seed % 6) * 120;
-        return {
-            walkDuration,
-            stepDuration,
-            travelDuration: 1800 + (seed % 8) * 260,
-            delay: -((seed * 41 + labClock * 97) % walkDuration),
-            stepDelay: -((seed * 67 + labClock * 53) % stepDuration),
-        };
+    // Space portraits in map coordinates; keep both ends of a conversation
+    // selectable even when the two simulated locations are nearly identical.
+    function mapPositions(agents) {
+        const positions = new Map();
+        const gap = window.innerWidth <= 640 ? 12 : 8;
+        for (const agent of agents) {
+            const x = clamp(agent.x, gap / 2, 100 - gap / 2);
+            const y = clamp(agent.y, gap / 2, 100 - gap / 2);
+            let point = { x, y };
+            for (const prior of positions.values()) {
+                const dx = point.x - prior.x;
+                const dy = (point.y - prior.y) * 0.76;
+                const d = Math.hypot(dx, dy);
+                if (d < gap) {
+                    const angle = Math.atan2(dy, dx);
+                    point = {
+                        x: clamp(prior.x + gap * Math.cos(angle), gap / 2, 100 - gap / 2),
+                        y: clamp(prior.y + (gap * Math.sin(angle)) / 0.76, gap / 2, 100 - gap / 2),
+                    };
+                }
+            }
+            positions.set(agent.id, point);
+        }
+        return positions;
     }
 
     function getAgent(agentId) {
@@ -244,8 +215,12 @@
         els.advanceWorld.disabled = els.resetWorld.disabled = state.isBusy || unavailable;
         if (complete) els.advanceWorld.disabled = true;
         els.retryWorld.disabled = state.isBusy;
-        els.toggleWorld.disabled = unavailable || complete;
-        els.toggleWorld.textContent = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
+        els.fullscreenPlayback.disabled = els.toggleWorld.disabled = unavailable || complete;
+        els.fullscreenPlayback.textContent = els.toggleWorld.textContent = complete
+            ? 'Finished'
+            : state.isRunning
+              ? 'Pause'
+              : 'Resume';
         const mode = state.failed
             ? 'Disconnected'
             : !state.data
@@ -256,6 +231,7 @@
                   ? 'Paused'
                   : 'Running';
         if (els.worldMode.textContent !== mode) els.worldMode.textContent = mode;
+        updateScene();
     }
 
     // Schedule from the end of each request. Never replay a failed write.
@@ -300,6 +276,7 @@
             if (state.data.complete) state.isRunning = false;
             if (!getAgent(state.selectedAgentId)) state.selectedAgentId = state.data.agents[0].id;
             render();
+            prepareScene();
             if (state.failed) {
                 els.labError.hidden = true;
                 els.toggleWorld.disabled = false;
@@ -331,6 +308,7 @@
             );
         });
         renderSelectedAgent();
+        if (scene) updateScene();
     }
 
     // Preserve the buttons across ticks so keyboard focus and position transitions survive.
@@ -338,7 +316,9 @@
         const conversation = state.data.conversations?.[0];
         const agents = state.data.agents;
         els.agentCount.textContent = String(agents.length);
-        els.stationGrid.innerHTML = renderReplayBeacons() + renderInteractionLink(conversation);
+        const points = mapPositions(agents);
+        els.stationGrid.innerHTML =
+            renderReplayBeacons() + renderInteractionLink(conversation, points);
         for (const container of [els.agentRoster, els.agentLayer]) {
             const onMap = container === els.agentLayer;
             const buttons = Array.from(container.children);
@@ -354,12 +334,18 @@
                     next.innerHTML = onMap
                         ? '<span class="world-agent-core">' + labCharacterMarkup(agent) + '</span>'
                         : '<span class="agent-avatar" aria-hidden="true">' +
-                          labCharacterMarkup(agent, 'portrait') +
+                          labCharacterMarkup(agent) +
                           '</span><span class="agent-info"><strong>' +
                           escapeHtml(agent.name) +
                           '</strong><span>' +
                           escapeHtml(agent.role) +
                           '</span></span>';
+                    if (onMap) {
+                        const name = document.createElement('span');
+                        name.className = 'agent-name';
+                        name.textContent = agent.name.replace(/^Dr\.\s+/, '').split(' ')[0];
+                        next.append(name);
+                    }
                     if (button) button.replaceWith(next);
                     else container.append(next);
                     button = next;
@@ -372,19 +358,13 @@
                     'is-speaking',
                     conversation?.from === agent.id || conversation?.to === agent.id
                 );
-                const x = clamp(agent.x, 4, 96);
-                const y = clamp(agent.y, 4, 96);
-                const target = getStation(agent.targetStationId) || getStation(agent.stationId);
-                const motion = agent.motion || motionFor(agent.id, state.data.labClock);
+                const { x, y } = points.get(agent.id);
                 const properties = {
                     '--x': x,
                     '--y': y,
                     '--depth': Math.round(y),
-                    '--facing': target && target.x + target.w / 2 < x - 1 ? -1 : 1,
-                    '--step-duration': clamp(motion.stepDuration, 520, 1500) + 'ms',
-                    '--travel-duration': clamp(motion.travelDuration, 1400, 4200) + 'ms',
-                    '--walk-delay': clamp(motion.delay, -1600, 0) + 'ms',
-                    '--step-delay': clamp(motion.stepDelay, -1200, 0) + 'ms',
+                    '--travel-duration':
+                        clamp(agent.motion?.travelDuration || 1800, 1400, 4200) + 'ms',
                 };
                 for (const [name, value] of Object.entries(properties))
                     button.style.setProperty(name, value);
@@ -418,16 +398,14 @@
             .join('');
     }
 
-    function renderInteractionLink(conversation) {
+    function renderInteractionLink(conversation, points) {
         if (!conversation) return '';
         const from = getAgent(conversation.from);
         const to = getAgent(conversation.to);
         if (!from || !to) return '';
 
-        const x1 = clamp(from.x, 4, 96);
-        const y1 = clamp(from.y, 4, 96);
-        const x2 = clamp(to.x, 4, 96);
-        const y2 = clamp(to.y, 4, 96);
+        const { x: x1, y: y1 } = points.get(from.id);
+        const { x: x2, y: y2 } = points.get(to.id);
         const mx = (x1 + x2) / 2;
         const my = Math.max(4, (y1 + y2) / 2 - 8);
         const dx = x2 - x1;
@@ -489,9 +467,17 @@
 
     function renderSelectedAgent() {
         const agent = getAgent(state.selectedAgentId) || state.data.agents[0];
-        const station = getStation(agent?.stationId);
         if (!agent) return;
+        const partner = state.data.conversations?.[0]?.to;
+        const active =
+            agent.id === partner || agent.id === state.data.currentExperiment?.leadAgentId;
+        const station = getStation(
+            active ? state.data.currentExperiment.stationId : agent.stationId
+        );
 
+        const image = portraitPath(agent.id);
+        if (els.profilePhoto.getAttribute('src') !== image) els.profilePhoto.src = image;
+        els.profilePhoto.hidden = false;
         els.focusAgent.textContent = [agent.name, station?.name].filter(Boolean).join(' · ');
         if (els.selectedAgentName.textContent !== agent.name) $('agentNotebook').scrollTop = 0;
         els.focusIntent.textContent = agent.intent;
@@ -775,6 +761,16 @@
     function cacheElements() {
         [
             'worldMode',
+            'labWorld',
+            'labViewport',
+            'labScene',
+            'profilePhoto',
+            'viewStatus',
+            'viewControls',
+            'modeButton',
+            'labelsButton',
+            'expandButton',
+            'fullscreenPlayback',
             'resetDialog',
             'labError',
             'errorMessage',
@@ -856,6 +852,7 @@
     function init() {
         cacheElements();
         bindEvents();
+        bindView();
         requestState();
     }
 

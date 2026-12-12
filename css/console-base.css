@@ -1,6 +1,6 @@
 :root {
     color-scheme: dark;
-    --fuse-red: #ff3b30;
+    --fuse-red: #ff4027;
     --fuse-red-light: #ff6961;
     --fuse-red-dark: #d70015;
 }
@@ -72,5 +72,118 @@ button, input, select {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+}
+
+/* The private entry screens share the public masthead and campaign imagery. */
+.access-brand {
+    font: 400 clamp(24px, 2.72vw, 46px)/1.08 Anton, Impact, sans-serif;
+    text-decoration: none;
+    white-space: nowrap;
+    color: #fff;
+}
+
+.access-brand span {
+    color: var(--fuse-red);
+}
+
+.access-header,
+.access-header nav {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2vw, 36px);
+}
+
+.access-header {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.access-header nav a {
+    color: #eee;
+    text-decoration: none;
+    padding-block: 12px;
+    font-size: clamp(0.875rem, 1.1vw, 1.25rem);
+    font-weight: 550;
+}
+
+.access-header nav a:hover {
+    color: #ff8977;
+}
+
+#biometricGate,
+.admin:has(#loginCard:not(.hidden)) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    max-width: none;
+    padding: clamp(20px, 3vw, 56px) max(5vw, (100% - 1820px) / 2);
+    background: #070605;
+}
+
+#biometricGate .biometric-gate-content,
+#loginCard {
+    flex-shrink: 0;
+    width: min(100%, 480px);
+    margin: auto;
+    padding: clamp(28px, 6vh, 88px) 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+}
+
+#biometricGate .biometric-title,
+#loginCard h2 {
+    font: 400 clamp(2.5rem, 5.2vw, 6.5rem)/1.1 Anton, Impact, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: -0.015em;
+    margin-bottom: 0.35em;
+}
+
+#loginCard .btn,
+#biometricGate .btn-biometric {
+    border-radius: 0.65em;
+    min-height: 3.1em;
+    font-size: clamp(1rem, 1.25vw, 1.4rem);
+}
+
+@media (min-width: 950px) {
+    #biometricGate,
+    .admin:has(#loginCard:not(.hidden)) {
+        /* Fade the 3:2 photographs into the page even beyond their maximum width. */
+        --photo-width: min(100vw, 2400px);
+        background:
+            linear-gradient(#000, transparent 25%, transparent 75%, #000)
+                center / 100% min(100%, var(--photo-width) / 1.5) no-repeat,
+            linear-gradient(to right, #000 27%, transparent 65%, transparent 88%, #000)
+                center / var(--photo-width) 100% no-repeat,
+            var(--access-image) center / var(--photo-width) auto no-repeat #000;
+    }
+
+    #biometricGate .biometric-gate-content,
+    #loginCard {
+        width: min(42%, 650px);
+        margin-left: 0;
+    }
+}
+
+/* Keep the first-visit prompt clear of sign-in and recovery controls. */
+html:has(.consent-banner),
+body:has(.consent-banner) #biometricGate {
+    scroll-padding-bottom: 180px;
+}
+
+body:has(.consent-banner) :is(#biometricGate, .admin:has(#loginCard:not(.hidden))) {
+    padding-bottom: 180px;
+}
+
+@media (max-width: 480px) {
+    :is(.admin-page, .dashboard-page) .consent-banner {
+        width: calc(100% - 20px);
+    }
+
+    .access-header {
+        gap: 8px;
     }
 }

@@ -5,6 +5,7 @@ const path = require('node:path');
 const config = require('../vercel.json');
 const { pages, directories, files } = require('./public-files');
 
+require('./graphics')();
 const root = path.resolve(__dirname, '..');
 const app = express();
 const port = Number(process.env.PORT || 3000);

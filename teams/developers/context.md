@@ -8,6 +8,8 @@
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 
+Product and lab scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile controls and WebGL fallbacks.
+
 ## Active Work
 
 - [ ] Verify private Blob, Redis, provider responses, Resend delivery and passkey recovery in isolated staging

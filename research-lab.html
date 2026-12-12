@@ -18,8 +18,8 @@
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
         <link rel="preload" as="image" href="assets/lab/research-lab-world-map-clean.png" />
         <link rel="stylesheet" href="css/fonts.css" />
-        <link rel="stylesheet" href="css/research-lab.css?v=visitor-lab-20261212" />
-        <script defer src="js/research-lab.js?v=visitor-lab-20261212"></script>
+        <link rel="stylesheet" href="css/research-lab.css?v=studio-20261212" />
+        <script defer src="js/research-lab.js?v=studio-20261212"></script>
     </head>
     <body class="research-world-page">
         <a href="#world-main" class="skip-link">Skip to main content</a>
@@ -83,33 +83,100 @@
                 </div>
                 <div class="simulation-note">
                     <span
-                        >Two simulated weeks in 42 steps. All scores need physical
-                        validation.</span
+                        >Two simulated weeks in 42 steps. All scores need physical validation.</span
                     >
                     <strong id="evidenceGate">Awaiting data</strong>
                 </div>
 
                 <div class="lab-view">
-                    <div class="lab-world" id="labWorld">
-                        <img
-                            class="lab-world-map"
-                            src="assets/lab/research-lab-world-map-clean.png"
-                            alt=""
-                            aria-hidden="true"
-                            decoding="async"
-                            fetchpriority="high"
-                        />
-                        <div id="stationGrid" aria-hidden="true"></div>
-                        <div class="agent-layer" id="agentLayer"></div>
+                    <div id="labViewport" class="lab-viewport">
+                        <div class="lab-world" id="labWorld">
+                            <canvas id="labScene" aria-hidden="true"></canvas>
+                            <img
+                                class="lab-world-map"
+                                src="assets/lab/research-lab-world-map-clean.png"
+                                alt=""
+                                aria-hidden="true"
+                                decoding="async"
+                                fetchpriority="high"
+                            />
+                            <div id="stationGrid" aria-hidden="true"></div>
+                            <div class="agent-layer" id="agentLayer"></div>
+                        </div>
+                        <div class="view-bar">
+                            <span id="viewStatus">Lab map</span>
+                            <div
+                                class="view-controls"
+                                id="viewControls"
+                                role="group"
+                                aria-label="Lab camera"
+                                hidden
+                            >
+                                <button
+                                    type="button"
+                                    data-view="left"
+                                    title="Orbit left"
+                                    aria-label="Orbit left"
+                                >
+                                    ↶
+                                </button>
+                                <button
+                                    type="button"
+                                    data-view="right"
+                                    title="Orbit right"
+                                    aria-label="Orbit right"
+                                >
+                                    ↷
+                                </button>
+                                <button
+                                    type="button"
+                                    data-view="minus"
+                                    title="Zoom out"
+                                    aria-label="Zoom out"
+                                >
+                                    −
+                                </button>
+                                <button
+                                    type="button"
+                                    data-view="plus"
+                                    title="Zoom towards selected agent"
+                                    aria-label="Zoom towards selected agent"
+                                >
+                                    +
+                                </button>
+                                <button
+                                    type="button"
+                                    data-view="home"
+                                    title="Recenter camera"
+                                    aria-label="Recenter camera"
+                                >
+                                    ◎
+                                </button>
+                                <button type="button" id="labelsButton" aria-pressed="true">
+                                    Names
+                                </button>
+                            </div>
+                            <button type="button" id="fullscreenPlayback" disabled>Pause</button>
+                            <button type="button" id="modeButton" hidden>2D map</button>
+                            <button
+                                type="button"
+                                id="expandButton"
+                                title="Full screen"
+                                aria-label="Full screen"
+                                hidden
+                            >
+                                ⛶
+                            </button>
+                        </div>
                     </div>
-                    <section class="side-panel roster-panel" aria-label="Research agents">
+                    <section class="side-panel roster-panel" aria-label="Simulated research agents">
                         <div class="panel-title">
-                            <span>Research team</span>
+                            <span>Simulated agents</span>
                             <strong id="agentCount">0</strong>
                         </div>
                         <div class="agent-roster" id="agentRoster"></div>
                         <div class="agent-focus">
-                            <strong id="focusAgent">Choose a researcher</strong>
+                            <strong id="focusAgent">Choose an agent</strong>
                             <p id="focusIntent"></p>
                             <a href="#agentNotebook">Open notebook ↓</a>
                         </div>
@@ -165,9 +232,13 @@
                             <span>Agent notebook</span>
                             <strong id="selectedAgentName">Selected agent</strong>
                         </div>
-                        <div class="cognition-station">
-                            <span>Station</span>
-                            <strong id="selectedAgentStation">--</strong>
+                        <div class="agent-profile">
+                            <img id="profilePhoto" width="104" height="104" alt="" hidden />
+                            <div class="cognition-station">
+                                <span>Station</span>
+                                <strong id="selectedAgentStation">--</strong>
+                                <p>Fictional AI portrait</p>
+                            </div>
                         </div>
                         <div id="selectedAgentDetail"></div>
                     </section>
@@ -231,7 +302,7 @@
                         <p id="weeklyRun">Each tick models one experiment.</p>
                         <div id="weeklyReviewDetail">
                             <p>
-                                Choose a researcher on the map or in the team list to see their
+                                Choose a simulated agent in the lab or the team list to see their
                                 current task and notebook.
                             </p>
                             <p>

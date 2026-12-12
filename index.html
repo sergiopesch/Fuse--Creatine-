@@ -23,7 +23,10 @@
         <meta property="og:locale" content="en_GB" />
         <meta property="og:url" content="https://fusecreatine.com/" />
         <meta property="og:image" content="https://fusecreatine.com/assets/fuse-coffee.webp" />
-        <meta property="og:image:alt" content="Concept render of a FUSE block above a cup of coffee" />
+        <meta
+            property="og:image:alt"
+            content="Concept render of a FUSE block above a cup of coffee"
+        />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
@@ -36,12 +39,14 @@
             crossorigin
         />
         <link rel="stylesheet" href="/css/fonts.css" />
-        <link rel="stylesheet" href="/css/style.css?v=coffee-1" />
+        <link rel="stylesheet" href="/css/style.css?v=studio-2" />
+        <link rel="stylesheet" href="/css/studio.css" />
         <link rel="stylesheet" href="/css/chat.css" />
         <link rel="stylesheet" href="/css/consent.css?v=20261212" />
         <script defer src="/js/consent-manager.js?v=20261212"></script>
         <script defer src="/js/analytics.js"></script>
         <script defer src="/js/main.js?v=coffee-1"></script>
+        <script defer src="/js/studio-loader.js"></script>
         <script defer src="/js/chat.js?v=20261212"></script>
         <script type="application/ld+json">
             {
@@ -58,7 +63,9 @@
         <a href="#main-content" class="skip-link">Skip to content</a>
         <header class="masthead">
             <div class="wrap bar">
-                <a class="wordmark" href="/" aria-label="FUSE Creatine home"><span>Fuse</span> Creatine</a>
+                <a class="wordmark" href="/" aria-label="FUSE Creatine home"
+                    ><span>Fuse</span> Creatine</a
+                >
                 <nav class="links" id="mobileMenu" aria-label="Main">
                     <a href="#product">The concept</a>
                     <a href="#science">Science</a>
@@ -101,12 +108,16 @@
                         height="1024"
                         fetchpriority="high"
                     />
+                    <div id="liveShot" aria-hidden="true">
+                        <img id="coffeePlate" width="1536" height="1024" alt="" />
+                        <div id="liveMount"></div>
+                    </div>
                 </div>
                 <div class="wrap introduction">
                     <h1 id="headline">Creatine<br />for <span>coffee.</span></h1>
                     <p>
-                        We’re developing a creatine block for your morning coffee. The goal is simple: the
-                        same taste, the same ritual.
+                        We’re developing a creatine block for your morning coffee. The goal is
+                        simple: the same taste, the same ritual.
                     </p>
                     <div class="actions">
                         <button class="update-button" data-updates aria-haspopup="dialog">
@@ -159,6 +170,20 @@
                         </svg>
                         Scroll to explore</a
                     >
+                    <button type="button" data-studio aria-haspopup="dialog">
+                        <svg
+                            class="icon"
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M12 2 21 7V17L12 22 3 17V7ZM3 7 12 12 21 7M12 12V22" /></svg
+                        >View in 3D
+                    </button>
                     <div class="gallery" role="group" aria-label="Product concept photos">
                         <button aria-label="Previous photo" id="previousPhoto">
                             <svg
@@ -198,11 +223,32 @@
                         <img
                             loading="lazy"
                             decoding="async"
-                            src="/assets/fuse-model.webp"
+                            src="/assets/models/block-480.webp"
+                            srcset="
+                                /assets/models/block-480.webp 480w,
+                                /assets/models/block-800.webp 800w
+                            "
+                            sizes="(max-width:820px) 230px, 26vw"
                             alt="Cream-coloured FUSE block with rounded edges and a debossed logo"
-                            width="768"
-                            height="775"
+                            width="480"
+                            height="480"
                         />
+                        <button type="button" data-studio aria-haspopup="dialog">
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path
+                                    d="M12 2 21 7V17L12 22 3 17V7ZM3 7 12 12 21 7M12 12V22"
+                                /></svg
+                            >View in 3D
+                        </button>
                     </figure>
                     <div>
                         <h2 id="conceptTitle">One small block.</h2>
@@ -224,9 +270,9 @@
                                 </svg>
                             </summary>
                             <p>
-                                We’re exploring a way to put creatine monohydrate into a single block. It
-                                needs to hold together in the pack and break apart in the cup. The images show
-                                the idea while we work on the formulation.
+                                We’re exploring a way to put creatine monohydrate into a single
+                                block. It needs to hold together in the pack and break apart in the
+                                cup. The images show the idea while we work on the formulation.
                             </p>
                         </details>
                         <details id="comparison">
@@ -247,9 +293,10 @@
                                 </svg>
                             </summary>
                             <p>
-                                With powder, you measure out a serving and stir it in. A pre-portioned block
-                                would take the scoop out of the routine. We still need to compare how much
-                                stirring each format needs and what settles at the bottom.
+                                With powder, you measure out a serving and stir it in. A
+                                pre-portioned block would take the scoop out of the routine. We
+                                still need to compare how much stirring each format needs and what
+                                settles at the bottom.
                             </p>
                         </details>
                         <details>
@@ -269,9 +316,10 @@
                                 </svg>
                             </summary>
                             <p>
-                                Published research covers creatine monohydrate. A block in hot coffee raises
-                                separate questions about stability, flavour and texture. We’ll need measured
-                                results from real cups before making those claims.
+                                Published research covers creatine monohydrate. A block in hot
+                                coffee raises separate questions about stability, flavour and
+                                texture. We’ll need measured results from real cups before making
+                                those claims.
                             </p>
                         </details>
                     </div>
@@ -281,8 +329,8 @@
                 <div class="science-head">
                     <h2 id="scienceTitle">The science</h2>
                     <p>
-                        Three questions shape the research. Our virtual lab simulates experiments to help
-                        decide what to test next.
+                        Three questions shape the research. Our virtual lab simulates experiments to
+                        help decide what to test next.
                     </p>
                     <a href="/research-lab"
                         >Research lab
@@ -301,24 +349,63 @@
                 </div>
                 <div class="questions">
                     <article>
+                        <img
+                            src="/assets/science/format-384.webp"
+                            srcset="
+                                /assets/science/format-384.webp 384w,
+                                /assets/science/format-720.webp 720w
+                            "
+                            sizes="(max-width:820px) 90vw, 26vw"
+                            alt=""
+                            width="720"
+                            height="720"
+                            decoding="async"
+                            loading="lazy"
+                        />
                         <h3>Formulation</h3>
                         <p>
-                            Can the block disperse evenly before the first sip? We want to measure the time it
-                            takes and the residue left behind.
+                            Can the block disperse evenly before the first sip? We want to measure
+                            the time it takes and the residue left behind.
                         </p>
                     </article>
                     <article>
+                        <img
+                            src="/assets/science/crema-384.webp"
+                            srcset="
+                                /assets/science/crema-384.webp 384w,
+                                /assets/science/crema-720.webp 720w
+                            "
+                            sizes="(max-width:820px) 90vw, 26vw"
+                            alt=""
+                            width="720"
+                            height="720"
+                            decoding="async"
+                            loading="lazy"
+                        />
                         <h3>Taste &amp; ritual</h3>
                         <p>
-                            Could you tell the cups apart? Blind tastings would compare flavour, aroma and
-                            texture with the same coffee served plain.
+                            Could you tell the cups apart? Blind tastings would compare flavour,
+                            aroma and texture with the same coffee served plain.
                         </p>
                     </article>
                     <article>
+                        <img
+                            src="/assets/science/temperature-384.webp"
+                            srcset="
+                                /assets/science/temperature-384.webp 384w,
+                                /assets/science/temperature-720.webp 720w
+                            "
+                            sizes="(max-width:820px) 90vw, 26vw"
+                            alt=""
+                            width="720"
+                            height="720"
+                            decoding="async"
+                            loading="lazy"
+                        />
                         <h3>Heat &amp; time</h3>
                         <p>
-                            How much creatine remains in the cup as it cools? Temperature, acidity and time
-                            all need to be measured together.
+                            How much creatine remains in the cup as it cools? Temperature, acidity
+                            and time all need to be measured together.
                         </p>
                     </article>
                 </div>
@@ -345,10 +432,12 @@
                                 >ISSN position stand on creatine</a
                             >
                             reviews the ingredient. The
-                            <a href="https://www.legislation.gov.uk/eur/2012/432/annex">authorised claim</a>
-                            for adults performing high intensity exercise is that creatine increases physical
-                            performance in successive bursts of short-term, high intensity exercise with a
-                            daily intake of 3 g.
+                            <a href="https://www.legislation.gov.uk/eur/2012/432/annex"
+                                >authorised claim</a
+                            >
+                            for adults performing high intensity exercise is that creatine increases
+                            physical performance in successive bursts of short-term, high intensity
+                            exercise with a daily intake of 3 g.
                         </p>
                         <div class="amount">
                             <label for="doseRange"
@@ -365,8 +454,8 @@
                                 aria-describedby="doseDesc"
                             />
                             <p id="doseDesc">
-                                <span id="concentration">12 g/l</span> if fully dissolved. This illustrates
-                                concentration only. The FUSE serving size is undecided.
+                                <span id="concentration">12 g/l</span> if fully dissolved. This
+                                illustrates concentration only. The FUSE serving size is undecided.
                             </p>
                         </div>
                     </div>
@@ -393,9 +482,9 @@
                                 </svg>
                             </summary>
                             <p>
-                                FUSE is a research project exploring a coffee-friendly format for creatine
-                                monohydrate. The block is a design concept, and its size and ingredients are
-                                still being worked out.
+                                FUSE is a research project exploring a coffee-friendly format for
+                                creatine monohydrate. The block is a design concept, and its size
+                                and ingredients are still being worked out.
                             </p>
                         </details>
                         <details>
@@ -415,8 +504,8 @@
                                 </svg>
                             </summary>
                             <p>
-                                Preserving the taste is the goal. We don’t yet have the blind tasting results
-                                needed to say how it compares with your regular cup.
+                                Preserving the taste is the goal. We don’t yet have the blind
+                                tasting results needed to say how it compares with your regular cup.
                             </p>
                         </details>
                         <details>
@@ -449,7 +538,9 @@
         </main>
         <footer class="wrap">
             <div class="bar">
-                <a class="wordmark" href="/" aria-label="FUSE Creatine home"><span>Fuse</span> Creatine</a>
+                <a class="wordmark" href="/" aria-label="FUSE Creatine home"
+                    ><span>Fuse</span> Creatine</a
+                >
                 <nav class="links" aria-label="Footer">
                     <a href="#product">The concept</a>
                     <a href="#science">Science</a>
@@ -537,9 +628,10 @@
                 <label class="permission">
                     <input type="checkbox" name="consentToContact" required />
                     <span
-                        >I agree to the <a href="/terms" target="_blank" rel="noopener">terms</a> and
-                        <a href="/privacy" target="_blank" rel="noopener">privacy policy</a> and want FUSE
-                        research updates by email.</span
+                        >I agree to the
+                        <a href="/terms" target="_blank" rel="noopener">terms</a> and
+                        <a href="/privacy" target="_blank" rel="noopener">privacy policy</a> and
+                        want FUSE research updates by email.</span
                     >
                 </label>
                 <p id="formError" role="alert"></p>
@@ -561,7 +653,10 @@
             </form>
             <div id="successMessage" tabindex="-1" hidden>
                 <h2 id="successTitle">You're on the list.</h2>
-                <p>Thanks for following FUSE. We’ll email you when we have research updates to share.</p>
+                <p>
+                    Thanks for following FUSE. We’ll email you when we have research updates to
+                    share.
+                </p>
                 <button id="share" class="update-button">
                     Share FUSE
                     <svg
@@ -688,5 +783,183 @@
                 </form>
             </dialog>
         </div>
+
+        <dialog id="blockStudio" aria-labelledby="studioTitle" aria-describedby="studioStatus">
+            <div class="studio-head">
+                <div>
+                    <div class="wordmark"><span>Fuse</span> Creatine</div>
+                    <h2 id="studioTitle">Product concept</h2>
+                </div>
+                <a href="/assets/models/block-3840.webp" download="FUSE-concept-4K.webp"
+                    ><svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M12 3V15 M7 10 12 15 17 10 M4 16V20H20V16" /></svg
+                    >4K still</a
+                >
+                <button
+                    type="button"
+                    id="closeStudio"
+                    aria-label="Close product viewer"
+                    title="Close product viewer"
+                >
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 5 19 19M19 5 5 19" />
+                    </svg>
+                </button>
+            </div>
+            <div id="studioStage">
+                <img
+                    alt="Studio render of the FUSE concept block"
+                    width="800"
+                    height="800"
+                    id="studioPoster"
+                />
+            </div>
+            <div class="studio-footer">
+                <p id="studioStatus" role="status">Loading the interactive model…</p>
+                <div id="studioControls" hidden>
+                    <div class="lighting" role="group" aria-label="Lighting">
+                        <button type="button" data-light="0" aria-pressed="true">Espresso</button>
+                        <button type="button" data-light="1" aria-pressed="false">Daylight</button>
+                    </div>
+                    <div class="spin-controls" role="group" aria-label="Angle">
+                        <button
+                            type="button"
+                            id="turnLeft"
+                            aria-label="Rotate left"
+                            title="Rotate left"
+                        >
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M14 5 7 12 14 19" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            id="playSpin"
+                            aria-label="Start rotation"
+                            aria-pressed="false"
+                        >
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M7 4 20 12 7 20Z" /></svg
+                            ><svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M8 5V19M16 5V19" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            id="turnRight"
+                            aria-label="Rotate right"
+                            title="Rotate right"
+                        >
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M10 5 17 12 10 19" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="zoom-controls" role="group" aria-label="View">
+                        <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M5 12H19" />
+                            </svg>
+                        </button>
+                        <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M5 12H19M12 5V19" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            id="resetPose"
+                            aria-label="Reset view"
+                            title="Reset view"
+                        >
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M4 10a8 8 0 1 1 2 8M4 4v6h6" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </dialog>
     </body>
 </html>

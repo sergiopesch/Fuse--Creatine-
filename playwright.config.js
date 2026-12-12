@@ -9,7 +9,10 @@ module.exports = defineConfig({
     use: {
         baseURL,
         reducedMotion: 'reduce',
-        launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH },
+        launchOptions: {
+            executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+            args: ['--enable-unsafe-swiftshader'],
+        },
     },
     projects: [
         { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },

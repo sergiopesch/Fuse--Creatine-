@@ -7,9 +7,9 @@
         <title>FUSE | Command Center - Secure Dashboard</title>
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
         <link rel="stylesheet" href="css/fonts.css" />
-        <link rel="stylesheet" href="css/console-base.css?v=20261212" />
+        <link rel="stylesheet" href="css/console-base.css?v=20261212b" />
         <link rel="stylesheet" href="css/dashboard.css?v=20261212" />
-        <link rel="stylesheet" href="css/biometric-gate.css?v=20261212" />
+        <link rel="stylesheet" href="css/biometric-gate.css?v=20261212b" />
         <link rel="stylesheet" href="css/consent.css?v=20261212" />
 
         <!-- Cookie Consent Manager -->
@@ -17,7 +17,16 @@
     </head>
     <body class="dashboard-page">
         <!-- Owner sign-in -->
-        <div class="biometric-gate" id="biometricGate" role="region" aria-labelledby="gateTitle">
+        <div class="biometric-gate" id="biometricGate" role="main" aria-labelledby="gateTitle">
+            <div class="access-header">
+                <a class="access-brand" href="/" aria-label="FUSE Creatine home">
+                    <span>FUSE</span> CREATINE
+                </a>
+                <nav aria-label="Dashboard navigation">
+                    <a href="/admin">Admin</a>
+                    <a href="/research-lab">Research Lab</a>
+                </nav>
+            </div>
             <div class="biometric-gate-content">
                 <!-- Premium Biometric Icon with Scanner Effects -->
                 <div class="biometric-icon-container" id="biometricIcon" aria-hidden="true">

@@ -10,7 +10,7 @@
     "test:integration": "node scripts/test-signup-integration.js",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "lint": "eslint js/ api/ scripts/dev.js scripts/build.js scripts/public-files.js scripts/test-signup-integration.js e2e/ playwright.config.js --ext .js",
+    "lint": "eslint js/ api/ graphics/ scripts/dev.js scripts/graphics.js scripts/build.js scripts/public-files.js scripts/test-signup-integration.js e2e/ playwright.config.js --ext .js",
     "lint:fix": "eslint js/ api/ --ext .js --fix",
     "ci": "npm run lint && npm run build && npm test -- --runInBand && npm run test:cli",
     "format": "prettier --write \"js/**/*.js\" \"api/**/*.js\"",
@@ -22,7 +22,8 @@
     "dev": "node --watch scripts/dev.js",
     "build": "node scripts/build.js",
     "test:cli": "npm run fuse:build && node --test cli/test/*.cjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "graphics": "node scripts/graphics.js"
   },
   "repository": {
     "type": "git",
@@ -47,11 +48,13 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66.0",
+    "esbuild": "0.28.2",
     "eslint": "^10.17.0",
     "express": "5.3.0",
     "globals": "^17.15.0",
     "jest": "^30.5.2",
-    "prettier": "^3.10.2"
+    "prettier": "^3.10.2",
+    "three": "0.187.0"
   },
   "private": true,
   "engines": {

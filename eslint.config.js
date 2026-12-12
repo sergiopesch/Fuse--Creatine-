@@ -2,7 +2,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
-    { ignores: ['dist/**', 'cli/dist/**', 'assets/**', '.vercel/**', 'coverage/**'] },
+    { ignores: ['dist/**', 'cli/dist/**', 'js/generated/**', 'assets/**', '.vercel/**', 'coverage/**'] },
     js.configs.recommended,
     {
         files: ['**/*.js'],
@@ -28,7 +28,7 @@ module.exports = [
             'no-case-declarations': 'warn',
         },
     },
-    { files: ['**/*.js'], ignores: ['js/**/*.js'], languageOptions: { globals: globals.node } },
+    { files: ['**/*.js'], ignores: ['js/**/*.js', 'graphics/**/*.js'], languageOptions: { globals: globals.node } },
     {
         files: ['js/**/*.js'],
         languageOptions: {
@@ -36,6 +36,7 @@ module.exports = [
             globals: { ...globals.browser, Chart: 'readonly' },
         },
     },
+    { files: ['graphics/**/*.js'], languageOptions: { sourceType: 'module', globals: globals.browser } },
     { files: ['e2e/*.js'], languageOptions: { globals: globals.browser } },
     { files: ['js/dashboard.js'], languageOptions: { globals: { BiometricAuth: 'readonly' } } },
     { files: ['js/*-auth.js'], languageOptions: { globals: { module: 'readonly' } } },

@@ -3,6 +3,7 @@ node_modules/
 dist/
 build/
 .vercel/
+js/generated/
 
 # Ignore generated files
 *.min.js

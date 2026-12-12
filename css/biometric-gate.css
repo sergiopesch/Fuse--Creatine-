@@ -7,7 +7,7 @@
 :root {
     /* FUSE Brand Colors */
     --gate-bg: #000000;
-    --gate-primary: #ff3b30;
+    --gate-primary: #ff4027;
     --gate-primary-light: #ff6961;
     --gate-primary-dark: #d70015;
     --gate-accent: #ff3b30;
@@ -32,9 +32,7 @@
     inset: 0;
     z-index: 500;
     display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    background: var(--gate-bg);
+    --access-image: url(../assets/fuse-coffee.webp);
     overflow-y: auto;
     overflow-x: hidden;
     padding: 2rem 1rem;
@@ -51,74 +49,18 @@
     pointer-events: none;
 }
 
-/* Film Grain Texture */
-.biometric-gate::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-    opacity: 0.03;
-    pointer-events: none;
-    z-index: 1;
-}
-
-/* Ambient Orb Effects */
-.biometric-gate::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background:
-        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(255, 59, 48, 0.12), transparent 50%),
-        radial-gradient(ellipse 50% 30% at 20% 90%, rgba(255, 59, 48, 0.06), transparent),
-        radial-gradient(ellipse 50% 30% at 80% 90%, rgba(255, 105, 97, 0.04), transparent);
-    pointer-events: none;
-}
-
-/* ============================================
-   GATE CONTENT CONTAINER
-   ============================================ */
-
 .biometric-gate-content {
-    position: relative;
-    z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 48px 40px;
-    max-width: 480px;
-    width: 92%;
-    margin: auto;
     text-align: center;
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid var(--gate-border);
-    border-radius: 32px;
-    backdrop-filter: blur(40px);
-    -webkit-backdrop-filter: blur(40px);
-    box-shadow:
-        0 40px 100px rgba(0, 0, 0, 0.5),
-        0 0 0 1px rgba(255, 255, 255, 0.03),
-        inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    flex-shrink: 0;
 }
 
-/* ============================================
-   FUSE LOGO BADGE
-   ============================================ */
-
-.biometric-gate-content::before {
-    content: 'FUSE';
-    position: absolute;
-    top: -14px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 14px;
-    letter-spacing: 0.2em;
-    color: var(--gate-text);
-    padding: 6px 20px;
-    background: var(--gate-bg);
-    border: 1px solid var(--gate-border);
-    border-radius: 100px;
+@media (min-width: 950px) {
+    .biometric-gate-content {
+        align-items: flex-start;
+        text-align: left;
+    }
 }
 
 /* ============================================
@@ -127,10 +69,9 @@
 
 .biometric-icon-container {
     position: relative;
-    width: 160px;
-    height: 160px;
-    margin-bottom: 32px;
-    margin-top: 12px;
+    width: 100px;
+    height: 100px;
+    margin-bottom: 20px;
 }
 
 /* Outer Ring - Pulsing */
@@ -157,7 +98,7 @@
 /* Middle Ring */
 .biometric-ring-middle {
     position: absolute;
-    inset: 16px;
+    inset: 9px;
     border-radius: 50%;
     border: 1px solid rgba(255, 59, 48, 0.25);
     animation: pulseRing 3s ease-in-out infinite;
@@ -167,7 +108,7 @@
 /* Inner Glass Circle */
 .biometric-icon-inner {
     position: absolute;
-    inset: 32px;
+    inset: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -184,8 +125,8 @@
 }
 
 .biometric-icon-inner svg {
-    width: 48px;
-    height: 48px;
+    width: 32px;
+    height: 32px;
     color: var(--gate-primary-light);
     transition: all 0.4s ease;
     filter: drop-shadow(0 0 12px rgba(255, 59, 48, 0.3));
@@ -260,7 +201,7 @@
 .scanning-line {
     position: absolute;
     left: 50%;
-    top: 32px;
+    top: 18px;
     width: 2px;
     height: 0;
     background: linear-gradient(180deg, transparent, var(--gate-primary), transparent);
@@ -278,15 +219,15 @@
     0%,
     100% {
         height: 0;
-        top: 32px;
+        top: 18px;
     }
     50% {
-        height: 96px;
-        top: 32px;
+        height: 64px;
+        top: 18px;
     }
     100% {
         height: 0;
-        top: 128px;
+        top: 82px;
     }
 }
 
@@ -324,22 +265,13 @@
    TEXT CONTENT
    ============================================ */
 
-.biometric-title {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 42px;
-    font-weight: 400;
-    letter-spacing: 0.15em;
-    color: var(--gate-text);
-    margin: 0 0 8px 0;
-}
-
 .biometric-title span.red {
     color: var(--gate-primary);
 }
 
 .biometric-subtitle {
-    font-size: 15px;
-    color: var(--gate-text-muted);
+    font-size: clamp(1rem, 1.35vw, 1.5rem);
+    color: #f6f1e9;
     margin: 0 0 6px 0;
     line-height: 1.6;
     font-weight: 400;
@@ -351,7 +283,7 @@
 }
 
 .biometric-message {
-    font-size: 14px;
+    font-size: clamp(0.95rem, 1.15vw, 1.25rem);
     color: var(--gate-text-subtle);
     margin: 0 0 24px 0;
 }
@@ -726,7 +658,7 @@
 
 .biometric-footer {
     display: flex;
-    justify-content: space-evenly;
+    justify-content: space-between;
     flex-wrap: wrap;
     margin-top: 18px;
     padding-top: 12px;
@@ -802,197 +734,14 @@
    RESPONSIVE
    ============================================ */
 
-/* Tablet and smaller */
-@media (max-width: 768px) {
-    .biometric-gate {
-        padding: 1.5rem 1rem;
-    }
-
-    .biometric-gate-content {
-        padding: 36px 32px;
-    }
-
+@media (max-height: 600px) {
     .biometric-icon-container {
-        width: 140px;
-        height: 140px;
-        margin-bottom: 24px;
+        display: none;
     }
 
-    .biometric-icon-inner {
-        inset: 28px;
-    }
-
-    .biometric-icon-inner svg {
-        width: 42px;
-        height: 42px;
-    }
-
-    .biometric-title {
-        font-size: 36px;
-    }
-}
-
-/* Mobile */
-@media (max-width: 599px) {
-    .biometric-gate {
-        padding: 1rem 0.75rem;
-    }
-
-    .biometric-gate-content {
-        padding: 32px 20px;
-        border-radius: 24px;
-        width: 96%;
-    }
-
-    .biometric-gate-content::before {
-        font-size: 12px;
-        padding: 5px 16px;
-        top: -12px;
-    }
-
-    .biometric-icon-container {
-        width: 120px;
-        height: 120px;
-        margin-bottom: 20px;
-        margin-top: 8px;
-    }
-
-    .biometric-icon-inner {
-        inset: 24px;
-    }
-
-    .biometric-icon-inner svg {
-        width: 36px;
-        height: 36px;
-    }
-
-    .biometric-title {
-        font-size: 28px;
-        margin-bottom: 6px;
-    }
-
-    .biometric-subtitle {
-        font-size: 13px;
-        line-height: 1.5;
-    }
-
-    .biometric-message {
-        font-size: 12px;
-        margin-bottom: 20px;
-    }
-
+    .biometric-message,
     .biometric-actions {
-        margin-top: 12px;
-    }
-
-    .btn-biometric {
-        padding: 14px 20px;
-        font-size: 14px;
-        min-height: 50px;
-    }
-
-    .biometric-footer {
-        margin-top: 24px;
-        padding-top: 20px;
-    }
-
-
-}
-
-/* Very small screens */
-@media (max-width: 380px) {
-    .biometric-gate-content {
-        padding: 28px 16px;
-    }
-
-    .biometric-icon-container {
-        width: 100px;
-        height: 100px;
-        margin-bottom: 16px;
-    }
-
-    .biometric-icon-inner {
-        inset: 20px;
-    }
-
-    .biometric-icon-inner svg {
-        width: 32px;
-        height: 32px;
-    }
-
-    .biometric-title {
-        font-size: 24px;
-    }
-
-    .biometric-subtitle {
-        font-size: 12px;
-    }
-
-    .btn-biometric {
-        padding: 12px 16px;
-        font-size: 13px;
-        min-height: 46px;
-    }
-}
-
-/* Landscape orientation on mobile - compact layout */
-@media (max-height: 500px) and (orientation: landscape) {
-    .biometric-gate {
-        padding: 1rem;
-    }
-
-    .biometric-gate-content {
-        padding: 24px 32px;
-        flex-direction: column;
-        justify-content: center;
-        max-width: 600px;
-    }
-
-    .biometric-icon-container {
-        width: 80px;
-        height: 80px;
-        margin-bottom: 0;
-        margin-right: 0;
-    }
-
-    .biometric-icon-inner {
-        inset: 16px;
-    }
-
-    .biometric-icon-inner svg {
-        width: 28px;
-        height: 28px;
-    }
-
-    .biometric-title {
-        font-size: 24px;
-        margin-bottom: 4px;
-    }
-
-    .biometric-subtitle {
-        font-size: 12px;
-    }
-
-    .biometric-message {
-        font-size: 11px;
-        margin-bottom: 12px;
-    }
-
-    .biometric-actions {
-        width: 100%;
-        margin-top: 8px;
-    }
-
-    .btn-biometric {
-        padding: 10px 20px;
-        min-height: 44px;
-        font-size: 13px;
-    }
-
-    .biometric-footer {
-        width: 100%;
-        margin-top: 16px;
-        padding-top: 12px;
+        margin-block: 6px;
     }
 }
 

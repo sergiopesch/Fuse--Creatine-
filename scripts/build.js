@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pages, directories, files } = require('./public-files');
 
+require('./graphics')();
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'dist', 'site');
 const entries = [...pages.map(page => page + '.html'), ...directories, ...files];

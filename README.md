@@ -17,11 +17,30 @@ You can explore the concept, the amount calculator, the built-in guide and the l
 
 | Path | What to expect |
 | --- | --- |
-| `/` | Product gallery, research questions, sources, FAQ, guide and email signup |
-| `/research-lab` | Temporary, interactive seven-agent simulation with pause, step and reset |
+| `/` | Concept gallery, 3D product viewer, research questions, sources, FAQ, guide and email signup |
+| `/research-lab` | Seven fictional agents in a 3D lab or 2D map with pause, step and reset |
 | `/privacy` and `/terms` | Data use, cookie settings and project terms |
 | `/admin` | Passkey sign-in, research signups, analytics and scheduled lab controls |
 | `/dashboard` | Owner sign-in, service status, synced agent totals and labelled sample data |
+
+## Product and lab graphics
+
+`npm run dev` and `npm run build` bundle the graphics automatically. After editing the source modules in [graphics/](graphics/), run `npm run graphics` to regenerate `js/generated/` and refresh the page.
+
+**View in 3D** opens the product viewer on desktop and mobile. Drag or use the arrow keys to rotate, use **+** and **−** to zoom, and press **Home** to reset. **4K still** downloads a 3840 × 3840 Cycles render. Live WebGL 2 resolution adapts to the screen. Without WebGL 2, the product still and interactive 2D lab map remain available.
+
+### Regenerating the models
+
+The site uses the included GLB models and WebP images. Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to replace the product model, stills and lab character models, then rebuild the site.
+
+```sh
+blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
+blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py -- --size 480
+blender -b -t 3 --factory-startup --python-exit-code 1 -P graphics/blender/team.py
+npm run build
+```
+
+The first command renders the 3840 and 800 px images. The second renders the small mobile image. The fictional portraits and illustrated research images are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
 
 ## Configure services
 

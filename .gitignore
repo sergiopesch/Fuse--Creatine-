@@ -61,3 +61,6 @@ skills/
 /test-results/
 /playwright-report/
 /queue/.write-lock/
+
+# Generated local Three.js bundles
+/js/generated/
