@@ -14,6 +14,7 @@ test('first visit stays within 500 kB and defers the model and chat', async ({ p
     expect(bytes).toBeGreaterThan(0);
     expect(bytes).toBeLessThan(500000);
     expect(requests).toContain('/assets/story/coffee.webp');
+    expect(requests.some(path => path.startsWith('/assets/science/'))).toBe(false);
     expect(requests.some(file => file.startsWith('/js/generated/') || file.endsWith('.glb'))).toBe(
         false
     );
@@ -25,6 +26,14 @@ test('first visit stays within 500 kB and defers the model and chat', async ({ p
         '/api/health',
     ]) {
         expect(requests).not.toContain(path);
+    }
+    for (const section of ['.questions', '.lab-entry']) {
+        await scrollToChapter(page, section);
+        const photos = page.locator(section + ' img');
+        await expect(photos).toHaveCount(section === '.questions' ? 3 : 1);
+        await expect
+            .poll(() => photos.evaluateAll(items => items.every(photo => photo.naturalWidth > 0)))
+            .toBe(true);
     }
 });
 

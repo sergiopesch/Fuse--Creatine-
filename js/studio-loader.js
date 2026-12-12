@@ -18,6 +18,20 @@
     const beans = Array.from(cup.querySelectorAll('.bean'));
     const lab = document.querySelector('.lab-entry');
     const labImage = lab.querySelector('img');
+    // Native lazy loading may fetch the entire page on a fast connection.
+    // Reserve image space in CSS, then request each file ahead of the reader.
+    const photos = new IntersectionObserver(
+        entries => {
+            for (const { target, isIntersecting } of entries) {
+                if (!isIntersecting) continue;
+                photos.unobserve(target);
+                if (target.dataset.srcset) target.srcset = target.dataset.srcset;
+                target.src = target.dataset.src;
+            }
+        },
+        { rootMargin: '950px 0px' }
+    );
+    document.querySelectorAll('img[data-src]').forEach(photo => photos.observe(photo));
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const phone = matchMedia('(max-width:820px)');
     const clamp = v => Math.max(0, Math.min(1, v));

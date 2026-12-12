@@ -309,6 +309,12 @@ h1,
 .questions h3 {
     font-size: clamp(30px, 3.24vw, 115px);
 }
+img[data-src]:not([src]) {
+    visibility: hidden;
+}
+img[data-src]:has(+ noscript img) {
+    display: none;
+}
 .questions img {
     display: block;
     width: 100%;
