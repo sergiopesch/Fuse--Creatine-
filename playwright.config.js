@@ -4,7 +4,10 @@ const baseURL = 'http://127.0.0.1:3199';
 
 module.exports = defineConfig({
     testDir: './e2e',
-    workers: 2,
+    // On hosted runners, avoid running the lab and homepage software
+    // renderers on the same CPUs at once. Surface failures on the commit.
+    workers: process.env.CI ? 1 : 2,
+    reporter: process.env.CI ? [['list'], ['github']] : 'list',
     forbidOnly: !!process.env.CI,
     use: {
         baseURL,

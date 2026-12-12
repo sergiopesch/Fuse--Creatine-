@@ -70,7 +70,7 @@ npm run test:browser
 ```
 
 - `npm run ci` lints JavaScript, builds the six-page site, runs Jest, compiles TypeScript and tests CLI operations in temporary workspaces.
-- Browser checks start a separate server on port 3199. They cover desktop and mobile Chromium, keyboard interactions, signup retry, consent, lab state, sign-in gates, page width and automated axe checks. To reuse installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`.
+- Browser checks start a separate server on port 3199. They cover desktop and mobile Chromium, keyboard interactions, signup retry, consent, lab state, sign-in gates, page width and automated axe checks. To reuse installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. CI uses one worker to avoid concurrent software rendering and annotates failed assertions on GitHub.
 - `npm run test:integration` writes a persistent synthetic signup. Run it only against an isolated test store with `RUN_SIGNUP_INTEGRATION=1` and a matching test `ADMIN_TOKEN` of at least 32 characters. The default target is loopback on port 3000. Remote staging requires an HTTPS `BASE_URL` and explicit `--allow-remote`.
 
 ## Team CLI
