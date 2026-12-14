@@ -406,6 +406,7 @@ test('the final recommendation plays in full and can be repeated without an extr
     const play = page.locator('#fullscreenPlayback');
     await expect(page.locator('#stepCount')).toHaveText('42 / 42');
     await expect(page.locator('#speaker')).toHaveText('Nina');
+    await expect(page.locator('#trialLine')).toHaveText('Repeat of B-402');
     await play.click();
     await page.clock.fastForward(4400);
     await expect(page.locator('#speaker')).toHaveText('Mira');

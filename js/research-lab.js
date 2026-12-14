@@ -195,7 +195,7 @@
 
     function settingChange(trial, batch) {
         const ref = referenceFor(batch);
-        if (trial.variable === 'repeat') return 'Repeat ' + ref.batchId;
+        if (trial.variable === 'repeat') return 'of ' + ref.batchId;
         if (!ref || !variables[trial.variable]) return 'B-400';
         const key = trial.variable;
         return ref[key] + ' → ' + batch[key] + variables[key];

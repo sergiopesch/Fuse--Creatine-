@@ -1392,7 +1392,13 @@ dialog::backdrop {
 .world-paused .monitor-head::before {
     background: #ffbc78;
 }
+.monitor-head:has(#completionLabel:not([hidden])) {
+    font-size: 0.74em;
+    letter-spacing: 0.04em;
+    gap: 0.46em;
+}
 #stepCount {
+    white-space: nowrap;
     border-left: 1px solid #ffffff69;
     padding-left: 0.7em;
     color: #eee4dc;
