@@ -374,15 +374,6 @@ export function mountBench(stage, onTime) {
     const ctx = canvas.getContext('2d', { alpha: true });
     const mist = thermal();
     const fluid = createFluid();
-    // The still pose can render while the server resolves the visitor’s
-    // last trial. Only an actual cue can start the clock or sound.
-    const opening = {
-        tick: 0,
-        phase: 0,
-        duration: 8.5,
-        trial: { stage: 'brief' },
-        batch: { temperatureC: 78, stirRateRpm: 580 },
-    };
     const run = { twist: 0, speed: 0, wave: 0 };
     let dragging = false,
         lastTouch = 0;
@@ -429,7 +420,9 @@ export function mountBench(stage, onTime) {
         invalidate();
     }
     function queue() {
-        if (!frame && active && !document.hidden) frame = requestAnimationFrame(draw);
+        // Let the compositor show the glass during the API read. Drawing a
+        // provisional scene here doubles the upload work on a cold start.
+        if (!frame && active && cue && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function invalidate() {
         dirty = true;
@@ -473,9 +466,9 @@ export function mountBench(stage, onTime) {
         }
         last = now;
         dirty = false;
-        const shot = cue || opening;
-        if (cue) onTime(shot.phase);
-        advance(run, shot, shot.phase, still);
+        const phase = cue.phase;
+        onTime(phase);
+        advance(run, cue, phase, still);
         const dt = playing && !still ? min(0.1, gap / 1000) : 0;
         run.twist += run.speed * dt;
         run.speed *= exp(-2.7 * dt);
@@ -560,7 +553,7 @@ export function mountBench(stage, onTime) {
                 'translateY(' + (diameter * (0.23 * sin(run.phase * 10) + 0.1)).toFixed(2) + 'px)';
         }
         soundAt(now);
-        if (cue && !mark && glass.naturalWidth && poster.naturalWidth && tongs?.naturalWidth) {
+        if (!mark && glass.naturalWidth && poster.naturalWidth && tongs?.naturalWidth) {
             performance.mark('bench-ready');
             mark = true;
         }
