@@ -1861,3 +1861,120 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
 #labNotebook #experimentMeta {
     color: #dbcbc0;
 }
+/* Match the campaign lockup and keep the camera switch beside the lens controls. */
+.world-logo svg {
+    color: var(--paper);
+}
+#sound {
+    gap: 0.54em;
+    margin-right: 1em;
+    justify-content: center;
+    min-width: 38px;
+}
+#sound svg {
+    width: 1.72em;
+    height: 1.4em;
+}
+#sound[aria-pressed='true'] svg {
+    color: #ff826a;
+}
+.world-header h1 {
+    letter-spacing: -0.035em;
+}
+#fullscreenPlayback,
+#stepOnce,
+#follow,
+#openNotebook,
+#replay {
+    border-radius: 4em;
+}
+.world-header #fullscreenPlayback svg {
+    color: inherit;
+}
+#director {
+    display: flex;
+    gap: 0.58em;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4em;
+}
+#director[aria-pressed='true'] {
+    background: var(--paper);
+    color: #130805;
+}
+#director:hover {
+    border-color: #ff755c;
+}
+#director svg {
+    width: 1.4em;
+    height: 1.4em;
+}
+.game-stage .experiment h2 {
+    font-weight: 560;
+    letter-spacing: -0.048em;
+}
+.game-stage .experiment,
+#inspection {
+    background: linear-gradient(127deg, #150f0bd9, #150906bd);
+    box-shadow: 0 10px 34px #15090627;
+    backdrop-filter: blur(24px);
+}
+@media (min-width: 1150px) and (min-height: 561px) {
+    .game-stage #director {
+        width: auto;
+        height: max(42px, 2.5em);
+        padding: 0 1.35em;
+        aspect-ratio: auto;
+    }
+}
+@media (max-width: 1149px), (max-height: 560px) {
+    #director span,
+    #sound span {
+        display: none;
+    }
+}
+@media (max-width: 720px) {
+    #sound {
+        margin-right: 0;
+    }
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 4px;
+    }
+    .game-stage .view-bar button {
+        width: clamp(32px, 9.5vw, 40px);
+    }
+    .game-stage #openNotebook {
+        padding-inline: 0.75em;
+    }
+}
+@media (max-width: 430px) {
+    #openNotebook svg {
+        display: none;
+    }
+    .game-stage .game-hud {
+        column-gap: 6px;
+    }
+}
+@media (max-width: 368px) {
+    .game-stage #openNotebook {
+        font-size: 12px;
+        padding-inline: 0.65em;
+    }
+    .world-header .world-logo svg {
+        width: 3.8em;
+    }
+    .world-header h1 {
+        font-size: 12px;
+    }
+    #stepOnce,
+    #fullscreenPlayback {
+        margin-left: 3px;
+    }
+    #sound {
+        min-width: 31px;
+    }
+    .world-header .back {
+        min-width: 23px;
+    }
+}

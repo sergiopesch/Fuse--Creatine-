@@ -6,6 +6,10 @@ Each decision follows: **Date | Decision | Rationale | Impact**
 
 ---
 
+## 2026-12-14 | Share the lab geometry across two camera paths
+
+The homepage uses a scroll-driven approach to the room. Loading it must never claim or advance an experiment. The full simulation has its own clock and a guided camera that visitors can take over at any moment. Preserve the image, 2D map and notebook fallbacks, and test manual control alongside the guided path.
+
 ## 2026-12-12 | Separate replays from simulation steps
 
 Visitors can follow the scientist leading each experiment or inspect a recorded batch. Wait for the room or fallback map before starting the clock. Suspend automatic steps during inspection and preserve the previous playback setting on exit. The replay uses the batch time to animate the same block seen on the homepage. It never submits results.
@@ -17,6 +21,10 @@ Use one moving block to connect the splash, powder close-up and view inside the 
 Give the simulated lab the full viewport so visitors can follow the agents at work. Let them select an agent for a close-up and open the **Lab notebook** drawer for controls and results. Camera changes, selection and notebook navigation must leave the visitor’s experiment intact.
 
 ---
+
+## 2026-12-14 | Share the lab geometry across two camera paths
+
+The homepage uses a scroll-driven approach to the room. Loading it must never claim or advance an experiment. The full simulation has its own clock and a guided camera that visitors can take over at any moment. Preserve the image, 2D map and notebook fallbacks, and test manual control alongside the guided path.
 
 ## 2026-12-12 | Separate Blender exports and live rendering
 

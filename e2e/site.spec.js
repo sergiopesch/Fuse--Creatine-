@@ -204,3 +204,19 @@ test('sign-in gates, viewport fit and WCAG checks across all pages', async ({ pa
         expect.soft(issues, url).toEqual([]);
     }
 });
+
+test('sound stays silent until requested and can be muted further down the page', async ({
+    page,
+}) => {
+    await page.goto('/');
+    const sound = page.locator('#sound');
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await sound.click();
+    await expect(sound).toHaveAccessibleName('Sound on');
+    await scrollToChapter(page, '#science');
+    await expect(sound).toBeInViewport();
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await page.reload();
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+});

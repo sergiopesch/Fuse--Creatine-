@@ -25,9 +25,9 @@ You can explore the concept, the amount calculator, the built-in guide and the l
 
 ## Explore the block and lab
 
-Scroll down the homepage to follow a single 3D block from the splash above the cup to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
+Scroll down the homepage to follow a single 3D block from a red-lit espresso wave to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
 
-Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the illustrated lab section. The room fills the screen, with London at sunset beyond the windows. Select an agent in the room or from the portrait strip for a close-up. Open **Lab notebook** to inspect the simulated experiment, then close the drawer to return to the room.
+Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. Let the **Director** camera move from the chamber to the current lead. Drag or zoom at any time to take over. Use **Sound off** to opt into the soundtrack for this tab. Select an agent in the room or from the portrait strip for a close-up. Open **Lab notebook** to inspect the simulated experiment, then close the drawer to return to the room.
 
 ### Working on the graphics
 
@@ -39,12 +39,11 @@ The site uses the included GLB models and WebP images. Only asset authors need B
 
 ```sh
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
-blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py -- --size 480
 blender -b -t 3 --factory-startup --python-exit-code 1 -P graphics/blender/team.py
 npm run build
 ```
 
-The first command renders the 3840 × 3840 and 800 × 800 px Cycles stills. The second renders the 480 px version. Live rendering adapts to the screen. Scene artwork and fictional portraits are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
+The first command renders square Cycles stills at 3840, 800 and 480 px. The second rebuilds the team, which references the portrait textures in the adjacent folder. Live rendering adapts to the screen. Scene artwork and fictional portraits are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
 
 ## Configure services
 

@@ -1,6 +1,6 @@
 # Branding Team — Current Context
 
-**Last Updated**: 2026-12-12
+**Last Updated**: 2026-12-14
 **Team Code**: BRD
 **Orchestration Mode**: manual
 
@@ -8,7 +8,7 @@
 
 The site presents the block as a design concept. Its appearance, dimensions and behaviour in coffee still need physical validation. Keep concept labels visible when reusing images. The lab’s six researchers and Pipette are fictional characters. Their AI portraits illustrate the simulation and must never be presented as staff photographs or endorsements.
 
-Follow one block from the dark cup and splash into a close-up over cream-coloured powder, then inside amber coffee. Keep the sequence legible in the illustrated version for reduced motion. The **Inside the lab** image introduces the sunset over London. In the full-screen lab, leave space for the animated agents and their names. Use the same red FUSE wordmark on both pages. Keep the experiment monitor clear of the team. Label batch replays as simulations. The cup illustration shows concentration if fully dissolved and offers no serving recommendation.
+Follow one block from a red-lit espresso wave into a close-up over cream-coloured powder, then inside amber coffee. Keep the sequence legible in the illustrated version for reduced motion. The **Inside the lab** approach introduces the sunset over London. In the full-screen lab, leave space for the animated agents and their names. Use an ivory wordmark on the dark headers and red on the lab wall and tablet inlay. Pair Inter with Instrument Serif italic for the final word of each campaign headline. Keep the experiment monitor clear of the team. Label batch replays as simulations. The cup illustration shows concentration if fully dissolved and offers no serving recommendation.
 
 Use [the square Cycles still](../../assets/models/block-3840.webp) for high-resolution artwork. The live scene adapts to the screen. The [research illustrations](../../assets/science/) and [portraits](../../assets/lab/portraits/) are separate from the [Blender exports](../../README.md#regenerating-the-models).
 

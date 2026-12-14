@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const { sin, cos, PI } = Math;
@@ -16,6 +17,8 @@ const stations = {
     pipette: [1.9, -0.61, -0.4, 1.05, -1.61, 9],
 };
 
+export const stationIds = Object.keys(stations);
+
 function makeSample(coffee) {
     const vessel = new THREE.Group();
     function layer(top, base, height, y, color) {
@@ -28,7 +31,14 @@ function makeSample(coffee) {
     }
     if (coffee) {
         layer(0.049, 0.035, 0.084, 0.003, 0xf3efdd);
-        layer(0.044, 0.041, 0.004, 0.045, 0x653312);
+        layer(0.046, 0.045, 0.004, 0.045, 0xce955c);
+        layer(0.042, 0.041, 0.002, 0.047, 0x653312);
+        const handle = new THREE.Mesh(
+            new THREE.TorusGeometry(0.022, 0.005, 6, 16),
+            vessel.children[0].material
+        );
+        handle.position.set(-0.047, 0.009, 0);
+        vessel.add(handle);
     } else {
         layer(0.021, 0.021, 0.149, 0.025, 0xcd7337);
         layer(0.022, 0.022, 0.052, 0.039, 0xf7d698);
@@ -44,10 +54,33 @@ function makeTablet(robot) {
     // Front and back share a single shell. A small strip graph reads from
     // the opposite side of the bench when the camera orbits behind the team.
     const shell = new THREE.Mesh(
-        new THREE.BoxGeometry(width, height, 0.019),
-        new THREE.MeshStandardMaterial({ color: 0x292b30, metalness: 0.47, roughness: 0.38 })
+        new RoundedBoxGeometry(width, height, 0.019, 2, 0.009),
+        new THREE.MeshStandardMaterial({ color: 0x403d3a, metalness: 0.42, roughness: 0.38 })
     );
     group.add(shell);
+    // The outward-facing case doubles as an engraved equipment tag.
+    const plate = document.createElement('canvas');
+    plate.width = 384;
+    plate.height = 128;
+    const ctx = plate.getContext('2d');
+    ctx.fillStyle = '#322f2d';
+    ctx.fillRect(0, 0, 384, 128);
+    ctx.fillStyle = '#ff4829';
+    ctx.textAlign = 'center';
+    ctx.font = 'italic 900 80px sans-serif';
+    ctx.fillText('FUSE', 192, 79);
+    ctx.fillStyle = '#f3e4d4';
+    ctx.font = 'bold 23px monospace';
+    ctx.fillText(robot ? 'SAMPLE RAIL' : 'FORMULATION', 192, 110);
+    const mark = new THREE.CanvasTexture(plate);
+    mark.colorSpace = THREE.SRGBColorSpace;
+    const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.161, 0.054),
+        new THREE.MeshBasicMaterial({ map: mark })
+    );
+    badge.position.z = -0.0096;
+    badge.rotation.y = PI;
+    group.add(badge);
     const display = new THREE.Mesh(
         new THREE.PlaneGeometry(width - 0.025, height - 0.025),
         new THREE.MeshBasicMaterial({ color: 0x28405a })
@@ -95,6 +128,7 @@ export function createScientist(model, room, id, index) {
     ]) {
         joints[joint] = model.getObjectByName(id + '_' + joint);
     }
+    const lids = model.getObjectByName(id + (robot ? '_eyes' : '_lids'));
     const spine = new THREE.Group();
     spine.position.y = robot ? 0 : 0.95;
     model.add(spine);
@@ -124,6 +158,17 @@ export function createScientist(model, room, id, index) {
         const breath = sin(time * 1.53 + phase);
         const check = smoothstep(cos(t * 0.82), -0.12, 0.84);
         const listen = smoothstep(cos(time * 0.69 + 1.58), -0.25, 0.63);
+        // Vary the interval across the team, closing more quickly than opening.
+        const beat = (t + 0.31 * sin(0.6 * t)) % (3.8 + index * 0.13);
+        const blink = smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23));
+        if (robot) {
+            lids.scale.y = 1 - 0.87 * blink;
+            lids.position.x = 0.011 * Math.tanh(3 * sin(t * 1.13));
+        } else if (lids) {
+            lids.visible = blink > 0.02;
+            lids.scale.y = Math.max(0.001, blink);
+            lids.position.z = 0.09 + 0.004 * (1 - blink);
+        }
         const nod = Math.max(0, sin(t * 2.4)) ** 5 * (speaking ? 0.105 : 0.051);
         let x = x0,
             z = z0,
@@ -162,11 +207,15 @@ export function createScientist(model, room, id, index) {
         spine.rotation.y = still * (0.048 * sin(t * 0.82) + (id === 'theo' ? 0.12 * listen : 0));
         spine.rotation.z = 0.018 * sin(t * 0.6);
         const focus = active ? 0.048 : 0;
+        // Raise a sample for inspection while stationary and return it to
+        // carrying height before walking. The gaze anticipates the hand.
+        const lift = sampling ? still * smoothstep(check, 0.34, 0.96) * (1 - attention) : 0;
+        const present = still * (active || speaking ? 0.82 : 0.36) * check;
         const headPitch = pair
             ? 0.345 - 0.255 * listen
             : robot
               ? 0.21 - 0.42 * check
-              : 0.19 + 0.23 * check;
+              : 0.19 + 0.23 * check - 0.21 * lift;
         const turn =
             id === 'mira'
                 ? -0.55 * listen
@@ -174,7 +223,7 @@ export function createScientist(model, room, id, index) {
                   ? 0.53 * listen
                   : robot
                     ? 0.31 * cos(time * 0.74)
-                    : 0.36 * sin(0.74 * t);
+                    : lerp(0.36 * sin(0.74 * t), -0.21, lift);
         // When selected, the worker turns from the apparatus and acknowledges the viewer.
         // Bound neck twist, letting the hips take the remainder of the turn.
         const toward = Math.atan2(sin(viewer - angle), cos(viewer - angle));
@@ -197,13 +246,13 @@ export function createScientist(model, room, id, index) {
             const work = smoothstep(sin(t * 1.58 + sign), -0.84, 0.8);
             let shoulder, elbow, yaw;
             if (holding) {
-                shoulder = (robot ? -0.58 : -0.29) + 0.035 * breath;
-                elbow = (robot ? -0.63 : -1.1) + 0.044 * sin(0.61 * t);
+                shoulder = (robot ? -0.58 : -0.29) + 0.035 * breath - 0.13 * present;
+                elbow = (robot ? -0.63 : -1.1) + 0.044 * sin(0.61 * t) - 0.21 * present;
                 yaw = -sign * (robot ? 0.22 : 0.186);
             } else if (sampling && sign < 0) {
-                shoulder = -0.28 - 0.27 * check;
-                elbow = -1.06 - 0.26 * check;
-                yaw = 0.24;
+                shoulder = -0.28 - 0.19 * lift;
+                elbow = -1.06 - 0.84 * lift;
+                yaw = 0.24 + 0.35 * lift;
             } else if (id === 'theo') {
                 // One hand marks a reading, the other relaxes between replies.
                 const indicate = (sign > 0 ? 0.27 : 1) * (speaking ? 0.85 : 0.43 + 0.44 * work);
@@ -211,7 +260,10 @@ export function createScientist(model, room, id, index) {
                 elbow = -0.56 - 0.64 * indicate + 0.07 * sin(t * 3.2);
                 yaw = -0.23 * sign + 0.15 * listen;
             } else {
-                shoulder = -0.24 - 0.36 * work - 0.045 * breath;
+                // Operators make a short input, then rest while the
+                // reading settles. Stagger left and right grips.
+                const press = still * Math.max(0, sin(t * 2.1 + sign)) ** 8;
+                shoulder = -0.24 - 0.36 * work - 0.045 * breath - 0.13 * press;
                 elbow = -0.75 - 0.17 * check + 0.1 * sin(t * 2.64 + sign);
                 yaw = -sign * (0.095 + 0.23 * work);
             }
@@ -224,6 +276,8 @@ export function createScientist(model, room, id, index) {
         if (vessel) {
             const grip = palmLocal.set(id === 'ava' ? 0.05 : 0.017, -0.353, 0.12);
             vessel.position.copy(model.worldToLocal(joints.forearmR.localToWorld(grip)));
+            // Coffee stays level. The capped sample can turn in the light.
+            if (id === 'jules') vessel.rotation.z = 0.31 * lift * sin(2.3 * t);
         }
         if (tablet) {
             // Centre the device between the actual moving hand joints.
@@ -233,7 +287,12 @@ export function createScientist(model, room, id, index) {
                 tablet.position.add(model.worldToLocal(arm.localToWorld(palmLocal)));
             }
             tablet.position.multiplyScalar(0.5);
-            tablet.rotation.set(-0.84 + 0.035 * breath, PI, 0, 'YXZ');
+            tablet.rotation.set(
+                -0.84 + 0.035 * breath + 0.34 * present,
+                PI + spine.rotation.y,
+                0,
+                'YXZ'
+            );
         }
     }
     return { id, model, height, pose };

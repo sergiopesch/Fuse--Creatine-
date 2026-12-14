@@ -76,6 +76,8 @@
         els.labWorld.classList.remove('has-cover');
         els.labWorld.classList.toggle('has-scene', threeD);
         els.viewControls.hidden = els.cameraActions.hidden = !threeD;
+        $('director').hidden = !threeD || reducedMotion.matches;
+        if (!threeD && els.labScene.dataset.camera === 'tour') scene?.view('home');
         els.modeButton.hidden = !scene;
         $('inspect').hidden = !threeD || !state.data?.batchResults?.length;
         els.modeButton.textContent = threeD ? '2D map' : '3D lab';
@@ -116,6 +118,9 @@
             scene = await mountLab(els.labScene, Array.from(els.agentLayer.children), fallback);
             updateScene();
             setView(true);
+            if (state.isRunning && els.agentFocus.hidden && !reducedMotion.matches) {
+                scene.view('tour');
+            }
             scheduleTick();
         } catch (error) {
             console.warn('[Lab view]', error.message);
@@ -305,6 +310,16 @@
 
     function bindView() {
         bindMonitor();
+        const director = $('director');
+        els.labScene.addEventListener('labcamera', ({ detail }) => {
+            director.setAttribute('aria-pressed', String(detail.mode === 'tour'));
+        });
+        director.addEventListener('click', () => {
+            const active = els.labScene.dataset.camera === 'tour';
+            setFollowing(false);
+            els.agentFocus.hidden = true;
+            scene?.view(active ? 'home' : 'tour');
+        });
         els.fullscreenPlayback.addEventListener('click', () => els.toggleWorld.click());
         els.modeButton.addEventListener('click', () =>
             setView(!els.labWorld.classList.contains('has-scene'))
@@ -1153,6 +1168,7 @@
         }
         document.addEventListener('visibilitychange', scheduleTick);
         reducedMotion.addEventListener('change', event => {
+            $('director').hidden = event.matches || !els.labWorld.classList.contains('has-scene');
             if (!event.matches) return;
             stopReplay();
             state.isRunning = false;

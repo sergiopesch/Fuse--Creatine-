@@ -56,6 +56,41 @@
         const s = clamp((t - start) / (end - start));
         return s * s * (3 - 2 * s);
     }
+    let preview;
+    async function preparePreview() {
+        if (
+            media.matches ||
+            !renderer ||
+            !renderer.hardware ||
+            navigator.connection?.saveData ||
+            (navigator.deviceMemory && navigator.deviceMemory < 4)
+        )
+            return;
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-hidden', 'true');
+        function fallbackToPhoto() {
+            lab.classList.remove('ready');
+            preview = null;
+            canvas.remove();
+        }
+        try {
+            const { mountLab } = await import('/js/generated/lab.js');
+            lab.prepend(canvas);
+            preview = await mountLab(canvas, null, fallbackToPhoto);
+            if (!preview) return fallbackToPhoto();
+            schedule();
+        } catch {
+            fallbackToPhoto();
+        }
+    }
+    const approachLab = new IntersectionObserver(
+        ([entry]) => {
+            if (!entry.isIntersecting) return;
+            approachLab.disconnect();
+            preparePreview();
+        },
+        { rootMargin: '105% 0px' }
+    );
     let frame,
         geometry,
         renderer,
@@ -68,7 +103,7 @@
         const specimen = select('.specimen').getBoundingClientRect();
         const start = product.getBoundingClientRect();
         const closeSize = phone.matches
-            ? Math.min(width * 0.89, specimen.height * 1.41)
+            ? Math.min(width * 0.96, specimen.height * 1.41)
             : Math.min(width * 0.6, height * 1.09);
         geometry = {
             width,
@@ -77,7 +112,7 @@
             closeSize,
             x: flight.offsetLeft,
             y: flight.offsetTop,
-            endX: phone.matches ? width * 0.5 : width * 0.275,
+            endX: phone.matches ? width * 0.5 : width * 0.26,
             endY: phone.matches ? specimen.top - start.top + specimen.height * 0.5 : height * 0.476,
         };
         renderer?.resize(closeSize);
@@ -100,11 +135,34 @@
             .then(module => module.createStudio(flight, showIllustration))
             .then(view => {
                 renderer = view;
+                approachLab.observe(lab);
                 measure();
             })
             .catch(showIllustration);
     }
-    function render() {
+    let aimX = 0,
+        aimY = 0,
+        targetX = 0,
+        targetY = 0;
+    function centre() {
+        targetX = targetY = 0;
+        schedule();
+    }
+    // Parallax is decorative. Native scrolling and keyboard controls own navigation.
+    window.addEventListener(
+        'pointermove',
+        e => {
+            if (media.matches || e.pointerType !== 'mouse' || scrollY > innerHeight * 2) return;
+            targetX = (e.clientX / innerWidth) * 2 - 1;
+            targetY = (e.clientY / innerHeight) * 2 - 1;
+            schedule();
+        },
+        { passive: true }
+    );
+    document.documentElement.addEventListener('pointerleave', centre);
+    let travel = 0,
+        lastPaint = 0;
+    function render(now) {
         frame = 0;
         const first = product.getBoundingClientRect().top;
         const second = science.getBoundingClientRect().top;
@@ -117,31 +175,72 @@
             'scaleX(' +
             clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) +
             ')';
+        document.body.classList.toggle('away', scrollY > height * 0.05);
         if (media.matches) return;
         if (labTop < innerHeight && labTop > -lab.offsetHeight) {
             const position = (innerHeight - labTop) / (innerHeight + lab.offsetHeight);
-            labImage.style.transform = 'translateY(' + (position - 0.5) * 14 + '%)';
+            if (preview) {
+                preview.seek(position);
+                lab.classList.add('ready');
+            }
+            labImage.style.transform =
+                'translateY(' +
+                (position - 0.5) * 14 +
+                '%) scale(' +
+                (1 + 0.36 * (1 - position) ** 2) +
+                ')';
         }
         if (second < -height || document.hidden) return;
         // Each travel leg occupies the final viewport before its destination.
         // Expanding the disclosures therefore extends the stop at the specimen.
-        const progress = clamp(1 - first / height);
-        const dive = clamp(1 - second / height);
+        // Dampen wheel notches without intercepting scroll or delaying anchor jumps.
+        const target = clamp(1 - first / height) + clamp(1 - second / height);
+        const dt = Math.min(90, now - lastPaint);
+        lastPaint = now;
+        const gap = target - travel;
+        travel =
+            Math.abs(gap) >= 0.39 || Math.abs(gap) < 0.002 || target === 0 || target === 2
+                ? target
+                : target - gap * Math.exp(-dt / 46);
+        if (travel !== target) schedule();
+        const progress = Math.min(travel, 1);
+        const dive = Math.max(0, travel - 1);
         const turn = smooth(0.03, 0.97, progress);
         const sink = smooth(0.03, 0.99, dive);
-        const light = smooth(0.29, 0.74, progress);
+        const light = smooth(0.27, 0.78, progress);
         const amber = smooth(0.18, 0.68, dive);
-        const dissolve = smooth(0.33, 0.9, dive);
+        const dissolve = smooth(0.22, 0.91, dive);
         const arc = Math.sin(turn * Math.PI);
         const wave = Math.sin(sink * Math.PI);
         const handheld = phone.matches;
 
         if (progress > 0) enhance();
-        cup.style.transform = 'scale(' + (1 + 0.4 * turn) + ') translateY(' + -turn * 11 + '%)';
+        const damp = (from, to) =>
+            Math.abs(to - from) < 0.005 ? to : to - (to - from) * Math.exp(-dt / 72);
+        aimX = damp(aimX, targetX);
+        aimY = damp(aimY, targetY);
+        if (aimX !== targetX || aimY !== targetY) schedule();
+        cup.style.transform =
+            'scale(' +
+            (1 + 0.72 * turn) +
+            ') rotate(' +
+            turn * 22 +
+            'deg) translateY(' +
+            -turn * 11 +
+            '%)';
         beans.forEach((bean, i) => {
             const depth = [25, 32, 18, 61][i];
             bean.style.transform =
-                'translateY(' + -turn * depth + 'vh) rotate(' + turn * depth * 5 + 'deg)';
+                'translate(' +
+                aimX * depth * -0.6 +
+                'px,' +
+                aimY * depth * -0.62 +
+                'px) ' +
+                'translateY(' +
+                -turn * depth +
+                'vh) rotate(' +
+                turn * depth * 5 +
+                'deg)';
         });
         reveal(paper, light, '37% 43%');
         firstCaption.style.opacity =
@@ -160,8 +259,10 @@
         const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
         const lift = (endY - y) * turn - arc * height * 0.045 + offset;
         const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
-        const size = heroSize + (closeSize - heroSize) * turn;
-        const scale = (size / heroSize) * (1 + 0.13 * arc - 0.29 * sink);
+        // Ease into the close-up without overshooting on the narrow portrait stage.
+        const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
+        const size = heroSize + (closeSize - heroSize) * zoom;
+        const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
         flight.style.transform =
             'translate3d(' +
             (toLeft + slide) +
@@ -170,12 +271,12 @@
             'px,0) scale(' +
             scale +
             ')';
-        fallback.style.transform = 'rotate(' + (turn * 360 - 35 * sink) + 'deg)';
+        fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
         fallback.style.opacity = 1 - dissolve;
         // Keep text fully legible on each photograph. Never hide a focused link.
         const heroFade = 1 - smooth(0.06, 0.4, progress);
         const productFade = smooth(0.59, 0.84, progress) * (1 - smooth(0.05, 0.39, dive));
-        const scienceFade = smooth(0.55, 0.82, dive);
+        const scienceFade = smooth(0.64, 0.87, dive);
         intro.style.opacity = heroFade;
         down.style.opacity = 1 - smooth(0, 0.15, progress);
         formula.style.opacity = productFade;
@@ -187,12 +288,14 @@
         ]) {
             el.style.pointerEvents = opacity < 0.08 ? 'none' : '';
         }
-        if (renderer && renderer.paint(turn, sink, dissolve)) flight.classList.add('lit');
+        if (renderer && renderer.paint(turn, sink, dissolve, aimX, aimY))
+            flight.classList.add('lit');
     }
     function schedule() {
         if (!frame) frame = requestAnimationFrame(render);
     }
     function mode() {
+        lastPaint = 0;
         story.classList.toggle('moving', !media.matches);
         if (media.matches) {
             for (const node of [
@@ -207,11 +310,14 @@
                 shadow,
                 fallback,
                 labImage,
+                firstCaption,
+                secondCaption,
                 ...beans,
             ]) {
                 node.removeAttribute('style');
             }
             flight.classList.remove('lit');
+            lab.classList.remove('ready');
         }
         measure();
     }
@@ -250,7 +356,7 @@
     window.addEventListener('load', () => setTimeout(enhance, 650), { once: true });
 })();
 
-// Backlit vapour and airborne droplets rise from the rim in separate depth planes.
+// Backlit mist and fine airborne droplets sweep around the splash.
 // Only the small transparent overlay animates while the WebGL model is stationary.
 (() => {
     const canvas = document.getElementById('aroma');
@@ -274,8 +380,8 @@
                 const f = (j / 44 + t * 0.12 + i * 0.09) % 1;
                 const y = 445 - f * 415;
                 const x =
-                    121 +
-                    151 * i +
+                    335 +
+                    89 * i +
                     Math.sin(5 * f + 1.3 * t + i * 2.1) * 30 +
                     26 * Math.sin(f * 10 - t * 0.84 + i);
                 ctx.save();
@@ -290,7 +396,7 @@
         }
         for (let i = 1; i <= 46; i++) {
             const f = (i * 0.618 + t * (0.13 + (i % 5) * 0.046)) % 1;
-            const x = 366 + Math.sin(7 * i) * (162 + 134 * f);
+            const x = 495 + Math.sin(7 * i) * (144 + 76 * f);
             const y = 443 - (236 + 147 * Math.cos(i)) * 4 * f * (1 - f);
             const size = 0.72 + (i % 7) ** 2 * 0.055;
             ctx.globalAlpha = Math.sin(f * Math.PI) * 0.85;

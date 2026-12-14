@@ -19,13 +19,21 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 ### Homepage
 
-Scroll position drives one block through three scenes. It moves from the splash above the cup into a close-up over cream-coloured powder, then beneath the surface of the amber coffee. The illustrated sequence keeps the story readable with reduced motion or without WebGL 2. The **Enter the lab** button in the lab preview links to `/research-lab`.
+Scroll position drives one block through three scenes. It moves from an espresso wave into a close-up over cream-coloured powder, then beneath the surface of the amber coffee. The illustrated sequence keeps the story readable with reduced motion or without WebGL 2. The **Enter the lab** button in the lab preview links to `/research-lab`.
 
 [Blender](../graphics/blender/block.py) exports `assets/models/fuse.glb` before applying Cycles materials to render transparent WebP stills. The 3840 × 3840 image is a source asset. The live scene loads dynamically and adapts its rendering resolution to the device.
+
+The tablet mesh is shared with the chamber. The die depth in the Blender source and the stamp occlusion range in `graphics/mineral.js` must match. In `graphics/studio.js`, 15,400 grains use deterministic seeds and a moving dissolution front. Wheel movement is smoothed for 46 ms without intercepting native scroll. Larger jumps, including navigation links, immediately synchronise to the page.
+
+The **Inside the lab** section requests the room as the visitor approaches it. The label-free mount in `graphics/lab.js` receives its camera position and character animation time from the page. It creates no guest session and sends no simulation requests. It uses the existing image when saving data, using software graphics, missing WebGL 2, preferring reduced motion, reporting under 4 GB of device memory or losing the rendering context.
+
+`js/sound.js` synthesises sound locally after opt-in. The choice is scoped to the tab and the browser may require another gesture after navigation. Hiding the tab suspends playback.
 
 ### Research lab
 
 `graphics/lab-room.js` combines the architecture and atmosphere modules to build a full-viewport room overlooking London at sunset. `graphics/lab.js` animates the seven fictional agents from [the team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the separate AI portraits in `assets/lab/portraits/`.
+
+The GLB uses the existing fictional portraits as textures via relative paths. Ship the `portraits` directory with `team.glb`. The **Director** view in `graphics/lab-director.js` moves from room to chamber to researcher over a 25.5-second loop. It locks the subject for the duration of the close-up. **Follow** instead switches with the experiment lead. Manual camera input exits the tour. Reduced motion disables it. A depth texture drives the lens blur on compatible GPUs. Software devices bypass that pass.
 
 The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
 
@@ -40,7 +48,8 @@ Run [the browser suite](../README.md#check-a-change), then check these interacti
 1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**.
 2. Pause the simulation, focus an agent and open the notebook. Move between tabs, close with Escape and check that focus returns to the opener. Check that the selected agent and paused step survive switching views.
 3. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
-4. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
+4. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
+5. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 

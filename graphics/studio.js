@@ -2,17 +2,29 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { finishBlock } from './mineral.js';
 
-// A deterministic cloud of airborne crystals. Scrubbing back assembles the same grains.
+// Seed grains throughout the rounded tablet. Each grain stays in tablet space
+// until the liquid front in mineral.js reaches it, then follows a curling wake.
+// This keeps the breakup reversible even when the visitor jumps chapters.
 function crystals() {
-    const count = 3200;
+    const count = 15400;
     const positions = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 3);
     let state = 7745;
     const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let i = 0; i < count; i++) {
-        const a = random() * Math.PI * 2;
-        const d = Math.sqrt(random()) * 1.32;
-        positions.set([Math.cos(a) * d, Math.sin(a) * d, random() * 2.55 - 1], i * 3);
+        const x = random() * 2 - 1,
+            y = random() * 2 - 1,
+            z = (random() - 0.5) * 0.89;
+        const radius = Math.hypot(
+            Math.max(0, Math.abs(x) - 0.705),
+            Math.max(0, Math.abs(y) - 0.705),
+            Math.max(0, Math.abs(z) - 0.155)
+        );
+        if (radius > 0.295) {
+            i--;
+            continue;
+        }
+        positions.set([x, y, z], i * 3);
         seeds.set([random(), random(), random()], i * 3);
     }
     const geometry = new THREE.BufferGeometry();
@@ -21,37 +33,107 @@ function crystals() {
     const material = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { travel: { value: 0 }, dissolution: { value: 0 }, resolution: { value: 1 } },
+        uniforms: {
+            spin: { value: new THREE.Matrix3() },
+            travel: { value: 0 },
+            dissolution: { value: 0 },
+            resolution: { value: 1 },
+        },
         vertexShader: `
             attribute vec3 seed;
+            uniform mat3 spin;
             uniform float travel,dissolution,resolution;
             varying float alpha;
             varying vec3 tone;
             void main() {
-                vec3 p=position;
-                float t=travel+1.45*dissolution;
-                float theta=(seed.x-.5)*t*4.;
-                p.xy=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*p.xy;
-                p.xy*=1.+.48*dissolution;
-                p.y+=(seed.z-.45)*dissolution*1.6;
-                float edge=1.-smoothstep(1.35,1.65,length(p.xy));
-                float activeCloud=mix(step(.62,seed.y),1.,smoothstep(.05,.41,dissolution));
-                alpha=edge*activeCloud*(.29+.68*seed.z)*(1.-smoothstep(.58,1.,dissolution));
-                tone=mix(vec3(.89,.43,.11),vec3(1.,.97,.81),seed.z);
-                gl_PointSize=max(1.,resolution*(.001+pow(seed.x,9.)*.008));
+                vec3 p=spin*position;
+                float age=1.5*dissolution-.55-(.50+.32*position.y+.06*position.x)+.28*seed.z;
+                float t=max(0.,age);
+                float a=seed.x*6.28318;
+                float weight=pow(seed.y,4.);
+                // Turbulence carries fine crystals upwards while larger pieces settle.
+                float push=sqrt(t)*(.22+seed.z);
+                p+=vec3(cos(a),.67*sin(a),seed.z-.38)*push;
+                p.x+=t*(.48+sin(4.*p.y+3.*t));
+                p.y+=t*(.82-1.78*weight+cos(3.4*p.x+6.*t)*.45);
+                p.z+=t*(seed.y-.25);
+                alpha=smoothstep(-.015,.038,age)*(1.-smoothstep(.32,.78,t));
+                tone=mix(vec3(1.,.56,.21),vec3(1.,.988,.921),seed.z);
+                // A separate small fraction of loose dust catches light in the dry shot.
+                if(seed.x<.068 && dissolution<.44){
+                    float f=travel*2.2+seed.z*6.28318;
+                    p=vec3(cos(f),sin(f),seed.y-.18)*(1.045+seed.y*.73);
+                    p.z+=.18*sin(9.*seed.z);
+                    alpha=(.27+.6*seed.z)*smoothstep(.02,.41,travel)*(1.-smoothstep(.19,.44,dissolution));
+                }
+                alpha*=1.-smoothstep(1.33,1.68,max(abs(p.x),abs(p.y)));
+                alpha*=1.-smoothstep(.82,1.,dissolution);
+                gl_PointSize=max(1.,resolution*(.0016+.012*weight*weight));
                 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+                if(alpha<.003) gl_Position=vec4(3.,3.,3.,1.);
             }
         `,
         fragmentShader: `
             varying float alpha;
             varying vec3 tone;
             void main(){
-                float d=length(gl_PointCoord-.5);
-                gl_FragColor=vec4(tone,alpha*(1.-smoothstep(.18,.50,d)));
+                vec2 uv=gl_PointCoord*2.-1.;
+                float d=length(uv);
+                float edge=1.-smoothstep(.44,1.,d);
+                gl_FragColor=vec4(tone*(.89-.33*uv.y-.10*uv.x),alpha*edge);
             }
         `,
     });
     return new THREE.Points(geometry, material);
+}
+
+// The small glossy beads live in world space so they can pass both in front of
+// and behind the block. Shade each sphere analytically in the point sprite.
+function droplets() {
+    const points = new Float32Array(126 * 3);
+    for (let i = 0; i < points.length; i++)
+        points[i] = ((i + 5) * 0.75487766624669 + Math.sin(i * 7.8) * 0.38 + 1) % 1;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(points, 3));
+    const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { travel: { value: 0 }, sink: { value: 0 }, resolution: { value: 1 } },
+        vertexShader: `
+            uniform float travel,sink,resolution;
+            varying float opacity, depth;
+            void main() {
+                depth=position.y;
+                float angle=6.28318*position.x+travel*(depth-.48)*5.+sink*2.;
+                float r=1.05+.54*position.z;
+                vec3 p=vec3(cos(angle)*r,sin(angle)*r,(depth-.5)*3.35);
+                p.y+=(.54+depth)*sink-2.2*travel*(1.-sink);
+                p.x+=.15*depth*sin(6.*travel);
+                p.xy+=vec2(.19,.03)*(depth-.5);
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+                gl_PointSize=max(2.,resolution*(.003+.05*pow(depth,5.))*(.31+.79*position.x));
+                opacity=1.-smoothstep(1.43,1.67,max(abs(p.x),abs(p.y)));
+                opacity*=1.-smoothstep(.07,.42,travel)+smoothstep(.23,.57,sink)*(1.-smoothstep(.72,1.,sink));
+            }
+        `,
+        fragmentShader: `
+            varying float opacity, depth;
+            void main(){
+                vec2 p=2.*gl_PointCoord-1.;
+                float r=length(p);
+                if(r>=1.)discard;
+                vec3 n=vec3(p,sqrt(1.-r*r));
+                vec3 sun=normalize(vec3(.45,-.62,.6));
+                float edge=pow(r,4.);
+                float glint=pow(max(0.,dot(n,sun)),17.)+pow(max(0.,dot(n,vec3(-.84,.21,.5))),44.);
+                float caustic=smoothstep(.42,.91,dot(n,vec3(-.4,.87,.2)));
+                vec3 coffee=vec3(.15,.023,.003)+vec3(.95,.375,.057)*(caustic+.65*edge);
+                coffee+=vec3(2.,1.78,1.5)*glint;
+                gl_FragColor=vec4(coffee,opacity*(.75+.25*edge)*(1.-smoothstep(.79,1.,r)));
+            }
+        `,
+    });
+    return new THREE.Points(geom, material);
 }
 
 export async function createStudio(mount, onFailure) {
@@ -73,7 +155,8 @@ export async function createStudio(mount, onFailure) {
     const block = file.scene;
     const light = finishBlock(block);
     const dust = crystals();
-    scene.add(block, dust);
+    const beads = droplets();
+    scene.add(block, dust, beads);
     let lost = false;
     const lose = () => {
         lost = true;
@@ -84,31 +167,43 @@ export async function createStudio(mount, onFailure) {
     renderer.debug.onShaderError = lose;
     canvas.addEventListener('webglcontextlost', lose, { once: true });
     mount.append(canvas);
-    let lastTurn, lastSink;
+    let lastTurn, lastSink, lastX, lastY;
     function resize(size) {
         const edge = Math.round(Math.min(2048, size * Math.min(2, window.devicePixelRatio)));
         if (!edge || canvas.width === edge) return;
         renderer.setSize(edge, edge, false);
         dust.material.uniforms.resolution.value = edge;
+        beads.material.uniforms.resolution.value = edge;
         lastTurn = null;
     }
-    function paint(turn, sink, dissolve) {
+    function paint(turn, sink, dissolve, aimX, aimY) {
         if (lost) return false;
-        if (turn === lastTurn && sink === lastSink) return true;
+        if (turn === lastTurn && sink === lastSink && lastX === aimX && lastY === aimY) return true;
+        lastX = aimX;
+        lastY = aimY;
         lastTurn = turn;
         lastSink = sink;
         const spin = Math.sin(turn * Math.PI);
         block.rotation.set(
-            0.13 + 0.18 * turn + 0.58 * spin - 0.73 * sink,
-            0.32 + turn * (Math.PI * 2 - 0.58) - 1.4 * sink,
-            0.34 - 0.07 * turn - 0.54 * spin - 0.83 * sink,
+            -0.34 + 0.61 * turn + 0.42 * spin - 0.56 * sink + aimY * 0.23,
+            -0.46 + 0.85 * turn + 0.31 * spin - 1.24 * sink + aimX * 0.32,
+            0.29 - 0.51 * turn - 0.14 * spin + 0.9 * sink,
             'ZXY'
         );
         light(turn, dissolve);
+        dust.visible = turn > 0.02 && dissolve < 1;
+        beads.visible = turn < 0.42 || (sink > 0.23 && sink < 1);
+        beads.material.uniforms.travel.value = turn;
+        beads.material.uniforms.sink.value = sink;
+        dust.material.uniforms.spin.value.setFromMatrix4(block.matrix);
         dust.material.uniforms.travel.value = turn;
         dust.material.uniforms.dissolution.value = dissolve;
         renderer.render(scene, camera);
         return !lost;
     }
-    return { resize, paint };
+    const info = context.getExtension('WEBGL_debug_renderer_info');
+    const hardware =
+        !info ||
+        !/swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    return { resize, paint, hardware };
 }

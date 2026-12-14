@@ -18,8 +18,9 @@
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
         <link rel="preload" as="image" href="assets/lab/studio.webp" />
         <link rel="stylesheet" href="css/fonts.css" />
-        <link rel="stylesheet" href="css/research-lab.css?v=lab-20261212" />
-        <script defer src="js/research-lab.js?v=lab-20261212"></script>
+        <link rel="stylesheet" href="css/research-lab.css?v=lab-20261214" />
+        <script defer src="js/research-lab.js?v=lab-20261214"></script>
+        <script defer src="/js/sound.js"></script>
     </head>
     <body class="research-world-page">
         <a href="#world-main" class="skip-link">Skip to main content</a>
@@ -37,6 +38,18 @@
                     </g></svg
             ></a>
             <h1>Research Lab</h1>
+            <button type="button" id="sound" aria-label="Sound off" aria-pressed="false">
+                <svg
+                    viewBox="0 0 32 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                >
+                    <path d="M2 10v4m4-7v10m4-13v16m4-18v20m4-16v12m4-14v16m4-12v8m4-6v4" /></svg
+                ><span>Sound off</span>
+            </button>
             <button type="button" id="fullscreenPlayback" disabled aria-label="Pause simulation">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path class="pause" d="M8 5v14M16 5v14" />
@@ -194,6 +207,20 @@
                         ></div>
                     </div>
                     <div class="view-bar">
+                        <button
+                            type="button"
+                            id="director"
+                            aria-label="Director camera"
+                            aria-pressed="false"
+                            title="Director camera"
+                            hidden
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="2" y="7" width="13" height="12" rx="2" />
+                                <path d="m15 11 6-3v10l-6-3M5 4h7" />
+                            </svg>
+                            <span>Director</span>
+                        </button>
                         <div
                             class="view-controls"
                             id="viewControls"

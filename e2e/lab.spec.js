@@ -174,3 +174,24 @@ test('follow the lead through a handover and replay either batch without advanci
     await expect(page.locator('#stepCount')).toHaveText('01 / 42');
     await expect(page.locator('#fullscreenPlayback')).toHaveAccessibleName('Resume simulation');
 });
+
+test('the guided camera yields to manual control and reduced motion', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/research-lab');
+    const camera = page.locator('#labScene');
+    const director = page.getByRole('button', { name: 'Director camera' });
+    await expect(camera).toHaveAttribute('data-camera', 'tour', { timeout: 35000 });
+    await expect(director).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#fullscreenPlayback').click();
+    await director.click();
+    await expect(camera).toHaveAttribute('data-camera', 'home');
+    await director.click();
+    await expect(camera).toHaveAttribute('data-camera', 'tour');
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect(director).toHaveAttribute('aria-pressed', 'false');
+    await director.click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(director).toBeHidden();
+    await expect(camera).toHaveAttribute('data-camera', 'home');
+});

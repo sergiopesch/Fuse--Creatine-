@@ -98,21 +98,21 @@ const fragmentShader = `
                 vec3(y.x, 0., y.y) * w.y + vec3(z.xy, 0.) * w.z;
             vec2 flecks = x.ba * w.x + y.ba * w.y + z.ba * w.z;
             vec4 fine = sampleFace((p.xy + p.z * vec2(.56,.48)) * 3.37);
-            N = normalize(N + turn * (grain * 1.38 + vec3(fine.xy,0.) * .54));
-            base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * .88, .28, 1.48);
+            N = normalize(N + turn * (grain * 1.69 + vec3(fine.xy,0.) * .89));
+            base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * 1.26, .28, 1.48);
             metallicGlint = flecks.y * flecks.y;
             #ifdef STAMP
-                // The die recess is 0.027 model units deep. The bottom and
+                // The die recess is 0.034 model units deep. The bottom and
                 // inner walls receive less fill than the top of the bevel.
-                ao = mix(.32, 1., smoothstep(.721, .750, surface.z));
-                base *= vec3(.92,.84,.69);
+                ao = mix(.28, 1., smoothstep(.414, .45, surface.z));
+                base *= vec3(.74,.64,.49);
             #endif
         #endif
 
-        vec3 lamp = normalize(mix(vec3(.63,.82,.37),vec3(-.98,.79,.32),daylight));
-        vec3 edge = normalize(mix(vec3(-1.,.52,-.22),vec3(.98,.6,-.32),daylight));
-        vec3 gold = mix(vec3(1.,.49,.11),vec3(1.,.66,.34),daylight);
-        vec3 fill = mix(vec3(.22,.15,.115),vec3(.31,.218,.138),daylight);
+        vec3 lamp = normalize(mix(vec3(-.58,.93,.61),vec3(.82,.79,.42),daylight));
+        vec3 edge = normalize(mix(vec3(.92,.52,-.24),vec3(-.98,.6,-.32),daylight));
+        vec3 gold = mix(vec3(1.,.22,.086),vec3(1.,.66,.34),daylight);
+        vec3 fill = mix(vec3(.28,.119,.091),vec3(.31,.218,.138),daylight);
         vec3 diffuse = fill * (.87 + .33 * N.y)
             + vec3(1.12,1.055,.96) * max(0., dot(N,lamp) * .85 + .15)
             + gold * 1.06 * pow(max(0.,dot(N,edge)), 3.)

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createDirector, createLens } from './lab-director.js';
 import { buildRoom } from './lab-room.js';
-import { createScientist } from './lab-motion.js';
+import { createScientist, stationIds } from './lab-motion.js';
 
 const { clamp, lerp, smoothstep, radToDeg } = THREE.MathUtils;
 const { sin, cos } = Math;
@@ -19,6 +20,10 @@ const focusYaw = {
 };
 
 export async function mountLab(canvas, labels, onLoss) {
+    // A label-free mount is the homepage establishing shot. It never starts a
+    // simulation, captures input or runs a timer. Native scroll is its clock.
+    const preview = !labels;
+    let approach = 0;
     const context = canvas.getContext('webgl2', {
         antialias: true,
         alpha: false,
@@ -39,6 +44,10 @@ export async function mountLab(canvas, labels, onLoss) {
     const software =
         !!info &&
         /swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    if (preview && software) {
+        renderer.dispose();
+        return null;
+    }
     const room = buildRoom(scene);
     let gltf, block;
     try {
@@ -52,20 +61,29 @@ export async function mountLab(canvas, labels, onLoss) {
         throw error;
     }
     if (block) room.setBlock(block.scene);
-    const models = labels.map(label => gltf.scene.getObjectByName(label.dataset.agent));
+    const ids = preview ? stationIds : labels.map(label => label.dataset.agent);
+    const models = ids.map(id => gltf.scene.getObjectByName(id));
     if (models.some(node => !node)) {
         renderer.dispose();
         throw new Error('Incomplete lab team');
     }
     const team = models.map((model, i) => {
         scene.add(model);
-        return createScientist(model, room, labels[i].dataset.agent, i);
+        return createScientist(model, room, ids[i], i);
     });
-    const composition = team.map((agent, i) => ({
-        agent,
-        label: labels[i],
-        point: new THREE.Vector3(),
-    }));
+    const composition = preview
+        ? []
+        : team.map((agent, i) => ({
+              agent,
+              label: labels[i],
+              point: new THREE.Vector3(),
+          }));
+    const director = createDirector(team);
+    const lens =
+        !software && !preview && context.getExtension('EXT_color_buffer_float')
+            ? createLens(renderer)
+            : null;
+    let captured = null;
     const look = new THREE.Vector3();
     let active = true,
         visible = true,
@@ -111,6 +129,11 @@ export async function mountLab(canvas, labels, onLoss) {
     function destination() {
         const aspect = camera.aspect;
         const portrait = smoothstep(1.35 - aspect, 0, 0.82);
+        if (captured) {
+            // Continue a manual orbit from the exact frame the visitor grabbed.
+            Object.assign(goal, captured, { yaw, pitch });
+            return;
+        }
         const high = smoothstep(pitch, 0.28, 1.26);
         const horizon = clamp(2 * Math.atan(0.635 / aspect), 0.525, 0.815);
         const centered = target?.model.position;
@@ -133,6 +156,19 @@ export async function mountLab(canvas, labels, onLoss) {
         goal.offset = centered ? lerp(0.079, 0.1, portrait) * (1 - 0.47 * close) : 0;
         const normalFov = lerp(horizon, 0.91, portrait);
         goal.fov = radToDeg(lerp(normalFov, centered ? normalFov : 0.82, high));
+        if (preview) {
+            // Pull back from the experiment to match the opening shot in /research-lab.
+            const wide = smoothstep(approach, 0, 0.66);
+            goal.x *= wide;
+            goal.z *= wide;
+            goal.y = lerp(1.405, goal.y, wide);
+            goal.distance = lerp(2.23, goal.distance, wide);
+            goal.yaw += 0.4 * (approach - 0.62);
+            goal.pitch += 0.08 * (1 - wide);
+            goal.offset = -0.105 * (1 - wide);
+            goal.fov = lerp(lerp(33, 46, portrait), goal.fov, wide);
+        }
+        if (mode === 'tour') director.compose(goal, portrait, room.sample);
         if (mode === 'sample') {
             Object.assign(goal, {
                 x: 0,
@@ -205,6 +241,9 @@ export async function mountLab(canvas, labels, onLoss) {
             const y = 0.5 - 0.5 * point.y;
             label.hidden =
                 mode === 'sample' ||
+                (mode === 'tour' &&
+                    !director.shot.wide &&
+                    (director.shot.weight < 0.9 || director.shot.lead !== agent)) ||
                 point.z < 0 ||
                 point.z > 1 ||
                 x < 0.024 ||
@@ -251,6 +290,8 @@ export async function mountLab(canvas, labels, onLoss) {
         }
         previous = now;
         time += dt;
+        const guiding = mode === 'tour';
+        if (guiding) director.advance(dt, experiment);
         dirty = false;
         room.sample.rotation.y = 0.44 + Math.sin(time * 0.28) * 0.52;
         const progress =
@@ -259,7 +300,11 @@ export async function mountLab(canvas, labels, onLoss) {
         for (const agent of team) {
             const weight = lerp(
                 moving?.attention.get(agent) ?? 0,
-                agent === target ? 1 : 0,
+                agent === target
+                    ? 1
+                    : guiding && director.shot.lead === agent
+                      ? 0.81 * smoothstep(director.shot.weight, 0.61, 1)
+                      : 0,
                 progress
             );
             attention.set(agent, weight);
@@ -269,15 +314,16 @@ export async function mountLab(canvas, labels, onLoss) {
                 speaker === agent.id,
                 agent.id === experiment,
                 weight,
-                focusYaw[agent.id]
+                guiding ? pose.yaw : focusYaw[agent.id]
             );
         }
         stageCamera(now);
-        bounce.intensity = fill * 2.7;
+        bounce.intensity = fill * 3.4;
         bounce.position.copy(camera.position).lerp(look, 0.34);
         bounce.position.y += 0.34;
         room.update?.(time, camera, renderer);
-        renderer.render(scene, camera);
+        if (lens) lens.render(scene, camera, look.distanceTo(camera.position));
+        else renderer.render(scene, camera);
         positionLabels();
         if (animate || moving) schedule();
     }
@@ -286,7 +332,15 @@ export async function mountLab(canvas, labels, onLoss) {
             h = canvas.clientHeight;
         if (!w || !h) return;
         const animate = running && !motion.matches;
-        const pixels = software ? (animate ? 825000 : 1570000) : animate ? motionBudget : uhd;
+        const pixels = preview
+            ? 1650000
+            : software
+              ? animate
+                  ? 825000
+                  : 1570000
+              : animate
+                ? motionBudget
+                : uhd;
         const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h)));
         if (
             started &&
@@ -300,7 +354,10 @@ export async function mountLab(canvas, labels, onLoss) {
         invalidate();
     }
     function publish() {
-        canvas.dataset.camera = mode;
+        if (canvas.dataset.camera !== mode) {
+            canvas.dataset.camera = mode;
+            canvas.dispatchEvent(new CustomEvent('labcamera', { detail: { mode } }));
+        }
         canvas.dataset.zoom = zoom.toFixed(2);
         if (target) canvas.dataset.focusAgent = target.id;
         else delete canvas.dataset.focusAgent;
@@ -312,9 +369,24 @@ export async function mountLab(canvas, labels, onLoss) {
         pitch = HOME_PITCH;
         zoom = 1;
     }
+    function takeControl() {
+        if (mode !== 'tour') return;
+        captured = { ...pose };
+        yaw = pose.yaw;
+        pitch = pose.pitch;
+        mode = 'orbit';
+    }
     function view(action, agentId) {
+        if (action === 'tour' && motion.matches) return;
         const zooming = action === 'plus' || action === 'minus';
+        if (zooming || action === 'left' || action === 'right') takeControl();
+        else captured = null;
         switch (action) {
+            case 'tour':
+                reset();
+                director.reset();
+                mode = 'tour';
+                break;
             case 'focus':
                 target = team.find(agent => agent.id === agentId) || selected;
                 mode = 'focus';
@@ -360,6 +432,27 @@ export async function mountLab(canvas, labels, onLoss) {
     }
     const events = new AbortController();
     const options = { signal: events.signal };
+    if (preview) {
+        canvas.addEventListener(
+            'webglcontextlost',
+            () => {
+                lost = true;
+                cancelAnimationFrame(frame);
+                renderer.dispose();
+                onLoss();
+            },
+            { once: true }
+        );
+        return {
+            seek(position) {
+                if (lost) return;
+                approach = position;
+                time = 9 * approach;
+                resize();
+                invalidate();
+            },
+        };
+    }
     const pointers = new Map();
     let drag;
     function gesture() {
@@ -395,6 +488,11 @@ export async function mountLab(canvas, labels, onLoss) {
                 dy = a.y - drag.y;
             if (!drifting && Math.hypot(dx, dy) < 5) return;
             drifting = true;
+            if (mode === 'tour') {
+                takeControl();
+                drag.yaw = yaw;
+                drag.pitch = pitch;
+            }
             moving = null;
             travel = null;
             if (b) {
@@ -468,6 +566,7 @@ export async function mountLab(canvas, labels, onLoss) {
         'change',
         () => {
             previous = 0;
+            if (motion.matches && mode === 'tour') view('home');
             resize();
             invalidate();
         },
@@ -481,6 +580,7 @@ export async function mountLab(canvas, labels, onLoss) {
             resizeObserver.disconnect();
             observer.disconnect();
             events.abort();
+            lens?.dispose();
             renderer.dispose();
             onLoss();
         },

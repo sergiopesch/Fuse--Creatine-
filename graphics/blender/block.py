@@ -1,9 +1,9 @@
 """Build the FUSE product concept in Blender 4.3+ from geometry and procedural shaders.
 
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
-By default writes transparent 3840px and 800px WebP stills alongside the mesh.
+By default writes transparent 3840px, 800px and 480px WebP stills alongside the mesh.
 Optional arguments after --: --size 800 --samples 4 --blend /path/to/Block.blend
-The exported glTF is Y-up, 2 x 2 x 1.5, facing +Z. No image maps are required.
+The exported glTF is Y-up, 2 x 2 x 0.90, facing +Z. No image maps are required.
 """
 import argparse
 import math
@@ -56,10 +56,10 @@ def finish(obj):
         normals = []
         for loop, normal in zip(mesh.loops, mesh.corner_normals):
             p = mesh.vertices[loop.vertex_index].co
-            if p.y < -.74999 or ((abs(p.y + .723) < .00001 or abs(p.y + .731) < .00001) and abs(p.x) < .60 and abs(p.z) < .3):
+            if p.y < -.44999 or ((abs(p.y + .409) < .00001 or abs(p.y + .416) < .00001) and abs(p.x) < .698 and abs(p.z) < .3):
                 normals.append((0, -1, 0))
-            elif abs(p.x) > .60 or abs(p.z) > .60 or p.y > -.70:
-                closest = Vector([max(-r, min(r, v)) for v, r in zip(p, (.635, .385, .635))])
+            elif abs(p.x) > .60 or abs(p.z) > .60 or p.y > -.40:
+                closest = Vector([max(-r, min(r, v)) for v, r in zip(p, (.705, .155, .705))])
                 normals.append((p - closest).normalized())
             else:
                 normals.append(normal.vector.copy())
@@ -92,7 +92,7 @@ def arc(x, z, radius, a, b, segments=18):
 def punch(obj, contour, depth):
     """Cut closed profiles from the negative Y face, assigning the inner material."""
     n = len(contour)
-    verts = [(x, -.75 + y, z) for y in (-.07, depth) for x, z in contour]
+    verts = [(x, -.45 + y, z) for y in (-.07, depth) for x, z in contour]
     faces = [tuple(range(n)), tuple(reversed(range(n, 2*n)))]
     for i in range(n):
         j = (i+1) % n
@@ -128,11 +128,11 @@ def impress(block):
          *arc(.7125, .2875, .2875, -90, 90, 32), *arc(.2875, .7125, .1375, -90, -270, 32), (.98, .85)]
     e = f[:-2] + [(.15, .15), (1, .15), (1, 0), (0, 0)]
     for i, glyph in enumerate([f, u, s, e]):
-        punch(block, [(-.525 + .275*i + x*.225, -.032 + z*.226) for x, z in glyph], .019)
+        punch(block, [(-.66 + .34*i + x*.3 + (z-.5)*.066, -.057 + z*.29) for x, z in glyph], .034)
     slot = []
-    for x, z, angle in [(.258, .014, 0), (-.258, .014, 90), (-.258, -.014, 180), (.258, -.014, 270)]:
-        slot.extend(arc(x, z - .206, .012, angle, angle + 90, 5))
-    punch(block, slot, .027)
+    for x, z, angle in [(.376, .021, 0), (-.376, .021, 90), (-.376, -.021, 180), (.376, -.021, 270)]:
+        slot.extend(arc(x, z - .245, .012, angle, angle + 90, 5))
+    punch(block, slot, .041)
     mesh = block.data
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -157,12 +157,12 @@ def material(name, rgb, roughness):
 powder = material("Powder", (.81, .70, .50), .61)
 recess = material("Recess", (.77, .64, .405), .82)
 red = material("Vermilion", (.81, .026, .004), .32)
-block = box("Tablet", (2, 1.5, 2), powder, .365, 16)
+block = box("Tablet", (2, .90, 2), powder, .295, 16)
 block.data.materials.append(recess)
 impress(block)
 finish(block)
-stripe = box("Inlay", (.533, .025, .045), red, .0095, 6)
-stripe.location = (0, -.736, -.206)
+stripe = box("Inlay", (.77, .033, .059), red, .0095, 6)
+stripe.location = (0, -.432, -.245)
 finish(stripe)
 
 # Write the lightweight PBR mesh before attaching the Cycles-only texture networks.
@@ -267,7 +267,7 @@ def area(name, position, energy, size, color):
     point_at(obj, position)
 
 
-area("Key · silk", (2.5, -4, 5.25), 1060, 3.85, (1, .98, .935))
+area("Key · silk", (-2.5, -4, 5.25), 1060, 3.85, (1, .98, .935))
 
 
 scene.world = bpy.data.worlds.new("Studio")
@@ -277,7 +277,7 @@ camera_data = bpy.data.cameras.new("Studio · product")
 camera_data.type, camera_data.ortho_scale = "ORTHO", 2.49
 camera = bpy.data.objects.new(camera_data.name, camera_data)
 scene.collection.objects.link(camera)
-camera.location = (-4.05, -8.85, 2.4)
+camera.location = (4.4, -8.85, -3.05)
 camera.rotation_mode = "QUATERNION"
 camera.rotation_quaternion = ((-camera.location).to_track_quat("-Z", "Y") @
                               Quaternion((0, 0, 1), -.013))
@@ -301,7 +301,8 @@ if args.blend:
     scene.render.filepath = f"//block-{scene.render.resolution_x}.webp"
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(args.blend), compress=True)
-for size in ([args.size] if args.size else [3840, 800]):
+for size in ([args.size] if args.size else [3840, 800, 480]):
     scene.render.resolution_x = scene.render.resolution_y = size
+    scene.render.image_settings.quality = 84 if size == 480 else 97
     scene.render.filepath = str(args.output / f"block-{size}.webp")
     bpy.ops.render.render(write_still=True)
