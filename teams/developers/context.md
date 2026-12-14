@@ -10,6 +10,10 @@ The local Node 24 build includes the research website, a public simulation and p
 
 One 3D block follows the homepage scroll from the espresso wave through the powder close-up and into coffee. The espresso surface and three macro scenes now connect the block to the lab. Keep the illustrated sequence usable with reduced motion or without WebGL 2. Use the wind icon to change the motion setting at any point. **Enter the lab** leads to `/research-lab`, where the full-screen scene, agent close-ups, 2D map and **Lab notebook** share one visitor simulation.
 
+The Director camera, 3D team, captions and chamber share an 8.5-second clock. Each simulated exchange has two speakers and one batch. Keep the dialogue in `api/_lib/research-lab-dialogue.js` tied to the simulation’s readings. The optional soundtrack uses the same valve, impact and stirring values as the chamber. The team and block together use 254,063 bytes in the packed files.
+
+**Walk** puts the visitor at eye level. Validate touch and keyboard movement, proximity captions, the chamber and agent prompts, and returning to the same position after inspection. Changes to bench geometry or team routes need matching checks in `graphics/lab-walk.js` and `graphics/lab-blocking.js`.
+
 The experiment monitor follows the current lead across steps. **Inspect batch** opens a local replay in the glass chamber. While it is open, the simulation timer stops. The time slider and batch menu read the latest results without changing them.
 
 The homepage uses a scroll-driven room preview when resources permit. Keep it independent from guest experiments. The Director camera tours the 3D room unless reduced motion is enabled. Sound is opt-in.

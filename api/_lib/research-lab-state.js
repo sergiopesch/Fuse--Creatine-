@@ -1,4 +1,5 @@
 const { createRedisClient } = require('./redis-client');
+const { conversationLines } = require('./research-lab-dialogue');
 const {
     generateDailyDiscovery,
     generateWeeklyReview,
@@ -345,41 +346,6 @@ const experimentTemplates = [
         dispute: 'Taste masking is not useful if the IP path is blocked.',
     },
 ];
-
-const dialogue = {
-    'theo:mira': [
-        'The cup clears faster when the matrix wets before crema collapse.',
-        'Then I will protect the pore structure and lower compression.',
-    ],
-    'ava:theo': [
-        'I am still detecting a finish after the coffee cools.',
-        'I will rerun black coffee and latte separately before we blame the carrier.',
-    ],
-    'jules:mira': [
-        'This only matters if the dose can stay uniform at pilot scale.',
-        'I will keep the structure simple enough for a sachet line.',
-    ],
-    'max:nina': [
-        'Creatine monohydrate evidence can travel; delivery claims cannot yet.',
-        'Good. Keep absorption language internal until direct comparative data exists.',
-    ],
-    'jules:pipette': [
-        'Route the fastest sample through the moisture check before it cools.',
-        'Sample logged with timestamp, station, temperature, and evidence level.',
-    ],
-    'ava:nina': [
-        'Clean mouthfeel is not the same as a validated zero-grit claim.',
-        'Exactly. It stays internal until a sensory panel supports the wording.',
-    ],
-    'ava:pipette': [
-        'Bring me the cup with the strongest grit objection.',
-        'Moving the worst-case sample to the sensory booth now.',
-    ],
-    'max:mira': [
-        'Do not trade dose integrity for a nicer disappearance trick.',
-        'Agreed. Monohydrate dose integrity remains the spine of the route.',
-    ],
-};
 
 const claimBoundaries = [
     'No public <3 second dissolution claim until standardized test data exists.',
@@ -792,10 +758,6 @@ function agentSeed(agentId) {
     return String(agentId)
         .split('')
         .reduce((sum, char) => sum + char.charCodeAt(0), 0);
-}
-
-function pairKey(firstId, secondId) {
-    return [firstId, secondId].sort().join(':');
 }
 
 function getAgentBlueprint(agentId) {
@@ -1227,14 +1189,8 @@ function createInitialState() {
 }
 
 function buildConversation(experiment, timestamp, labClock) {
-    const key = pairKey(experiment.leadAgentId, experiment.supportAgentId);
-    const script = dialogue[key] || [
-        'Can you challenge this result against your station evidence?',
-        'Yes. I will compare it with the latest memory stream before the next run.',
-    ];
-    const sorted = key.split(':');
-    const leadIsFirst = sorted[0] === experiment.leadAgentId;
-    const lines = leadIsFirst ? script : [...script].reverse();
+    const round = Math.floor(labClock / experimentTemplates.length);
+    const [opening, reply] = conversationLines(experiment, round);
 
     return {
         id: `conv-${labClock}-${experiment.leadAgentId}-${experiment.supportAgentId}`,
@@ -1244,14 +1200,8 @@ function buildConversation(experiment, timestamp, labClock) {
         hypothesisId: experiment.hypothesisId,
         topic: experiment.title,
         lines: [
-            {
-                speakerId: experiment.leadAgentId,
-                text: lines[labClock % lines.length],
-            },
-            {
-                speakerId: experiment.supportAgentId,
-                text: lines[(labClock + 1) % lines.length],
-            },
+            { speakerId: experiment.leadAgentId, text: opening },
+            { speakerId: experiment.supportAgentId, text: reply },
         ],
     };
 }

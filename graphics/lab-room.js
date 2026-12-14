@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { createApparatus } from './lab-apparatus.js';
 import { buildAtmosphere } from './lab-atmosphere.js';
 import { buildArchitecture, blade, concrete } from './lab-architecture.js';
 
@@ -39,199 +40,6 @@ function pool(ctx, x, y, rx, ry, colour) {
     ctx.restore();
 }
 
-// The displays share one canvas. Refresh only when the simulator supplies a
-// new experiment. The line and bars show the selected hypothesis' scores.
-function drawDisplay(texture, experiment, scores) {
-    const ctx = texture.image.getContext('2d');
-    const w = texture.image.width,
-        h = texture.image.height;
-    const values = Object.values(scores || {}).map(score => THREE.MathUtils.clamp(score, 0, 100));
-    ctx.fillStyle = '#15161f';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#f7eee1';
-    ctx.font = 'bold 29px monospace';
-    ctx.fillText('SIM   /   ' + experiment.batchId, 18, 41);
-    ctx.fillStyle = '#ffbf78';
-    ctx.fillText(experiment.progress + '%', 400, 41);
-    for (let y = 64; y < h; y += 36) {
-        ctx.fillStyle = '#f1bda42b';
-        ctx.fillRect(20, y, w - 40, 1);
-    }
-    ctx.fillStyle = '#9ed4dc';
-    const spacing = 290 / Math.max(values.length - 1, 1);
-    ctx.beginPath();
-    values.forEach((value, i) => {
-        ctx.fillRect(349, 68 + i * 26, value * 1.4, 11);
-        ctx.lineTo(24 + spacing * i, 268 - value * 1.93);
-    });
-    ctx.strokeStyle = '#f1ad78';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.fillStyle = '#f84731';
-    ctx.fillRect(18, 266, 4.75 * experiment.progress, 7);
-    texture.needsUpdate = true;
-}
-
-// A physical indicator for the visitor simulation. Liquid height maps to
-// percentage complete. The platform keeps the specimen at the meniscus.
-function buildIndicator(scene, sample, screen, softSpot, random) {
-    const cremaMap = painted(256, 256, (ctx, w, h) => {
-        ctx.fillStyle = '#82401c';
-        ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 5800; i++) {
-            ctx.fillStyle = i % 3 ? '#e8ac6875' : '#75461d7a';
-            const r = 0.4 + random() ** 4 * 2.6;
-            ctx.fillRect(random() * w, random() * h, r, r);
-        }
-        for (let i = 0; i < 98; i++) {
-            ctx.strokeStyle = i % 4 ? '#efd17c45' : '#42210238';
-            ctx.lineWidth = random() * 2.5;
-            const a = random() * 6.28;
-            ctx.beginPath();
-            ctx.arc(128, 128, random() * 120 + 4, a, a + random() * 1.57);
-            ctx.stroke();
-        }
-    });
-    const liquid = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.445, 0.445, 1, 64),
-        new THREE.MeshStandardMaterial({
-            color: 0x56220a,
-            roughness: 0.24,
-            metalness: 0.18,
-        })
-    );
-    const crema = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.449, 0.449, 0.014, 64),
-        new THREE.MeshStandardMaterial({
-            map: cremaMap,
-            roughness: 0.73,
-            emissive: 0x7f4312,
-            emissiveIntensity: 0.18,
-        })
-    );
-    const beam = new THREE.Mesh(
-        new THREE.TorusGeometry(0.431, 0.0034, 5, 80),
-        new THREE.MeshBasicMaterial({
-            color: 0xffbd65,
-            opacity: 0.48,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            transparent: true,
-            toneMapped: false,
-        })
-    );
-    beam.rotation.x = pi / 2;
-    // Each grain has a fixed release time, so the scrubber can run in reverse.
-    let replay = null;
-    const count = 1050;
-    const dust = new THREE.BufferGeometry();
-    const positions = new Float32Array(3 * count);
-    for (let i = 0; i < count; i++) {
-        const a = random() * 2 * pi,
-            r = 0.177 + random() * 0.241;
-        positions[i * 3] = Math.sin(a) * r;
-        positions[i * 3 + 1] = random();
-        positions[i * 3 + 2] = Math.cos(a) * r;
-    }
-    const seeds = positions.slice();
-    dust.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const particles = new THREE.Points(
-        dust,
-        new THREE.PointsMaterial({
-            color: 0xffdcaa,
-            size: 0.018,
-            map: softSpot,
-            transparent: true,
-            opacity: 0.87,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            toneMapped: false,
-        })
-    );
-    scene.add(liquid, crema, beam, particles);
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let value = 0,
-        from = 0,
-        target = 0,
-        lastTime = 0,
-        start = 0;
-    function setExperiment(data, animate) {
-        const experiment = data.currentExperiment;
-        if (!experiment) return;
-        const hypothesis = data.hypotheses?.find(h => h.id === experiment.hypothesisId);
-        drawDisplay(screen, experiment, hypothesis?.scores);
-        target = THREE.MathUtils.clamp(experiment.progress / 100, 0, 1);
-        if (!animate || !lastTime || data.labClock === 0) value = target;
-        from = value;
-        start = lastTime;
-    }
-    function update(time) {
-        if (motion.matches) from = target;
-        lastTime = time;
-        value = THREE.MathUtils.lerp(
-            from,
-            target,
-            THREE.MathUtils.smoothstep(time - start, 0, 1.45)
-        );
-        // Leave enough headroom for the specimen under the lid even at 100%.
-        const depth = 0.012 + 0.391 * value * value;
-        const level = 1.197 + depth;
-        liquid.scale.y = depth;
-        liquid.position.y = level - depth / 2;
-        crema.position.y = level;
-        crema.rotation.y = time * 0.085;
-        sample.position.y = Math.max(1.359, level + 0.077);
-        particles.position.y = level;
-        particles.scale.y = 1.815 - level;
-        particles.rotation.y = -time * 0.169;
-        dust.setDrawRange(0, Math.round(77 + 163 * value));
-        beam.position.y = sample.position.y + 0.023 + 0.081 * Math.sin(1.15 * time);
-        if (replay === null) return;
-        const t = replay;
-        const mix = THREE.MathUtils.smoothstep(t, 0.08, 1);
-        const surface = 1.39 + 0.033 * mix;
-        liquid.scale.y = surface - 1.197;
-        liquid.position.y = (surface + 1.197) / 2;
-        crema.position.y = surface;
-        crema.rotation.y = 8 * t;
-        const radius = Math.sqrt(1 - mix);
-        sample.scale.setScalar(radius);
-        sample.visible = radius > 0.01;
-        sample.position.y =
-            surface + radius * (0.163 - 0.106 * THREE.MathUtils.smoothstep(t, 0, 0.2));
-        sample.rotation.set(-0.12 - 0.5 * mix, 0.34 + mix * 3, 0.2 * Math.cos(t * 11));
-        beam.position.y = surface + 0.01;
-        beam.material.opacity = 0.22 + 0.5 * Math.sin(t * pi);
-        particles.position.y = surface;
-        particles.scale.y = 1;
-        particles.material.size = 0.022;
-        particles.material.opacity = 0.94 * (1 - THREE.MathUtils.smoothstep(t, 0.82, 1));
-        dust.setDrawRange(0, count);
-        for (let i = 0; i < positions.length; i += 3) {
-            const age = t - 0.08 - seeds[i + 1] * 0.76;
-            const angle = i * 2.4 + age * 11;
-            const r = Math.min(0.428, 0.1 * radius + age * (0.42 + Math.abs(seeds[i])));
-            positions[i] = Math.sin(angle) * r;
-            positions[i + 1] = age > 0 ? age * (1.75 + 1.58 * seeds[i + 2] - 5.2 * age) : -0.08;
-            positions[i + 2] = Math.cos(angle) * r;
-        }
-        dust.attributes.position.needsUpdate = true;
-    }
-    function inspect(fraction) {
-        replay = fraction;
-        if (replay === null) {
-            positions.set(seeds);
-            dust.attributes.position.needsUpdate = true;
-            sample.visible = true;
-            sample.scale.setScalar(1);
-            sample.rotation.z = sample.rotation.x = 0;
-            particles.material.size = 0.018;
-            particles.material.opacity = 0.87;
-            beam.material.opacity = 0.48;
-        }
-    }
-    return { update, setExperiment, inspect };
-}
 // The racks and foliage in each InstancedMesh occupy several workstations.
 // Keep one draw per finish but send only the visible instances to the GPU.
 // The first frame uses every instance to bake the complete room shadow map.
@@ -279,6 +87,7 @@ export function buildRoom(scene) {
             groups[name] = new THREE.Group();
             scene.add(groups[name]);
         }
+        return groups[name];
     }
     stage('room');
 
@@ -403,6 +212,29 @@ export function buildRoom(scene) {
         soft: new RoundedBoxGeometry(1, 1, 1, 1, 0.06),
         tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
         vial: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
+        cup: new THREE.LatheGeometry(
+            [
+                [0, 0],
+                [0.047, 0],
+                [0.049, 0.006],
+                [0.047, 0.011],
+                [0.058, 0.016],
+                [0.065, 0.026],
+                [0.071, 0.045],
+                [0.076, 0.075],
+                [0.081, 0.126],
+                [0.08, 0.129],
+                [0.075, 0.129],
+                [0.073, 0.125],
+                [0.069, 0.078],
+                [0.062, 0.04],
+                [0.056, 0.029],
+                [0.045, 0.023],
+                [0, 0.023],
+            ].map(([x, y]) => new THREE.Vector2(x, y)),
+            32
+        ),
+        handle: new THREE.TorusGeometry(0.032, 0.007, 8, 20),
         lip: new THREE.TorusGeometry(0.5, 0.011, 4, 18),
         hopper: new THREE.CylinderGeometry(0.5, 0.192, 1, 28),
         drum: new THREE.CylinderGeometry(0.5, 0.5, 1, 96),
@@ -496,6 +328,7 @@ export function buildRoom(scene) {
     buildArchitecture(scene, { stage, at, part, box, tube, ring, random, glow });
     const screen = painted(512, 290, ctx => ctx.fillRect(0, 0, 512, 290));
 
+    const scanners = [];
     function monitor(x, y, z, w = 0.72) {
         stamp(x, y, z, 0.825, 0.511);
         box(x, y + 0.12, z - 0.05, 0.07, 0.25, 0.06, nickel, 'steel');
@@ -550,17 +383,35 @@ export function buildRoom(scene) {
             const x = i * 0.55;
             tube(x, 1.779, 0.41, 0.189, 0.069, nickel, 'steel', pi / 2);
             tube(x, 1.779, 0.45, 0.142, 0.01, white, 'lit', pi / 2);
-            box(x, 1.779, 0.46, 0.008, 0.11, 0.01, red, 'lit', 0, 0, 0.48);
+            for (let k = -6; k <= 6; k++) {
+                const theta = k * 0.34;
+                box(
+                    x - 0.055 * Math.sin(theta),
+                    1.779 + 0.055 * Math.cos(theta),
+                    0.456,
+                    0.003,
+                    k % 2 ? 0.009 : 0.017,
+                    0.002,
+                    k < -4 ? red : black,
+                    'matte',
+                    0,
+                    0,
+                    theta
+                );
+            }
+            tube(x, 1.779, 0.46, 0.023, 0.012, black, 'gloss', pi / 2);
+            tube(x, 1.411, 0.23, 0.05, 0.042, bronze, 'brass');
             tube(x, 1.514, 0.18, 0.163, 0.198, nickel);
             tube(x + 0.12, 1.431, 0.27, 0.05, 0.4, black, 'gloss', pi / 2, -0.83);
-            tube(x, 1.205, 0.23, 0.161, 0.128, white, 'matte');
-            tube(x, 1.271, 0.23, 0.125, 0.006, 0x613621, 'matte');
-            ring(x + 0.085, 1.21, 0.23, 0.079, white, 'matte', 0);
+            part('cup', x, 1.148, 0.23, 1, 1, 1, white, 'gloss');
+            part('handle', x + 0.083, 1.219, 0.23, 1, 1.07, 1, white, 'gloss');
+            part('tube', x, 1.268, 0.23, 0.147, 0.004, 0.147, 0xc08249, 'matte');
+            part('tube', x, 1.27, 0.23, 0.128, 0.002, 0.128, 0x48210e, 'gloss');
             for (let k = 0; k < 3; k++) {
                 const u = x + 0.191 * (k - 1);
-                tube(u, 2.039, 0.04, 0.163, 0.132, white, 'gloss');
-                ring(u + 0.085, 2.043, 0.04, 0.083, white, 'gloss', 0);
-                tube(u, 2.107, 0.04, 0.13, 0.005, 0x926743, 'matte');
+                // Invert the clean cups on the warming rack.
+                part('cup', u, 2.107, 0.04, 1, 1, 1, white, 'gloss', pi);
+                part('handle', u + 0.083, 2.036, 0.04, 1, 1.07, 1, white, 'gloss');
             }
         }
         for (let i = -16; i <= 16; i++) box(i * 0.05, 1.143, 0.15, 0.021, 0.01, 0.36, black);
@@ -738,9 +589,16 @@ export function buildRoom(scene) {
         tube(x, y + 0.198, z, 0.493, 0.124, bronze);
         for (let i = 0; i < 8; i++) {
             const a = (pi * i) / 4;
-            jar(x + Math.cos(a) * 0.17, y + 0.266, z + Math.sin(a) * 0.17, 0.163, 0.078);
+            const cx = x + Math.cos(a) * 0.17,
+                cz = z + Math.sin(a) * 0.17;
+            jar(cx, y + 0.266, cz, 0.163, 0.078);
+            tube(cx, y + 0.265, cz, 0.096, 0.012, black);
+            tube(cx, y + 0.375, cz, 0.079, 0.058, white, 'matte');
+            tube(cx, y + 0.354, cz, 0.08, 0.006, i % 2 ? red : gold, 'lit');
+            tube(cx, y + 0.41, cz, 0.08, 0.012, bronze, 'brass');
         }
         tube(x, y + 0.666, z, 0.11, 0.197, nickel);
+        scanners.push(basis.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)));
         panel(screen, x - 0.212, y + 0.85, z + 0.331, 0.31, 0.151);
         box(x + 0.234, y + 0.847, z + 0.327, 0.189, 0.014, 0.024, red, 'lit');
     }
@@ -748,6 +606,7 @@ export function buildRoom(scene) {
     // Espresso bar with warm-lit storage, dark stone grinders and chrome rail.
     at(0, -5.221);
     bench(12.772);
+    const bar = basis.clone();
     espresso();
     for (const side of [-1, 1]) {
         storage(side);
@@ -822,6 +681,16 @@ export function buildRoom(scene) {
     ribbon(1.176, 0.196, 1.075, 0xffb86b);
     ribbon(1.833, 0.135, 1.008, 0xffba69);
 
+    // Twin inlets above the outer circulation path, and a central feed port.
+    for (const x of [-0.31, 0.31]) {
+        tube(x, 1.806, -0.09, 0.112, 0.024, charcoal);
+        tube(x, 1.785, -0.09, 0.076, 0.026, bronze, 'brass');
+        tube(x, 1.759, -0.09, 0.046, 0.031, black);
+        ring(x, 1.749, -0.09, 0.049, gold, 'lit');
+    }
+    drum(1.806, 0.012, 0.291, bronze);
+    drum(1.798, 0.01, 0.26, black);
+
     // Reflections in the glass include the bright mullions, a fine seam and
     // a scattering of tiny airborne flecks. Alpha preserves the actual cube.
     const crystal = painted(1024, 512, (ctx, w, h) => {
@@ -848,6 +717,12 @@ export function buildRoom(scene) {
             ctx.fillRect(pos - 13, 0, 26, h);
             ctx.fillStyle = '#ffead2bb';
             ctx.fillRect(pos - 1, 0, 2, h);
+        }
+        // Enamel graduations baked onto the inside of the sight glass.
+        ctx.globalAlpha = 0.83;
+        ctx.fillStyle = '#ffedd2';
+        for (let i = 0; i < 36; i++) {
+            ctx.fillRect(210, h - 31 - i * 12, i % 5 ? 7 : 19, i % 5 ? 1 : 2);
         }
         for (let i = 0; i < 1764; i++) {
             const r = random() ** 3 * 2 + 0.39;
@@ -901,13 +776,20 @@ export function buildRoom(scene) {
                 mesh.material.bumpScale = 0.004;
             }
         });
+        indicator.bindSample(model);
         sample.add(model);
     }
-    sample.position.y = 1.359;
+    sample.position.y = 1.623;
     sample.rotation.y = 0.26;
     sample.castShadow = true;
     scene.add(sample);
-    const indicator = buildIndicator(scene, sample, screen, haloMap, random);
+    const indicator = createApparatus(scene, sample, screen, { bar, scanners, random });
+    indicator.bindSample(prototype);
+
+    // Recessed operator display at the foot of the mixing vessel.
+    at(0, 0, 0.34);
+    soft(0, 1.098, 0.666, 0.421, 0.236, 0.041, black, 'gloss', -1.154);
+    panel(screen, 0, 1.12, 0.676, 0.38, 0.215, -1.154);
     // Objects visitors see closest to the camera.
     at(0, 0, 0.34);
     rack(-0.844, 1.039, 0.31, 0.477);
@@ -920,6 +802,11 @@ export function buildRoom(scene) {
     stamp(0.792, 1.039, 0.718, 0.68, 0.496);
     soft(0.792, 1.076, 0.718, 0.378, 0.073, 0.288, nickel, 'brass');
     tube(0.792, 1.127, 0.718, 0.254, 0.035, nickel, 'steel');
+    // Reference specimens on the island balance.
+    for (const offset of [-0.043, 0.043]) {
+        soft(0.792 + offset, 1.165, 0.718, 0.077, 0.04, 0.077, white);
+        box(0.792 + offset, 1.185, 0.73, 0.043, 0.001, 0.006, red);
+    }
     box(0.796, 1.081, 0.868, 0.192, 0.032, 0.007, 0x120e0c);
     box(0.864, 1.081, 0.874, 0.034, 0.013, 0.004, 0xffad57, 'lit');
     at(-0.062, 1.087, 0.023);
@@ -941,6 +828,10 @@ export function buildRoom(scene) {
     // Permanent task lighting. Bake the static geometry into instanced batches.
     const culls = [];
     const frustum = new THREE.Frustum();
+    const foyer = new THREE.Box3(
+        new THREE.Vector3(-6.6, -0.14, 5.735),
+        new THREE.Vector3(6.6, 4.3, 9.75)
+    );
     const projection = new THREE.Matrix4();
     for (const { geometry, material, instances, group } of batches.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
@@ -1009,13 +900,14 @@ export function buildRoom(scene) {
     glow(0, 1.17, 0.566, 1.61, 0.196, 0xffb165, 0.276);
     glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
 
-    function update(time, camera, renderer) {
+    function update(time, camera, renderer, cue) {
         if (!renderer.shadowMap.needsUpdate) {
             projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
             frustum.setFromProjectionMatrix(projection);
             for (const cull of culls) cull(frustum);
         }
         breeze.value = time;
+        indicator.update(time, renderer, cue);
         // The chamber scanner sweeps a warm highlight onto the sample and
         // brass rim. Keep the window direction fixed to its baked shadows.
         const phase = time * 1.15;
@@ -1028,11 +920,14 @@ export function buildRoom(scene) {
         scannerLight.intensity = 0.37 + 0.12 * wave;
         pendant.intensity = 11.4 + 0.44 * wave;
         sun.intensity = 5.52 + 0.43 * Math.sin(0.55 * time);
+        if (groups.entry)
+            groups.entry.visible =
+                camera.position.z < 5.735 &&
+                (renderer.shadowMap.needsUpdate || frustum.intersectsBox(foyer));
         groups.roof.visible = camera.position.y < 3.75;
         groups.east.visible = camera.position.x < 6.2;
         groups.west.visible = camera.position.x > -6.2;
         atmosphere.update(time, camera, renderer);
-        indicator.update(time);
     }
 
     // Dynamic character shadows are soft decals, so the directional shadow map
@@ -1059,6 +954,7 @@ export function buildRoom(scene) {
         sample,
         setBlock,
         inspect: indicator.inspect,
+        sound: indicator.sound,
         shadow,
         update,
         setExperiment: indicator.setExperiment,

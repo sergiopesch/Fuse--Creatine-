@@ -12,6 +12,7 @@
     const key = 'fuse.sound';
     let audio, master, reflection, current, suspendTimer;
     let enabled = false;
+    let noise, water, flow, placement;
     let frame = 0;
     let lastNote = -1;
     let lastPosition = scrollY;
@@ -72,11 +73,23 @@
         const level = audio.createGain();
         level.gain.value = 0.16;
         air.connect(current).connect(level).connect(master);
+        if (counter) {
+            noise = air.buffer;
+            placement = audio.createStereoPanner();
+            flow = audio.createGain();
+            flow.gain.value = 0;
+            water = audio.createBiquadFilter();
+            water.type = 'bandpass';
+            water.Q.value = 1.18;
+            air.connect(water).connect(flow).connect(placement);
+            placement.connect(master);
+            placement.connect(reflection);
+        }
         air.start();
     }
 
     // A short, inharmonic glass strike, or a rising resonance for a bubble.
-    function strike(hz, liquid = false, pan = 0) {
+    function strike(hz, liquid = false, pan = 0, volume = 1) {
         const t = audio.currentTime;
         if (t - lastNote < 0.15) return;
         lastNote = t;
@@ -91,7 +104,10 @@
             osc.frequency.value = hz * ratio;
             if (liquid) osc.frequency.exponentialRampToValueAtTime(hz * ratio * 1.7, t + length);
             level.gain.setValueAtTime(0, t);
-            level.gain.linearRampToValueAtTime((liquid ? 0.07 : 0.043) / ratio, t + 0.009);
+            level.gain.linearRampToValueAtTime(
+                (volume * (liquid ? 0.07 : 0.043)) / ratio,
+                t + 0.009
+            );
             level.gain.exponentialRampToValueAtTime(0.0001, t + length);
             osc.connect(level).connect(position);
             osc.start(t);
@@ -126,20 +142,47 @@
     }
 
     if (counter) {
-        let previous = counter.textContent;
-        new MutationObserver(() => {
-            const step = counter.textContent;
-            if (
-                previous &&
-                previous !== step &&
-                enabled &&
-                !document.hidden &&
-                audio.state === 'running'
-            ) {
-                strike([440, 659.25, 554.37, 493.88][parseInt(step, 10) % 4] || 440);
-            }
-            previous = step;
-        }).observe(counter, { childList: true });
+        const canvas = document.getElementById('labScene');
+        const audible = () => enabled && !document.hidden && audio?.state === 'running';
+        let immersed = false;
+        canvas.addEventListener('labmix', ({ detail }) => {
+            if (!audible()) return;
+            const { pan, level, inlet, stir, impact } = detail;
+            const now = audio.currentTime;
+            placement.pan.setTargetAtTime(pan, now, 0.06);
+            water.frequency.setTargetAtTime(420 + 1170 * inlet + 570 * impact, now, 0.06);
+            flow.gain.cancelScheduledValues(now);
+            flow.gain.setTargetAtTime(
+                level * (0.27 * inlet + 0.135 * stir + 0.2 * impact),
+                now,
+                0.05
+            );
+            // A paused frame, map switch or lost GPU will stop sending mixes.
+            flow.gain.setTargetAtTime(0, now + 0.16, 0.07);
+            if (level && impact > 0.45 && !immersed) strike(316, true, pan, level * 1.65);
+            immersed = impact > 0.45;
+        });
+        canvas.addEventListener('labfootstep', ({ detail }) => {
+            if (!audible()) return;
+            const now = audio.currentTime;
+            const heel = audio.createBufferSource();
+            const filter = audio.createBiquadFilter();
+            const envelope = audio.createGain();
+            const side = audio.createStereoPanner();
+            heel.buffer = noise;
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(760, now);
+            filter.frequency.exponentialRampToValueAtTime(92, now + 0.093);
+            filter.Q.value = 3;
+            side.pan.value = detail ? 0.33 : -0.33;
+            envelope.gain.setValueAtTime(0, now);
+            envelope.gain.linearRampToValueAtTime(0.49, now + 0.009);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+            heel.connect(filter).connect(envelope).connect(side);
+            side.connect(master);
+            side.connect(reflection);
+            heel.start(now, Math.random() * 2, 0.22);
+        });
     } else if (product && science) {
         window.addEventListener(
             'scroll',

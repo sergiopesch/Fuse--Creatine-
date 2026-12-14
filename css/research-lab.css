@@ -571,6 +571,28 @@ noscript {
         sans-serif;
     border: none;
 }
+#focusPartner {
+    min-height: 36px;
+    padding: 0 1em;
+    margin-right: 0.8em;
+    font-size: 0.91em;
+    font-weight: 560;
+    border: 1px solid #ff8056;
+    background: #3a170d;
+    color: #ffbe99;
+    border-radius: 3em;
+}
+#focusPartner:hover {
+    background: #6e250d;
+}
+@media (max-width: 390px) {
+    #focusPartner {
+        padding: 0 0.8em;
+    }
+    #openAgent {
+        font-size: 0.9em;
+    }
+}
 .agent-focus .close {
     position: absolute;
     right: 0.25em;
@@ -2089,5 +2111,527 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
 @media (max-height: 560px) and (orientation: landscape) {
     .game-stage .view-bar button {
         width: clamp(30px, 5vw, 38px);
+    }
+}
+
+/* Let the camera use the entire display. Edge falloff keeps instruments and
+   type legible without placing another opaque window over the experiment. */
+body:has(.has-scene) .world-shell {
+    position: absolute;
+    inset: 0;
+}
+body:has(.has-scene) .world-header {
+    z-index: 5;
+    position: relative;
+    background: linear-gradient(#0c0503e6, #10070484 70%, transparent);
+    min-height: clamp(64px, 5.25vw, 140px);
+    padding-bottom: 0.5em;
+    text-shadow: 0 2px 8px #000;
+}
+body:has(.has-scene) .world-header button {
+    text-shadow: 0 1px 6px #000;
+}
+body:has(.has-scene) #stepOnce {
+    background: #170e0b85;
+}
+.has-scene::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 90% 95% at 53% 44%, transparent 48%, #0c020183 95%);
+}
+.has-scene ~ .experiment {
+    top: clamp(78px, 6.8vw, 178px);
+    left: var(--edge);
+    width: clamp(236px, 19vw, 485px);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    text-shadow:
+        0 1px 6px #0c0400,
+        0 0 16px #0c0400;
+}
+.has-scene ~ .experiment::before {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * clamp(78px, 6.8vw, 178px)) -52% -35% calc(-1 * var(--edge));
+    background: radial-gradient(
+        ellipse 92% 78% at 7% 42%,
+        #0c0503ef 7%,
+        #100604a8 57%,
+        transparent 100%
+    );
+}
+.has-scene ~ .experiment h2 {
+    font-weight: 620;
+    font-size: 1.88em;
+    text-wrap: balance;
+}
+.has-scene ~ .experiment .leader {
+    padding: 0.76em 0;
+}
+.has-scene ~ .experiment .metrics {
+    font-size: 0.78em;
+    border-color: #fffb;
+    padding-block: 0.65em;
+}
+.has-scene ~ .experiment .metrics strong {
+    font-size: 1.46em;
+}
+.has-scene ~ .experiment button {
+    text-shadow: inherit;
+}
+.has-scene ~ .experiment #follow {
+    background: #160c087d;
+}
+.has-scene ~ .experiment #follow:is(:hover, [aria-pressed='true']) {
+    background: var(--ember);
+    color: var(--ink);
+    text-shadow: none;
+}
+#walk {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.48em;
+    border-radius: 4em;
+}
+#walk span {
+    display: none;
+}
+.game-stage .view-bar,
+.game-stage .view-controls {
+    gap: 0.62em;
+}
+.view-bar button {
+    border-color: #fff7;
+    background: #190e0aad;
+}
+#openNotebook {
+    background: var(--paper);
+    color: var(--ink);
+}
+#openNotebook:hover {
+    background: #ffceb3;
+    color: var(--ink);
+}
+#agentRoster .agent-card.on-air {
+    box-shadow:
+        0 0 0 2px #ff633a,
+        0 0 20px #ff633a80;
+    border-color: #200905;
+}
+#agentRoster .agent-card.on-air span {
+    color: #ffc09e;
+}
+#dialogue {
+    position: absolute;
+    bottom: calc(100% + 0.52em);
+    left: 50%;
+    translate: -50%;
+    text-align: center;
+    font-size: clamp(17px, 1.38vw, 40px);
+    line-height: 1.25;
+    width: min(39em, 64vw);
+    letter-spacing: -0.021em;
+    text-shadow:
+        0 2px 5px #080200,
+        0 0 10px #090301;
+    z-index: 0;
+}
+#dialogue::before {
+    content: '';
+    position: absolute;
+    inset: -70% -20% -85%;
+    background: radial-gradient(ellipse at center, #0a0301bc 0%, #0c04026b 47%, transparent 72%);
+    z-index: -1;
+}
+#dialogue p {
+    text-wrap: balance;
+    font-weight: 550;
+    min-height: 1.25em;
+}
+.exchange {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42em;
+    font-size: 0.78em;
+    font-weight: 600;
+    color: #fff0de;
+}
+.exchange button {
+    min-height: 32px;
+    padding: 0 0.15em;
+    text-shadow: inherit;
+}
+.exchange button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.21em;
+}
+.exchange svg {
+    width: 1.05em;
+}
+#speaker,
+.signal {
+    color: #ff9265;
+}
+.signal {
+    display: flex;
+    gap: 0.13em;
+    height: 0.85em;
+    align-items: center;
+}
+.signal i {
+    width: 0.13em;
+    height: 0.85em;
+    background: currentColor;
+    border-radius: 1em;
+}
+.signal i:nth-child(odd) {
+    height: 45%;
+}
+.signal i:nth-child(4) {
+    height: 70%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.world-paused) .signal i {
+        animation: voice 0.42s infinite alternate ease-in-out;
+    }
+    .signal i:nth-child(even) {
+        animation-delay: -0.24s !important;
+    }
+    .signal i:last-child {
+        animation-delay: -0.34s !important;
+    }
+    @keyframes voice {
+        from {
+            transform: scaleY(0.38);
+        }
+        to {
+            transform: scaleY(1.3);
+        }
+    }
+}
+.game-hud:has(.agent-focus:not([hidden])) #dialogue,
+.lab-world:not(.has-scene) ~ .game-hud #dialogue {
+    display: none;
+}
+.walking .game-stage :is(.experiment, .game-hud) {
+    display: none;
+}
+.walking #labScene {
+    cursor: grab;
+}
+#walkTools {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(transparent 70%, #1005038a);
+}
+#walkGuide,
+#leaveWalk {
+    position: absolute;
+    bottom: max(5%, env(safe-area-inset-bottom));
+    font-size: clamp(14px, 1.04vw, 28px);
+    font-weight: 540;
+    text-shadow: 0 2px 7px #000;
+    line-height: 1.35;
+}
+#walkGuide {
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.79em;
+    text-align: center;
+    white-space: nowrap;
+    transition: opacity 0.44s;
+}
+#walkGuide.used {
+    opacity: 0;
+}
+#walkGuide span + span {
+    display: none;
+}
+#leaveWalk {
+    right: var(--edge);
+    padding: 0.8em 1.25em;
+    border-radius: 3em;
+    background: #140905b8;
+    border: 1px solid var(--line);
+    pointer-events: auto;
+}
+#leaveWalk:hover {
+    border-color: var(--ember);
+}
+#leaveWalk kbd {
+    margin-left: 0.55em;
+}
+#walkAction kbd,
+#leaveWalk kbd {
+    font: inherit;
+    font-size: 0.92em;
+    padding: 0.14em 0.46em;
+    border-radius: 0.3em;
+    border: 1px solid var(--line);
+}
+#walkStick {
+    pointer-events: auto;
+    width: clamp(92px, 9vw, 172px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    position: absolute;
+    bottom: max(5%, env(safe-area-inset-bottom));
+    left: max(var(--edge), 5%);
+    background: radial-gradient(#fff2, #16090258);
+    border: 1px solid #fff8;
+    touch-action: none;
+    cursor: grab;
+}
+#walkStick i {
+    display: block;
+    width: 38%;
+    height: 38%;
+    margin: 31%;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 3px 12px #0005;
+    transform: translate(var(--dx, 0), var(--dy, 0));
+}
+@media (min-width: 1180px) and (min-height: 561px) {
+    .game-stage #walk {
+        width: auto;
+        aspect-ratio: auto;
+        height: max(42px, 2.5em);
+        padding: 0 1.12em;
+    }
+    #walk span {
+        display: inline;
+    }
+}
+@media (max-width: 1179px) {
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 0.38em;
+    }
+    .game-stage #agentRoster {
+        gap: 0.65em;
+    }
+}
+@media (max-width: 970px) and (min-width: 901px) {
+    .game-stage .view-bar button {
+        width: 36px;
+    }
+    .game-stage #openNotebook {
+        padding-inline: 0.9em;
+    }
+}
+@media (max-width: 900px) {
+    #dialogue {
+        width: min(90vw, 34em);
+        font-size: 16px;
+    }
+    .game-stage #agentRoster {
+        gap: 0;
+    }
+    .has-scene ~ .experiment h2 {
+        font-size: 1.58em;
+    }
+    .has-scene ~ .experiment {
+        top: 72px;
+    }
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 4px;
+    }
+}
+@media (pointer: coarse), (max-width: 720px) {
+    #walkGuide span:first-child,
+    #walkAction kbd,
+    #leaveWalk kbd {
+        display: none;
+    }
+    #walkGuide span + span {
+        display: inline;
+    }
+    #walkGuide {
+        bottom: calc(6% + 100px);
+        width: 100%;
+    }
+}
+@media (max-width: 620px) {
+    body:has(.has-scene) .world-header {
+        min-height: 56px;
+        padding-bottom: 0;
+    }
+    .has-scene ~ .experiment {
+        top: 68px;
+        width: min(286px, 100% - 2 * var(--edge));
+    }
+    .has-scene ~ .experiment .leader {
+        padding-block: 0.48em;
+    }
+    .has-scene ~ .experiment .metrics {
+        font-size: 0.73em;
+    }
+    .has-scene ~ .experiment button#inspect {
+        font-size: 0.85em;
+    }
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 3px;
+    }
+    .game-stage .view-bar button {
+        width: clamp(30px, 8.8vw, 40px);
+    }
+    .game-stage #openNotebook {
+        padding-inline: 0.87em;
+        min-height: 36px;
+    }
+    .has-scene ~ .game-hud #expandButton {
+        display: none;
+    }
+    .game-stage .view-bar {
+        justify-content: flex-start;
+    }
+    #dialogue {
+        bottom: 100%;
+        width: calc(100vw - var(--edge) * 2);
+        font-size: clamp(15px, 4.2vw, 18px);
+    }
+    #dialogue p {
+        min-height: 2.5em;
+    }
+}
+@media (max-width: 360px) {
+    .game-stage .game-hud {
+        padding-inline: 10px;
+    }
+    .game-stage #openNotebook {
+        padding-inline: 0.6em;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    body:has(.has-scene) .world-header {
+        min-height: 44px;
+        padding-bottom: 0;
+    }
+    .has-scene ~ .experiment {
+        top: 57px;
+    }
+    #dialogue {
+        font-size: 14px;
+        bottom: 100%;
+        width: 66vw;
+    }
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 3px;
+    }
+    #walkGuide {
+        bottom: 7%;
+    }
+}
+
+#walkTools::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 7px #000b;
+}
+#walkTools:has(#walkAction:not([hidden]))::before {
+    box-shadow:
+        0 0 0 3px #10040063,
+        0 0 0 4px #ffede2c4,
+        0 1px 12px #000a;
+}
+#walkAction {
+    position: absolute;
+    top: 61%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.68em 1em;
+    border-radius: 2em;
+    background: #130905dc;
+    border: 1px solid #ffffff61;
+    font-size: clamp(14px, 1vw, 28px);
+    font-weight: 550;
+    text-shadow: 0 2px 8px #000;
+    white-space: nowrap;
+    min-height: 42px;
+    pointer-events: auto;
+}
+#walkAction:hover {
+    border-color: var(--ember);
+}
+#walkAction kbd {
+    margin-right: 0.5em;
+}
+@media (pointer: coarse) {
+    #walkAction kbd {
+        display: none;
+    }
+}
+
+#walkTools #dialogue {
+    bottom: auto;
+    top: max(70px, 11%);
+    transition: opacity 0.24s;
+}
+#walkTools #dialogue:not(.nearby) {
+    opacity: 0;
+    visibility: hidden;
+}
+#walkTools #dialogue button {
+    pointer-events: auto;
+}
+#walkTools #dialogue::before {
+    background: radial-gradient(ellipse at center, #090301e9 0%, #09030185 36%, transparent 70%);
+}
+@media (max-height: 560px) {
+    #walkTools #dialogue {
+        top: 44px;
+    }
+}
+@media (min-height: 561px) and (max-width: 1179px) {
+    .game-stage #walk {
+        width: auto;
+        height: clamp(34px, 8.8vw, 42px);
+        padding: 0 0.76em;
+        aspect-ratio: auto;
+        gap: 0.28em;
+    }
+    #walk span {
+        display: inline;
+    }
+}
+@media (max-width: 515px) and (min-height: 561px) {
+    .has-scene ~ .game-hud #openNotebook span span,
+    .has-scene ~ .game-hud #openNotebook svg {
+        display: none;
+    }
+    #openNotebook > span::first-letter {
+        text-transform: uppercase;
+    }
+    .game-stage #walk {
+        padding-inline: 0.52em;
+        font-size: 13px;
+    }
+}
+@media (max-width: 359px) {
+    #walk svg {
+        display: none;
     }
 }

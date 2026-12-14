@@ -35,6 +35,59 @@ async function visit(cookie, action, instance = handler) {
 
 afterEach(() => jest.restoreAllMocks());
 
+test('the opening coffee run starts with Theo’s model time and a reply from Mira', async () => {
+    const { data } = await visit();
+    const [opening] = data.conversations;
+    expect(opening).toMatchObject({
+        from: 'theo',
+        to: 'mira',
+        createdTick: 0,
+        lines: [
+            {
+                speakerId: 'theo',
+                text: expect.stringContaining(`${data.batchResults[0].seconds} seconds`),
+            },
+            { speakerId: 'mira', text: expect.stringMatching(/press/i) },
+        ],
+    });
+});
+
+test('every experiment has a distinct, batch-specific exchange in lead and support order', async () => {
+    const partners = [
+        ['theo', 'mira'],
+        ['ava', 'theo'],
+        ['mira', 'jules'],
+        ['max', 'nina'],
+        ['nina', 'max'],
+        ['jules', 'pipette'],
+        ['nina', 'ava'],
+    ];
+    const spoken = new Set();
+    // Visit the opening scene and all 42 advances through the public route.
+    for (let tick = 0; tick <= 42; tick++) {
+        const { data } = await visit(`fuse_lab=${tick}.${Date.now()}`);
+        const [scene] = data.conversations;
+        const [from, to] = partners[tick % partners.length];
+        const { title, hypothesisId, leadAgentId, batchId } = data.currentExperiment;
+        expect(leadAgentId).toBe(from);
+        expect(scene).toMatchObject({ createdTick: tick, topic: title, hypothesisId, from, to });
+        expect(scene.lines.map(line => line.speakerId)).toEqual([from, to]);
+        for (const { text } of scene.lines) {
+            expect(text.length).toBeLessThanOrEqual(70);
+            expect(text).toMatch(/^\S[^\r\n]+\S$/);
+            expect(text).not.toMatch(/memory stream|undefined|NaN/i);
+            expect(spoken.has(text)).toBe(false);
+            spoken.add(text);
+        }
+        const { seconds, grit, taste } = data.batchResults[0];
+        const publicValues = [batchId, seconds, grit, taste].map(String);
+        const text = scene.lines.map(line => line.text).join(' ');
+        const readings = text.match(/B-\d+|\d+(?:\.\d+)?/g) || [];
+        expect(readings.length).toBeGreaterThan(0);
+        for (const reading of readings) expect(publicValues).toContain(reading);
+    }
+});
+
 test('visitors on the same IP can advance and reset independently without reading or changing scheduled research', async () => {
     await adminLab.resetState();
     await adminLab.updateLabControls({ dailyEnabled: false });
@@ -89,6 +142,7 @@ test('a fresh instance resumes the simulation without a shared visitor store', a
     });
     const second = await visit(first.cookie, 'tick', fresh);
     expect(second.data.labClock).toBe(2);
+    expect(second.data.conversations[1].lines).toEqual(first.data.conversations[0].lines);
     expect(second.data.complete).toBe(false);
     expect((await visit(second.cookie)).data.labClock).toBe(2);
 });

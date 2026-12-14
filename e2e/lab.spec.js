@@ -242,3 +242,71 @@ test('the guided camera yields to manual control and reduced motion', async ({ p
     await expect(director).toBeHidden();
     await expect(camera).toHaveAttribute('data-camera', 'home');
 });
+
+test('walk to the chamber, inspect it and return to the floor with the clock paused', async ({
+    page,
+}) => {
+    test.setTimeout(90000);
+    await page.goto('/research-lab');
+    const camera = page.locator('#labScene');
+    const walk = page.getByRole('button', { name: 'Walk through the lab' });
+    await expect(walk).toBeVisible({ timeout: 35000 });
+    await expect(page.locator('#speaker')).toHaveText('Theo');
+    await expect(page.locator('#listener')).toHaveText('Mira');
+    await page.locator('#sound').click();
+    await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'true');
+    await walk.click();
+    await expect(camera).toHaveAttribute('data-camera', 'walk');
+    await expect(page.locator('#walkAction')).toContainText('Inspect batch', { timeout: 12000 });
+    await page.keyboard.press('e');
+    await expect(camera).toHaveAttribute('data-camera', 'sample');
+    await page.keyboard.press('Escape');
+    await expect(camera).toHaveAttribute('data-camera', 'walk');
+    await expect(page.locator('#leaveWalk')).toBeFocused();
+    await camera.evaluate(canvas => {
+        canvas.addEventListener('labfootstep', () => (canvas.dataset.stepped = 'true'), {
+            once: true,
+        });
+    });
+    await page.keyboard.down('w');
+    await expect(camera).toHaveAttribute('data-stepped', 'true', { timeout: 15000 });
+    await page.keyboard.up('w');
+    await page.keyboard.press('Escape');
+    await expect(walk).toBeFocused();
+    await expect(page.locator('#stepCount')).toHaveText('00 / 42');
+    await expect(camera).toHaveAttribute('data-camera', 'home');
+    await page.locator('#listener').click();
+    await expect(camera).toHaveAttribute('data-focus-agent', 'mira');
+    await expect(page.locator('#focusIntent')).toContainText('ease the press');
+    await page.getByRole('button', { name: 'View Theo' }).click();
+    await expect(camera).toHaveAttribute('data-focus-agent', 'theo');
+});
+
+test('pausing holds both halves of an exchange and only its end advances the simulation', async ({
+    page,
+}) => {
+    // Keep the test clock independent of GPU and asset loading speed.
+    await page.route('**/js/generated/lab.js*', route =>
+        route.fulfill({
+            contentType: 'application/javascript',
+            body: 'export function mountLab(){return {update(){},view(){},setActive(){}}}',
+        })
+    );
+    await page.clock.install();
+    await page.goto('/research-lab');
+    await expect(page.locator('#speaker')).toHaveText('Theo');
+    const playback = page.locator('#fullscreenPlayback');
+    await playback.click();
+    await page.clock.fastForward(2200);
+    await playback.click();
+    await page.clock.fastForward(9000);
+    await expect(page.locator('#speaker')).toHaveText('Theo');
+    await playback.click();
+    await page.clock.fastForward(2700);
+    await expect(page.locator('#speaker')).toHaveText('Mira');
+    await expect(page.locator('#listener')).toHaveText('Theo');
+    await expect(page.locator('#stepCount')).toHaveText('00 / 42');
+    await page.clock.fastForward(3900);
+    await expect(page.locator('#stepCount')).toHaveText('01 / 42');
+    await expect(page.locator('#speaker')).toHaveText('Ava');
+});

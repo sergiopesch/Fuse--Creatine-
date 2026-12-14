@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Synchronise the team, camera and apparatus
+
+Keep one clock per visitor and read its phase once per rendered frame. One server step still takes 8.5 seconds of active viewing. A local half-step changes speakers without writing progress. Pausing, inspecting a batch, hiding the tab or waiting for an update holds the clock. Derive actor routes, gestures, Director shots and the live chamber from that phase so they remain aligned when the rendering rate drops.
+
+Use the same room and controls for first-person exploration. Test the centre ray against simple volumes for the walk prompt and use the original rigs for pointer selection. The visitor can walk while paused. Keep dialogue scripted and expose the full text in the notebook. Sound remains optional and uses Web Audio without external requests.
+
 ## 2026-12-14 | Make the lab usable while the room loads
 
 Request the simulation and Three.js concurrently. Let visitors use the team, floor plan and notebook immediately after the simulation responds. Completing a model download must preserve their selected view. Build only the current notebook tab and keep the same controls and agent buttons between ticks so keyboard focus survives updates.

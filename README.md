@@ -27,7 +27,11 @@ Scroll in either direction to follow the block through coffee, study the three r
 
 Scroll down the homepage to follow a single 3D block from a red-lit espresso wave to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
 
-Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. Let the **Director** camera move from the chamber to the current lead. Drag or zoom at any time to take over. Use **Sound off** to opt into the soundtrack for this tab. Select an agent in the room or from the portrait strip for a close-up. Open **Lab notebook** to inspect the simulated experiment, then close the drawer to return to the room.
+Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. The **Director** camera follows the conversation from the team to the equipment they discuss. The two speakers’ names in the captions are shortcuts to their close-ups. Drag or zoom to take over the camera. Select **Sound off** to enable the ambient soundtrack, directional coffee sounds and footsteps for this tab.
+
+Select **Walk** to explore at eye level. Use WASD or the on-screen stick to move, then drag to look around. The arrow keys also move and turn. Centre the dot on a researcher or the sample chamber and press **E** or tap the prompt. **Escape** returns to your spot on the floor, then exits Walk. You can explore while the simulation is paused.
+
+Use **Follow** to stay with the experiment lead through a handover. **Inspect batch** lets you replay a simulated result or scrub through the release and dispersion. Open **Lab notebook** for the full exchanges and results.
 
 Use **2D map** to pick a researcher while the room loads. Switch back with **3D lab**. With a camera control focused, the left and right arrows orbit, up and down zoom, and Home recentres the view.
 

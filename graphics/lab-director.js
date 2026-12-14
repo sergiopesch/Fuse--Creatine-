@@ -1,88 +1,182 @@
 import * as THREE from 'three';
 
-const { lerp, smoothstep } = THREE.MathUtils;
-const { sin, PI } = Math;
+const { lerp, smoothstep, clamp, radToDeg } = THREE.MathUtils;
+const { cos, atan, sin, PI } = Math;
 
-// Three 8.5 second experiments per take. The camera has its own playhead so
-// a slow response, a pause or a manual step can never cut to another shot.
-const TAKE = 25.5;
-const angles = {
-    theo: 0.62,
-    mira: 0.77,
-    max: 0.99,
-    jules: 1.14,
-    ava: -0.86,
-    nina: -0.92,
-    pipette: 0.33,
-};
+// Each exchange has two lines. Cut on a change of speaker. Keep rolling on
+// the same axis during each line, including when a result takes time to arrive.
+// The inserts are motivated by the experiment being discussed.
+function coverage(from, to, reply, tick) {
+    if (!tick && !reply) return 'arrival';
+    if (from === 'theo' && to === 'mira') {
+        if (reply) return 'island';
+        return tick % 2 ? 'block' : 'portrait';
+    }
+    if (from === 'ava' && to === 'theo') return reply ? 'espresso' : 'tasting';
+    if (from === 'mira' && !reply) return tick % 2 ? 'portrait' : 'block';
+    if (from === 'max' && reply) return 'scanner';
+    if (reply && to === 'pipette') return 'trolley';
+    if (from === 'nina' && to === 'ava' && !reply && !(tick % 2)) return 'espresso';
+    return 'portrait';
+}
 
 export function createDirector(team) {
-    let time = 0,
-        lead;
-    const shot = { weight: 0, lead: null, wide: true };
+    const people = new Map(team.map(person => [person.id, person]));
+    const shot = { lead: null, wide: false, weight: 0, focus: 0, stop: 1.8 };
+    let clock = 0;
+    let travel, mode, reverse, reply;
 
-    function advance(dt, experiment) {
-        time = (time + dt) % TAKE;
-        // Commit to the person in frame until the camera clears their bench.
-        if (time - dt < 9 || !lead) {
-            lead = team.find(agent => agent.id === experiment) ?? team[0];
-        }
-        shot.lead = lead;
-        shot.weight = smoothstep(time, 9, 13.25) * (1 - smoothstep(time, 16, 20.75));
-        shot.wide = time < 4.7 || time > 23;
+    function advance(dt, experiment, cue) {
+        clock += dt;
+        const tick = cue?.tick ?? Math.floor(clock / 8.5);
+        const phase = cue?.phase ?? (clock / 8.5) % 1;
+        reply = phase >= 0.5;
+        const from = cue?.from ?? cue?.lead ?? experiment;
+        const to = cue?.to ?? from;
+        const id = cue?.speaker ?? (reply ? to : from);
+        const progress = clamp(2 * phase - Number(reply), 0, 1);
+        travel = 0.28 * progress + 0.72 * smoothstep(progress, 0, 1);
+        reverse = tick % 2;
+        mode = coverage(from, to, reply, tick);
+        shot.lead = people.get(id) ?? people.get(experiment) ?? team[0];
+        // Ease the subject's acknowledgement down before a cut. Keep most
+        // of their attention on the person or instrument across from them.
+        const glance =
+            mode === 'portrait' ? 0.3 : mode === 'tasting' || mode === 'island' ? 0.19 : 0;
+        shot.weight = glance * smoothstep(progress, 0, 0.19) * (1 - smoothstep(progress, 0.76, 1));
     }
 
-    function compose(goal, portrait, sample) {
-        // Start and finish with the same velocity. Keep the whole room in
-        // frame for the first three seconds, then dolly up to the glass.
-        const phase = (time * 2 * PI) / TAKE;
-        const close = smoothstep(time, 3.2, 7.9) * (1 - smoothstep(time, 18.2, 25.25));
-        const focus = shot.weight;
-        const robot = lead.id === 'pipette';
-        const position = lead.model.position;
-        const height = robot ? 0.71 : lead.height - 0.394;
-        const swing = sin(phase);
-        const arc = sin(phase - PI * 0.65);
-        const crossing = sin(focus * PI);
-        const right = lead.id === 'ava';
-        const left = lead.id === 'nina';
-        const west = lead.id === 'max' || lead.id === 'jules';
-
-        // Interpolate the subject and lens independently. Arc past the side
-        // of the chamber when the scientist is at the espresso machine, and
-        // crane above the nearer researchers when crossing the west benches.
-        goal.x =
-            lerp(goal.x * (1 - close), position.x, focus) +
-            (right ? 0.32 : left ? -0.79 : 0) * crossing;
-        goal.y = lerp(lerp(goal.y, sample.position.y + 0.022, close), height, focus);
-        goal.z = lerp(goal.z * (1 - close), position.z, focus) + (west ? 0.64 * crossing : 0);
-        goal.distance =
-            lerp(
-                lerp(goal.distance + 0.17 * swing, lerp(1.92, 2.45, portrait), close),
-                (robot ? 1.94 : 2.39) + portrait * 0.51 - 0.12 * arc,
-                focus
-            ) +
-            0.39 * crossing;
-        goal.yaw =
-            lerp(
-                lerp(goal.yaw - 0.13 * swing, 0.385 - 0.29 * arc, close),
-                angles[lead.id] + 0.18 * swing,
-                focus
-            ) +
-            (right ? 0.337 : left ? -0.21 : 0) * crossing;
-        goal.pitch =
-            lerp(
-                lerp(goal.pitch + 0.038 * swing, 0.145 + 0.036 * arc, close),
-                robot ? 0.24 : 0.094 + 0.044 * swing,
-                focus
-            ) +
-            (west ? 0.44 : left ? 0.29 : 0.12) * crossing;
-        goal.fov =
-            lerp(lerp(goal.fov, lerp(30, 45, portrait), close), lerp(31, 46, portrait), focus) +
-            9 * crossing;
-        goal.offset =
-            lerp(0.015 * close, lerp(0.035, -0.032, portrait), focus) -
-            (left || west ? 0.121 : 0.048) * crossing;
+    function compose(goal, portrait, sample, aspect = lerp(1.7, 0.46, portrait)) {
+        const t = travel;
+        const p = portrait;
+        const u = reverse ? 1 - t : t;
+        const who = shot.lead;
+        const mark = who.model.position;
+        // Specify the height of the frame at the subject's plane, in metres.
+        // On a phone give hands, props and shoulders enough horizontal room.
+        let height, width;
+        goal.x = mark.x;
+        goal.z = mark.z;
+        goal.offset = lerp(0.022, 0.058, p);
+        shot.focus = -0.076;
+        shot.stop = 1.8;
+        switch (mode) {
+            case 'arrival':
+                // Enter between the brass rim and the people sharing a tablet.
+                // On phones pan from the sign and glass to Theo's outstretched hand.
+                goal.x = lerp(-0.58 - 0.105 * t, -0.59 - 0.914 * t, p);
+                goal.y = 1.605 - 0.042 * t;
+                goal.z = 0.188 * t * p;
+                goal.distance = lerp(4.86 - 0.78 * t, 6.06 - 1.633 * t, p);
+                goal.yaw = lerp(0.354 - 0.082 * t, -0.102 + 0.627 * t, p);
+                goal.pitch = lerp(0.106 - 0.022 * t, 0.061 + 0.05 * t, p);
+                goal.offset = lerp(0.014, 0.039, p);
+                height = lerp(2.98 - 0.55 * t, 5.15 - 1.48 * t, p);
+                width = 2.22 - 0.63 * t;
+                shot.stop = 3.2;
+                break;
+            case 'island': {
+                const theo = people.get('theo').model.position;
+                const mira = people.get('mira').model.position;
+                // Start with both people. Transfer focus across the table to
+                // Mira as she answers, retaining Theo's shoulder in the near field.
+                const share = lerp(0.495 + 0.093 * t, 0.556 + 0.219 * t, p);
+                goal.x = lerp(theo.x, mira.x, share);
+                goal.z = lerp(theo.z, mira.z, share);
+                goal.y = 1.476 + 0.032 * t;
+                goal.distance = lerp(2.33 - 0.147 * t, 2.49 - 0.259 * t, p);
+                goal.yaw = lerp(1.046 - 0.226 * t, 0.478 + 0.05 * t, p);
+                goal.pitch = 0.136 - 0.065 * t;
+                height = lerp(1.33 - 0.129 * t, 2.19 - 0.374 * t, p);
+                width = 0.84;
+                const focalPoint = smoothstep(t, 0, 0.48);
+                shot.focus = (theo.z - mira.z) * cos(goal.yaw) * (focalPoint - share) - 0.08;
+                break;
+            }
+            case 'tasting':
+                // A two-shot across the tasting counter that moves in for
+                // the cup. On narrow screens frame the rim beside her face.
+                goal.x -= lerp(0.554 - 0.233 * t, 0.079, p);
+                goal.y = 1.445 + 0.068 * t;
+                goal.distance = 2.347 - 0.316 * t;
+                goal.yaw = lerp(-0.214 - 0.364 * t, -0.603 - 0.22 * t, p);
+                goal.pitch = 0.109 + 0.027 * t;
+                height = lerp(1.381 - 0.248 * t, 1.951 - 0.221 * t, p);
+                width = 0.79;
+                shot.focus = lerp(0.035, -0.07, p);
+                break;
+            case 'block':
+                // Follow the embossed face through the inspection light.
+                goal.x = sample.position.x;
+                goal.z = sample.position.z;
+                // Anticipate the release rather than shaking with the liquid.
+                goal.y = 1.594 - 0.127 * smoothstep(t, 0.3, 0.67);
+                goal.distance = 1.47 - 0.19 * t;
+                goal.yaw = 0.355 + 0.413 * u;
+                goal.pitch = 0.105 + 0.114 * u;
+                height = lerp(0.61 - 0.18 * t, 0.98 - 0.19 * t, p);
+                width = 0.36;
+                shot.focus = -0.092;
+                shot.stop = 2.45;
+                break;
+            case 'espresso':
+                // Stay to the west of the barista as the shot splits into cups.
+                goal.x = reply ? -0.35 - 0.17 * u : -0.15 + 0.131 * u;
+                goal.z = -4.983;
+                goal.y = 1.469 - 0.137 * u;
+                goal.distance = 1.36 - 0.37 * u;
+                goal.yaw = -0.76 + 0.42 * u;
+                goal.pitch = 0.05 + 0.216 * u;
+                height = lerp(0.91 - 0.483 * u, 1.34 - 0.625 * u, p);
+                width = 0.32;
+                shot.focus = -0.024;
+                break;
+            case 'scanner':
+                // The optical reader on the east wall. Descend from its live
+                // graph to the bank of rotating vials below the sampling head.
+                goal.x = 6.105;
+                goal.z = -2.78;
+                goal.y = 1.641 - 0.212 * t;
+                goal.distance = 1.73 - 0.59 * t;
+                goal.yaw = -PI / 2 + (0.5 - t) * 0.53;
+                goal.pitch = 0.123 + 0.21 * t;
+                height = lerp(1.043 - 0.485 * t, 1.89 - 0.86 * t, p);
+                width = 0.48;
+                shot.focus = -0.16;
+                break;
+            case 'trolley':
+                // Track Pipette at eye level from the clear side of the aisle.
+                goal.y = 0.596 + 0.091 * t;
+                goal.distance = 1.83 - 0.19 * t;
+                goal.yaw = 0.81 + 0.366 * u;
+                goal.pitch = 0.34 - 0.18 * t;
+                height = lerp(1.35 - 0.24 * t, 1.93 - 0.28 * t, p);
+                width = 0.77;
+                break;
+            default: {
+                const west = who.id === 'max' || who.id === 'jules';
+                const north = who.id === 'nina' || who.id === 'ava';
+                // Reverse angles from within the same aisle preserve screen
+                // direction. Stay just clear of the other person's shoulder.
+                const side = who.id === 'max' || who.id === 'nina' ? 1 : -1;
+                const sweep = 0.66 + 0.256 * u;
+                if (west) goal.yaw = PI / 2 + side * sweep;
+                else if (north) goal.yaw = side * sweep;
+                else goal.yaw = who.id === 'mira' ? 0.51 + 0.19 * u : 1.26 - 0.24 * u;
+                goal.y = who.height - 0.391 + 0.062 * t;
+                goal.distance = 2.15 - 0.232 * t;
+                goal.pitch = 0.087 + 0.061 * sin(t * PI);
+                // Leave space in the direction of the glance.
+                const lead = lerp(0.164, 0.045, p) * (1 - 0.32 * t);
+                const sign = west ? side : north ? -1 : who.id === 'mira' ? -1 : 1;
+                goal.x += lead * sign * cos(goal.yaw);
+                goal.z -= lead * sign * sin(goal.yaw);
+                height = lerp(1.222 - 0.282 * t, 1.916 - 0.362 * t, p);
+                width = 0.716;
+                break;
+            }
+        }
+        goal.fov = radToDeg(2 * atan(Math.max(height, width / aspect) / (2 * goal.distance)));
     }
 
     return {
@@ -90,7 +184,7 @@ export function createDirector(team) {
         compose,
         advance,
         reset() {
-            time = 0;
+            clock = 0;
         },
     };
 }
@@ -160,7 +254,7 @@ export function createLens(renderer) {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     return {
-        render(scene, camera, distance) {
+        render(scene, camera, distance, shot) {
             const { width, height } = renderer.domElement;
             // Supersampling the half-float surface would allocate hundreds
             // of MB at 4K. High-density displays already have finer pixels.
@@ -172,10 +266,11 @@ export function createLens(renderer) {
             buffer.samples = pixels <= 1500000 ? 2 : 0;
             buffer.setSize(width, height);
             const focal = 0.012 / Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
-            const aperture = focal / 1.65;
+            const aperture = focal / (shot?.stop ?? 1.65);
+            const focus = distance + (shot?.focus ?? -0.06);
             uniforms.lens.value.set(
                 Math.min(0.03, (aperture * focal * distance) / (0.048 * (distance - focal))),
-                1 / (distance - 0.06)
+                1 / focus
             );
             uniforms.clip.value.set(1 / camera.near, 1 / camera.far);
             uniforms.aspect.value = camera.aspect;

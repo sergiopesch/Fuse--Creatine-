@@ -74,14 +74,34 @@ function panorama(image) {
     const { width, height } = image;
     return paint(width * 1.5, height, (ctx, w, h) => {
         ctx.drawImage(image, width * 0.5, 0);
-        const feather = ctx.createLinearGradient(width * 0.5, 0, width * 0.565, 0);
-        feather.addColorStop(0, 'transparent');
-        feather.addColorStop(1, '#fff');
-        ctx.globalCompositeOperation = 'destination-in';
-        ctx.fillStyle = feather;
-        ctx.fillRect(0, 0, w, h);
-        ctx.globalCompositeOperation = 'destination-over';
-        ctx.drawImage(image, width * 0.548, 0, width * 0.452, h, 0, 0, width * 0.566, h);
+        // As the facade recedes into the wide end of the cylindrical map,
+        // narrow the skyline in the atlas to keep the towers upright in a
+        // side-on view. Fade the joins over the low roofs between towers.
+        for (const [left, span, start, crop] of [
+            [0.286, 0.258, 0.549, 0.451],
+            [0.098, 0.211, 0.321, 0.183],
+            [0, 0.131, 0.556, 0.257],
+        ]) {
+            const end = (left + span) * width;
+            const feather = ctx.createLinearGradient(end - 0.031 * width, 0, end, 0);
+            feather.addColorStop(0, 'transparent');
+            feather.addColorStop(1, '#fff');
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.fillStyle = feather;
+            ctx.fillRect(0, 0, w, h);
+            ctx.globalCompositeOperation = 'destination-over';
+            ctx.drawImage(
+                image,
+                width * start,
+                0,
+                width * crop,
+                h,
+                left * width,
+                0,
+                span * width,
+                h
+            );
+        }
     });
 }
 
@@ -113,7 +133,125 @@ function haze() {
     return flare;
 }
 
-function windows(scene, side, sky) {
+// Trace the overhead lights against each pane in room coordinates. The
+// smoked partition also reflects the far curtain wall, using its true height,
+// mullion pitch and the same skyline texture. No second scene render.
+function glazingMaterial(west, skyline, clock) {
+    return new THREE.ShaderMaterial({
+        defines: west ? { WEST_GLASS: 1 } : {},
+        uniforms: { skyline, clock },
+        toneMapped: false,
+        vertexShader: /* glsl */ `
+            varying vec3 pane;
+            varying vec2 panoramaUV;
+            void main() {
+                pane=(modelMatrix * vec4(position,1.)).xyz;
+                panoramaUV=uv;
+                gl_Position=projectionMatrix*viewMatrix*vec4(pane,1.);
+            }`,
+        fragmentShader: /* glsl */ `
+            varying vec3 pane;
+            varying vec2 panoramaUV;
+            uniform sampler2D skyline;
+            uniform float clock;
+            void main(){
+                vec3 ray = normalize(pane-cameraPosition);
+                ray.x = -ray.x;
+                float grazing = pow(max(0.,1.-abs(ray.x)),3.);
+                vec3 warm = vec3(1.,.64,.35);
+                #ifdef WEST_GLASS
+                    // A slow high cloud layer, anchored below the spires.
+                    vec2 uv = panoramaUV;
+                    uv.x += smoothstep(.647,.922,uv.y)*.031*sin(clock*.087);
+                    vec3 radiance=texture2D(skyline,uv).rgb;
+                    float bare = smoothstep(.135,.31,uv.y);
+                    radiance *= (.86 + .14*bare) * (1.-.16*grazing);
+                    float gloss=.118+.194*grazing;
+                #else
+                    vec3 radiance = vec3(.031,.019,.016) + .023*warm*max(0.,ray.y);
+                    float gloss=.42+.39*grazing;
+                    vec2 wall=pane.zy+ray.zy*(13./max(.01,-ray.x));
+                    float edge = max(abs(wall.x-.195)-5.58,abs(wall.y-1.985)-1.678);
+                    if(edge < .21){
+                        vec2 uv=vec2(.43-.093*wall.x,.282+(wall.y-1.985)*.32);
+                        float bars=abs(fract((wall.x+5.71)/1.3122)-.5);
+                        float fade=(1.-smoothstep(.33,.51,bars))*(1.-smoothstep(-.07,.21,edge));
+                        radiance+=gloss*fade*(.01+.382*texture2D(skyline,uv,4.).rgb);
+                    }
+                    radiance+=vec3(.6,.027,.005)*exp(-12.*abs(wall.y-3.77))*(1.-smoothstep(5.8,6.1,abs(wall.x)));
+                #endif
+                // Area lights broaden where the pane turns away from the eye.
+                if(ray.y>.003){
+                    vec2 point=pane.xz+ray.xz*((3.12-pane.y)/ray.y);
+                    float dist=min(abs(length(point)-1.027),abs(length(vec2(abs(point.x),point.y)-vec2(4.44,-2.43))-.507));
+                    float blur=.073+.35*grazing;
+                    radiance+=gloss*warm*(.78*(1.-smoothstep(.02,blur,dist))+.21*exp(-5.*dist));
+                }
+                gl_FragColor=vec4(radiance,1.);
+                #include <colorspace_fragment>
+            }`,
+    });
+}
+
+// Distant swifts bank across the Thames. Bird silhouettes and wing folds
+// share a single draw, clipped to the skyline behind the window framing.
+function swifts(clock) {
+    const points = [],
+        phases = [];
+    for (let i = 0; i < 7; i++) {
+        for (const side of [-1, 1]) {
+            const wing = [
+                [0, 0],
+                [0.22 * side, 0.12],
+                [0.51 * side, 0.02],
+                [0.24 * side, -0.035],
+                [0, -0.076],
+            ];
+            for (const j of [0, 1, 3, 1, 2, 3, 0, 3, 4]) {
+                points.push(wing[j][0], wing[j][1], 0);
+                phases.push(i);
+            }
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('bird', new THREE.Float32BufferAttribute(phases, 1));
+    const flock = new THREE.Mesh(
+        geometry,
+        new THREE.ShaderMaterial({
+            uniforms: { clock },
+            side: THREE.DoubleSide,
+            transparent: true,
+            depthWrite: false,
+            forceSinglePass: true,
+            vertexShader: /* glsl */ `
+            attribute float bird;
+            varying float fade;
+            uniform float clock;
+            void main(){
+                float phase=bird*2.417;
+                float size=.091+.021*sin(phase);
+                float z=6.-mod(5.8+clock*.642-bird*.286+.132*sin(phase+clock),16.);
+                float y=3.151+.142*sin(phase)+.081*cos(.91*clock+bird)+.109*sin(z*.73);
+                float beat=sin(15.*clock+phase)*smoothstep(-.53,.45,cos(2.1*clock+phase));
+                float lift=abs(position.x)*(.49*beat+.152)+sin(clock+phase)*position.x*.237;
+                vec3 pos=vec3(-6.507,y+size*(position.y+lift),z+size*position.x);
+                fade=.61*smoothstep(-5.61,-5.,z)*(1.-smoothstep(5.1,5.9,z));
+                gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+            }`,
+            fragmentShader: /* glsl */ `
+            varying float fade;
+            void main(){
+                gl_FragColor=vec4(.047,.023,.019,fade);
+                #include <colorspace_fragment>
+            }`,
+        })
+    );
+    flock.frustumCulled = false;
+    return flock;
+}
+
+function windows(scene, side, skyline, clock) {
     const group = new THREE.Group();
     group.name = side < 0 ? 'Thames panorama' : 'Smoked partitions';
     scene.add(group);
@@ -123,15 +261,13 @@ function windows(scene, side, sky) {
     const west = side < 0;
     const screen = new THREE.Mesh(
         west ? glazing() : new THREE.PlaneGeometry(9, height),
-        west
-            ? new THREE.MeshBasicMaterial({ map: sky, toneMapped: false, fog: false })
-            : new THREE.MeshStandardMaterial({ color: 0x594438, roughness: 0.14, metalness: 0.82 })
+        glazingMaterial(west, skyline, clock)
     );
     screen.rotation.y = (-side * Math.PI) / 2;
     screen.position.set(side * (wallX + 0.015), y, west ? centre : 0);
     screen.renderOrder = 10;
     group.add(screen);
-    if (west) group.add(haze());
+    if (west) group.add(haze(), swifts(clock));
 
     const bars = new THREE.InstancedMesh(
         new THREE.BoxGeometry(),
@@ -160,7 +296,7 @@ function windows(scene, side, sky) {
     );
     bars.castShadow = bars.receiveShadow = true;
     group.add(bars);
-    return { group, screen };
+    return group;
 }
 
 // One packed noise tile is reused at several scales, from concrete aggregate
@@ -193,9 +329,14 @@ const polish = /* glsl */ `
     float panel = smoothstep(.0003,.0015 + .5 * fwidth(seam),seam);
     diffuseColor.rgb *= (.65 + .35 * panel) * (1. + grain.z * 1.75);
     diffuseColor.rgb *= .21 + .79 * smoothstep(1.15,1.91,radius);
-    float wallEdge = min(5.52-abs(p.x), p.y+4.85);
-    diffuseColor.rgb *= .32 + .68 * smoothstep(.0,.65,wallEdge);
-    roughnessFactor = clamp(.395 + .52 * grain.w, .27, .58);
+    // Distance fields continue right under the furniture. Keep reflected
+    // window light and the diffuse term out of the contact creases.
+    vec2 bench = abs(mat2(.996,.087,-.087,.996)*(p-vec2(-2.46,2.943))) - vec2(.985,.418);
+    float gap = min(length(max(bench,vec2(0.))),length(p-vec2(-4.913,1.393))-.312);
+    gap = min(gap,min(min(5.42-abs(p.x),p.y+4.722),5.815-p.y));
+    float contact = .16 + .54 * smoothstep(.0,.165,gap) + .30 * smoothstep(.0,.71,gap);
+    diffuseColor.rgb *= contact;
+    roughnessFactor = clamp(.42 + .48 * grain.w, .29, .58);
     vec3 ray = floorPosition-cameraPosition;
     ray.y = abs(ray.y);
     ray = normalize(ray);
@@ -225,12 +366,17 @@ const polish = /* glsl */ `
         float falloff = abs(fract((hit.x + .4)*.68)-.5);
         spill += amber * (.06 + .5*exp(-14.*falloff)) * smoothstep(.62,1.48,hit.y);
         spill += amber * stripe * .27;
+        spill += crimson * .35 * exp(-2.7 * abs(hit.y-2.75)) * (1.-smoothstep(1.32,1.95,abs(hit.x)));
+    } else {
+        spill += crimson * .25 * exp(-5. * abs(hit.y-3.28));
+        spill += amber * (.045 + .2 * exp(-7. * abs(abs(hit.x)-2.12)));
     }
 
     // Highlights from the circular overhead fitting and the instrument's
     // stainless skirt. The radius limits let the island mask light behind it.
-    vec2 ceiling = p + ray.xz * 3.18 / ray.y;
-    spill += amber * .8 * exp(-9. * abs(length(ceiling)-1.23));
+    vec2 ceiling = p + ray.xz * 3.12 / ray.y;
+    float halo = min(abs(length(ceiling)-1.025),abs(length(vec2(abs(ceiling.x),ceiling.y)-vec2(4.44,-2.43))-.51));
+    spill += amber * .82 * exp(-10. * halo);
     vec2 axis = normalize(ray.xz + vec2(.000001));
     float proj = dot(p,axis);
     float disc = proj*proj - dot(p,p) + 1.43*1.43;
@@ -241,7 +387,7 @@ const polish = /* glsl */ `
     }
     spill += crimson * .46 * exp(-10.*abs(radius-1.42));
     spill += crimson * .27 * exp(-6.*abs(5.44 - abs(p.x)));
-    totalEmissiveRadiance += spill * (.44+.45*panel) * (.73 + grain.x * 1.36) * (1.-.72*ray.y);
+    totalEmissiveRadiance += contact * spill * (.44+.45*panel) * (.73 + grain.x * 1.36) * (1.-.72*ray.y);
 `;
 
 function polishedFloor(scene, skyline) {
@@ -389,9 +535,9 @@ export function buildAtmosphere(scene) {
         ctx.fillStyle = sunset;
         ctx.fillRect(0, 0, w, h);
     });
-    const left = windows(scene, -1, sky);
-    const right = windows(scene, 1);
     const skyline = { value: sky };
+    const left = windows(scene, -1, skyline, drift.clock);
+    const right = windows(scene, 1, skyline, drift.clock);
     polishedFloor(scene, skyline);
     scene.userData.skylineReady = new THREE.ImageLoader()
         .loadAsync('/assets/lab/london.avif')
@@ -400,7 +546,7 @@ export function buildAtmosphere(scene) {
             const texture = panorama(image);
             texture.wrapT = THREE.MirroredRepeatWrapping;
             texture.anisotropy = 4;
-            left.screen.material.map = skyline.value = texture;
+            skyline.value = texture;
             sky.dispose();
         })
         .catch(() => {
@@ -408,11 +554,11 @@ export function buildAtmosphere(scene) {
         });
     return {
         update(time, camera, renderer) {
-            sun.opacity = 0.21 + 0.035 * Math.sin(time * 0.55);
+            sun.opacity = 0.255 + 0.049 * Math.sin(time * 0.55);
             drift.clock.value = time;
             drift.pixels.value = renderer.domElement.height;
-            left.group.visible = camera.position.x > -6.2;
-            right.group.visible = camera.position.x < 6.2;
+            left.visible = camera.position.x > -6.2;
+            right.visible = camera.position.x < 6.2;
         },
     };
 }

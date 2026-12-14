@@ -178,7 +178,28 @@
                         These scores are simulated.
                     </p>
                 </section>
+                <div id="walkTools" hidden>
+                    <button id="walkAction" type="button" hidden><kbd>E</kbd> <span></span></button>
+                    <div id="walkGuide">
+                        <span>WASD to move</span><span>Use the stick to move</span> · Drag to look
+                    </div>
+                    <div id="walkStick" aria-hidden="true"><i></i></div>
+                    <button id="leaveWalk" type="button">Exit walk <kbd>Esc</kbd></button>
+                </div>
                 <div class="game-hud">
+                    <div id="dialogue" hidden>
+                        <div class="exchange">
+                            <span class="signal" aria-hidden="true"
+                                ><i></i><i></i><i></i><i></i><i></i
+                            ></span>
+                            <button id="speaker" type="button"></button>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M4 12h16m-6-6 6 6-6 6" />
+                            </svg>
+                            <button id="listener" type="button"></button>
+                        </div>
+                        <p id="spokenLine"></p>
+                    </div>
                     <div class="agent-focus" id="agentFocus" hidden>
                         <button
                             id="closeAgent"
@@ -191,6 +212,7 @@
                         <strong id="focusAgent"></strong>
                         <span id="focusRole"></span>
                         <p id="focusIntent"></p>
+                        <button type="button" id="focusPartner" hidden></button>
                         <button type="button" id="openAgent" aria-haspopup="dialog">
                             Agent notebook
                             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -237,6 +259,22 @@
                                 <path d="m15 11 6-3v10l-6-3M5 4h7" />
                             </svg>
                             <span>Director</span>
+                        </button>
+                        <button
+                            type="button"
+                            id="walk"
+                            aria-label="Walk through the lab"
+                            title="Walk through the lab"
+                            aria-controls="walkTools"
+                            hidden
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="13.6" cy="3.3" r="1.75" />
+                                <path
+                                    d="m5 11 2-3 5-1.4 3.3 4.7 3.7 1.4M12 7l-1.8 6.1 4.2 3.3 1.4 5.2M10.5 13l-2.3 5-3.5 3"
+                                />
+                            </svg>
+                            <span>Walk</span>
                         </button>
                         <div
                             class="view-controls"
@@ -296,10 +334,11 @@
                     <button
                         type="button"
                         id="openNotebook"
+                        aria-label="Lab notebook"
                         class="control-button primary"
                         aria-haspopup="dialog"
                     >
-                        Lab notebook
+                        <span><span>Lab </span>notebook</span>
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M5 19 19 5M6 5h13v13" />
                         </svg>

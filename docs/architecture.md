@@ -45,13 +45,17 @@ The **Inside the lab** section requests the room as the visitor approaches it. T
 
 `graphics/lab-room.js` combines the architecture and atmosphere modules to build a full-viewport room overlooking London at sunset. `graphics/lab.js` animates the seven fictional agents from [the team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the separate AI portraits in `assets/lab/portraits/`.
 
-The GLB uses the existing fictional portraits as textures via relative paths. Ship the `portraits` directory with `team.glb`. The **Director** view in `graphics/lab-director.js` moves from room to chamber to researcher over a 25.5-second loop. It locks the subject for the duration of the close-up. **Follow** instead switches with the experiment lead. Manual camera input exits the tour. Reduced motion disables it. A depth texture drives the lens blur on compatible GPUs. Software devices bypass that pass.
+The Blender export embeds the fictional face textures and adds a jaw morph for each human. Keep the separate portraits for the roster. `graphics/lab-blocking.js` defines paths in world metres for the scientists and Pipette. `graphics/lab-motion.js` uses those paths to turn, lean, gesture and react to a partner. Only the current speaker animates their jaw.
+
+Each public step has two lines from `api/_lib/research-lab-dialogue.js`. The API supplies the simulated readings and speaker IDs. The page advances the exchange at 4.25 seconds, then requests the next step at 8.5 seconds. The clock stops while the tab is hidden, during inspection, while paused and while awaiting a request. The **Director** camera in `graphics/lab-director.js` composes two-person shots, reactions and equipment close-ups using this clock. Manual camera input exits the tour. Reduced motion disables it. A depth texture drives lens blur on compatible GPUs. Software devices bypass that pass.
+
+**Walk** uses a separate first-person camera pose in `graphics/lab-walk.js`. It handles joystick and keyboard input, bench and actor collision checks, proximity captions and the centre prompt. Closing a person or batch view returns to that pose. The camera can move while simulation time is frozen. The Web Audio mix reads chamber position in camera space and follows the same fluid animation as the visible apparatus.
 
 The renderer checks groups of lab props against the camera view and skips individual objects outside it. Devices supporting WebGL multi-draw can render joints with the same material together while retaining the individual rigs for animation and picking. The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
 
 `js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. The module request runs alongside the initial data request. A visitor can choose the map before 3D is ready. The map image loads on demand and the room stays inactive until the visitor selects it again. Only the visible notebook tab is populated on each update. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
 
-**Follow** selects the lead specified by the simulation on each handover. **Inspect batch** uses the same Blender block as the homepage in a close-up of the chamber. The replay reads the selected batch duration, divides elapsed time by that duration and passes the fraction to `sampleAt`. This drives an illustrative particle animation. Only the simulation supplies results, and scrubbing sends no requests. The map and notebook remain available without WebGL 2.
+**Follow** selects the lead specified by the simulation on each handover. **Inspect batch** uses the same Blender block as the homepage in a close-up of the chamber. The replay reads the selected batch duration, divides elapsed time by that duration and passes the fraction to `sampleAt`. The apparatus in `graphics/lab-apparatus.js` uses that fraction to replay the chamber release, fluid surface, particles and screens. The animation illustrates a simulated result. Only the simulation supplies results, and scrubbing sends no requests. The map and notebook remain available without WebGL 2.
 
 ### Visual checks
 
@@ -62,7 +66,8 @@ Run [the browser suite](../README.md#check-a-change), then check these interacti
 3. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
 4. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
 5. Delay the lab module, open the map and follow a researcher, then let the module finish. The view and selection should hold. Verify the network log for one packed block and one team model on a fresh 3D visit. Confirm the original GLBs work with stream decompression disabled.
-6. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
+6. Enter Walk. Test the joystick and WASD, turn towards the chamber and inspect it with E. Return to Walk, approach a pair and select a researcher. Check that closing their detail view restores the previous position.
+7. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 

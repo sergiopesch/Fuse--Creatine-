@@ -27,6 +27,11 @@
 
     let scene;
     let loadingScene = false;
+    let cue = null;
+    let startedAt = null;
+    let elapsed = 0;
+    let returnToWalk = false;
+    let priorView = 'home';
 
     function portraitPath(id) {
         return '/assets/lab/portraits/' + safeToken(id, 'mira') + '.webp';
@@ -87,7 +92,12 @@
         els.labWorld.classList.toggle('has-scene', active);
         els.viewControls.hidden = els.cameraActions.hidden = $('cameraGuide').hidden = !active;
         $('director').hidden = !active || reducedMotion.matches;
-        if (!threeD && els.labScene.dataset.camera === 'tour') scene?.view('home');
+        $('walk').hidden = !active;
+        if (!active) {
+            returnToWalk = false;
+            setWalking(false);
+        }
+        if (!threeD && ['tour', 'walk'].includes(els.labScene.dataset.camera)) scene?.view('home');
         $('inspect').hidden = !active || !state.data?.batchResults?.length;
         const label = threeD ? '2D map' : '3D lab';
         els.modeButton.textContent = els.switchView.querySelector('span').textContent = label;
@@ -120,7 +130,8 @@
         scene.update(
             state.data,
             state.selectedAgentId,
-            !document.body.classList.contains('world-paused')
+            !document.body.classList.contains('world-paused'),
+            cue
         );
     }
 
@@ -231,7 +242,10 @@
         slider.value = t;
         const label = t.toFixed(1) + ' / ' + slider.max + ' s';
         if ($('elapsed').textContent !== label) $('elapsed').textContent = label;
-        scene?.sampleAt(t / Number(slider.max));
+        scene?.sampleAt(
+            t / Number(slider.max),
+            state.data.batchResults[Number($('batchSelect').value)]
+        );
     }
     function stopReplay() {
         cancelAnimationFrame(replayFrame);
@@ -265,6 +279,9 @@
         if (!scene || state.isBusy || benchOpen) return;
         const [current] = state.data.batchResults;
         if (!current) return;
+        priorView = els.labScene.dataset.camera;
+        if (priorView === 'focus' && returnToWalk) priorView = 'walk';
+        returnToWalk = false;
         benchOpen = true;
         setFollowing(false);
         els.agentFocus.hidden = true;
@@ -307,11 +324,13 @@
         $('inspection').hidden = true;
         if (scene) {
             scene.sampleAt(null);
-            scene.view('home');
+            const resume = priorView === 'walk' || (priorView === 'tour' && !reducedMotion.matches);
+            scene.view(resume ? priorView : 'home');
         }
         updateControls();
         scheduleTick();
-        if (scene) $('inspect').focus();
+        if (scene)
+            (priorView === 'walk' ? $('leaveWalk') : $('inspect')).focus({ preventScroll: true });
         else els.openNotebook.focus();
     }
     function bindMonitor() {
@@ -342,11 +361,54 @@
         });
     }
 
+    function setWalking(active) {
+        document.body.classList.toggle('walking', active);
+        $('walkTools').hidden = !active;
+        const speech = $('dialogue');
+        if (active) {
+            $('walkTools').append(speech);
+            $('leaveWalk').focus({ preventScroll: true });
+        } else if (speech.parentElement === $('walkTools')) {
+            els.agentFocus.before(speech);
+        }
+    }
+
     function bindView() {
+        $('walk').addEventListener('click', () => {
+            setFollowing(false);
+            els.agentFocus.hidden = true;
+            returnToWalk = false;
+            scene?.view('walk');
+        });
+        function exitWalk() {
+            if ($('walkTools').hidden) return;
+            scene?.view('home');
+            $('walk').focus({ preventScroll: true });
+        }
+        $('leaveWalk').addEventListener('click', exitWalk);
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+            exitWalk();
+        });
+        els.labScene.addEventListener('labinspect', inspect);
+        function focusPerson(id) {
+            const card = Array.from(els.agentRoster.children).find(el => el.dataset.agent === id);
+            if (!card) return;
+            card.click();
+            $('openAgent').focus({ preventScroll: true });
+        }
+        for (const who of ['speaker', 'listener']) {
+            $(who).addEventListener('click', () => focusPerson(cue?.[who]));
+        }
+        $('focusPartner').addEventListener('click', () =>
+            focusPerson($('focusPartner').dataset.partner)
+        );
         bindMonitor();
         const director = $('director');
         els.labScene.addEventListener('labcamera', ({ detail }) => {
             director.setAttribute('aria-pressed', String(detail.mode === 'tour'));
+            setWalking(detail.mode === 'walk');
+            if (detail.mode !== 'focus') returnToWalk = false;
         });
         director.addEventListener('click', () => {
             const active = els.labScene.dataset.camera === 'tour';
@@ -455,12 +517,22 @@
         function overview() {
             setFollowing(false);
             els.agentFocus.hidden = true;
-            scene?.view('home');
-            els.agentRoster.querySelector('[aria-pressed="true"]')?.focus();
+            if (returnToWalk) {
+                returnToWalk = false;
+                scene?.view('walk');
+            } else {
+                scene?.view('home');
+                els.agentRoster.querySelector('[aria-pressed="true"]')?.focus();
+            }
         }
         $('closeAgent').addEventListener('click', overview);
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !notebook.open && !els.agentFocus.hidden) overview();
+            if (
+                event.key === 'Escape' &&
+                !document.querySelector('dialog[open]') &&
+                !els.agentFocus.hidden
+            )
+                overview();
         });
     }
 
@@ -579,26 +651,103 @@
         updateScene();
     }
 
-    // Schedule from the end of each request. Never replay a failed write.
-    function scheduleTick() {
+    // One simulation clock powers the voices, the camera, the rigs and the
+    // instruments. Pause it during replay, hidden tabs and network requests.
+    function elapsedMs() {
+        return Math.min(
+            TICK_INTERVAL_MS,
+            elapsed + (startedAt === null ? 0 : performance.now() - startedAt)
+        );
+    }
+    function freezeClock() {
         clearTimeout(state.timer);
+        elapsed = elapsedMs();
+        startedAt = null;
+    }
+    function prepareCue(data) {
+        const test = data.currentExperiment;
+        const conversation = data.conversations?.[0];
+        if (state.failed || cue?.tick !== data.labClock) elapsed = 0;
+        const from = conversation?.from || test.leadAgentId;
+        const to = conversation?.to || from;
+        cue = {
+            from,
+            to,
+            lead: test.leadAgentId,
+            tick: data.labClock,
+            batch: test.batchId,
+            duration: TICK_INTERVAL_MS / 1000,
+            get phase() {
+                return elapsedMs() / TICK_INTERVAL_MS;
+            },
+            get speaker() {
+                return this.phase < 0.5 ? from : to;
+            },
+            get listener() {
+                return this.phase < 0.5 ? to : from;
+            },
+        };
+    }
+    function displayExchange() {
+        const conversation = state.data?.conversations?.[0];
+        const line = conversation?.lines?.find(item => item.speakerId === cue.speaker);
+        const speaker = cue && getAgent(cue.speaker);
+        const listener = cue && getAgent(cue.listener);
+        const visible = line && speaker && listener && !state.data.complete && !state.failed;
+        $('dialogue').hidden = !visible;
+        if (!visible) return;
+        const first = agent => agent.name.replace(/^Dr[.] /, '').split(' ')[0];
+        for (const [id, agent] of [
+            ['speaker', speaker],
+            ['listener', listener],
+        ]) {
+            setText($(id), first(agent));
+            $(id).title = 'Focus on ' + agent.name;
+        }
+        const changed = $('spokenLine').textContent !== line.text;
+        setText($('spokenLine'), line.text);
+        for (const card of els.agentRoster.children) {
+            card.classList.toggle('on-air', card.dataset.agent === speaker.id);
+        }
+        if (changed && !reducedMotion.matches) {
+            $('spokenLine').animate?.(
+                [
+                    { opacity: 0.2, transform: 'translateY(3px)' },
+                    { opacity: 1, transform: 'none' },
+                ],
+                { duration: 220, easing: 'ease-out' }
+            );
+        }
+    }
+    function scheduleTick() {
+        freezeClock();
+        displayExchange();
         if (
-            state.data &&
-            state.isRunning &&
-            !state.failed &&
-            !state.isBusy &&
-            !document.hidden &&
-            !els.labWorld.classList.contains('has-cover') &&
-            !benchOpen &&
-            !els.resetDialog.open
-        ) {
-            state.timer = setTimeout(() => requestState('tick'), TICK_INTERVAL_MS);
+            !state.data ||
+            !state.isRunning ||
+            state.failed ||
+            state.isBusy ||
+            document.hidden ||
+            els.labWorld.classList.contains('has-cover') ||
+            benchOpen ||
+            els.resetDialog.open
+        )
+            return;
+        startedAt = performance.now();
+        const half = TICK_INTERVAL_MS / 2;
+        if (elapsed < half) {
+            state.timer = setTimeout(scheduleTick, Math.ceil(half - elapsed));
+        } else {
+            state.timer = setTimeout(
+                () => requestState('tick'),
+                Math.ceil(TICK_INTERVAL_MS - elapsed)
+            );
         }
     }
 
     async function requestState(action = 'state') {
         if (state.isBusy) return;
-        clearTimeout(state.timer);
+        freezeClock();
         state.isBusy = true;
         updateControls();
         const controller = new AbortController();
@@ -621,6 +770,7 @@
                 throw new Error('Invalid lab response');
             }
             state.data = payload.data;
+            prepareCue(state.data);
             if (state.data.complete) state.isRunning = false;
             if (!getAgent(state.selectedAgentId)) state.selectedAgentId = state.data.agents[0].id;
             render();
@@ -849,10 +999,19 @@
         if (!profile) {
             els.focusAgent.textContent = agent.name;
             $('focusRole').textContent = agent.role + ' · ' + (station?.name || 'Lab');
-            els.focusIntent.textContent =
-                state.data.currentExperiment.leadAgentId === agent.id
-                    ? state.data.disputes?.[0]?.title || agent.intent
-                    : experiments[agent.intent] || agent.intent;
+            const exchange = state.data.conversations?.[0];
+            const line = exchange?.lines?.find(item => item.speakerId === agent.id);
+            const other =
+                line && getAgent(exchange.from === agent.id ? exchange.to : exchange.from);
+            const jump = $('focusPartner');
+            jump.hidden = !other;
+            if (other) {
+                jump.dataset.partner = other.id;
+                jump.textContent = 'View ' + other.name.replace(/^Dr[.] /, '').split(' ')[0];
+            }
+            els.focusIntent.textContent = line
+                ? '“' + line.text + '”'
+                : experiments[agent.intent] || agent.intent;
             return;
         }
 
@@ -1274,6 +1433,7 @@
                 const button = event.target.closest('[data-agent]');
                 if (!button) return;
                 setFollowing(false);
+                if (els.labScene.dataset.camera === 'walk') returnToWalk = true;
                 state.selectedAgentId = button.dataset.agent;
                 els.agentFocus.hidden = false;
                 updateSelection();
@@ -1286,6 +1446,7 @@
                 }
                 if (els.labWorld.classList.contains('has-scene')) {
                     scene.view('focus', state.selectedAgentId);
+                    if (returnToWalk) $('closeAgent').focus({ preventScroll: true });
                 }
             });
         }
