@@ -129,6 +129,7 @@ function windows(scene, side, sky) {
     );
     screen.rotation.y = (-side * Math.PI) / 2;
     screen.position.set(side * (wallX + 0.015), y, west ? centre : 0);
+    screen.renderOrder = 10;
     group.add(screen);
     if (west) group.add(haze());
 
@@ -269,6 +270,8 @@ function polishedFloor(scene, skyline) {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(13, 12), material);
     floor.rotation.x = -Math.PI / 2;
     floor.position.z = 0.25;
+    // Most of the floor is obscured by the benches, island and team.
+    floor.renderOrder = 11;
     floor.receiveShadow = true;
     scene.add(floor);
 }
@@ -391,7 +394,8 @@ export function buildAtmosphere(scene) {
     const skyline = { value: sky };
     polishedFloor(scene, skyline);
     scene.userData.skylineReady = new THREE.ImageLoader()
-        .loadAsync('/assets/lab/london.webp')
+        .loadAsync('/assets/lab/london.avif')
+        .catch(() => new THREE.ImageLoader().loadAsync('/assets/lab/london.webp'))
         .then(image => {
             const texture = panorama(image);
             texture.wrapT = THREE.MirroredRepeatWrapping;

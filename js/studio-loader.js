@@ -60,6 +60,11 @@
                 const image = pending.get(target);
                 pending.delete(target);
                 if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+                if (image.dataset.fallback) {
+                    image.addEventListener('error', () => (image.src = image.dataset.fallback), {
+                        once: true,
+                    });
+                }
                 image.src = image.dataset.src;
             }
         },
@@ -115,6 +120,13 @@
         },
         { rootMargin: '105% 0px' }
     );
+    const menu = header.querySelector('.links');
+    const conceptLink = menu.querySelector('[href="#product"]');
+    const scienceLink = menu.querySelector('[href="#science"]');
+    const labLink = menu.querySelector('[href="/research-lab"]');
+    const faqLink = menu.querySelector('[href="#faq"]');
+    const faq = document.querySelector('#faq');
+    let currentLink;
     let frame,
         geometry,
         renderer,
@@ -129,7 +141,15 @@
         const closeSize = phone.matches
             ? Math.min(width * 0.96, specimen.height * 1.41)
             : Math.min(width * 0.6, height * 1.09);
+        // These landmarks only change with layout. Reading their viewport
+        // positions on every animation tick would force repeated style flushes.
+        const y = scrollY;
         geometry = {
+            product: start.top + y,
+            science: science.getBoundingClientRect().top + y,
+            lab: lab.getBoundingClientRect().top + y,
+            faq: faq.getBoundingClientRect().top + y,
+            range: Math.max(1, document.documentElement.scrollHeight - innerHeight),
             width,
             height,
             heroSize,
@@ -173,6 +193,16 @@
         )
             return;
         requested = true;
+        // Begin the tiny model transfer alongside the runtime. Fetch preloads
+        // are consumed by models.js, including on hosts that disable caching.
+        if (typeof DecompressionStream !== 'undefined') {
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'fetch';
+            link.crossOrigin = 'anonymous';
+            link.href = '/assets/models/fuse.bin';
+            document.head.append(link);
+        }
         import('/js/generated/studio.js')
             .then(module => module.createStudio(flight, showIllustration))
             .then(view => {
@@ -220,7 +250,7 @@
     function waterFrame(scene, t, position) {
         if (!espresso || !scene) return;
         if (scene !== lastScene) {
-            if (scene === 'cup') campaign.after(water);
+            if (scene === 'cup') campaign.parentElement.after(water);
             else (scene === 'liquid' ? liquid : research.swirl).append(water);
             lastScene = scene;
         }
@@ -228,32 +258,48 @@
     }
     function render(now) {
         frame = 0;
-        const first = product.getBoundingClientRect().top;
-        const second = science.getBoundingClientRect().top;
-        const labTop = lab.getBoundingClientRect().top;
+        const top = scrollY;
+        const first = geometry.product - top;
+        const second = geometry.science - top;
+        const labTop = geometry.lab - top;
         const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
-        // Load later photographs as the reader approaches their chapters.
-        if (first < height - 1 || first < innerHeight - 1) story.classList.add('arriving');
-        if (second < height * 1.26) story.classList.add('diving');
-        meter.style.transform =
-            'scaleX(' +
-            clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) +
-            ')';
-        document.body.classList.toggle('away', scrollY > height * 0.05);
-        header.classList.toggle(
-            'in-lab',
-            !reduced && second < height * 0.23 && labTop > -height * 0.53
-        );
+        if (geometry.lastTop !== top) {
+            geometry.lastTop = top;
+            if (first < Math.max(height, innerHeight) - 1) story.classList.add('arriving');
+            if (second < height * 1.26) story.classList.add('diving');
+            meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
+            document.body.classList.toggle('away', top > height * 0.05);
+            header.classList.toggle(
+                'in-lab',
+                !reduced && second < height * 0.23 && labTop > -height * 0.53
+            );
+            const cut = height * 0.5;
+            const link =
+                geometry.faq - top < cut
+                    ? faqLink
+                    : labTop < cut
+                      ? labLink
+                      : second < cut
+                        ? scienceLink
+                        : first < cut
+                          ? conceptLink
+                          : null;
+            if (link !== currentLink) {
+                currentLink?.removeAttribute('aria-current');
+                link?.setAttribute('aria-current', 'location');
+                currentLink = link;
+            }
+        }
         if (reduced || document.hidden) return;
         const elapsed = Math.min(700, Math.max(8, now - lastTime));
-        const delta = scrollY - lastY;
+        const delta = top - lastY;
         const rate =
             Math.abs(delta) > 0.48 * height
                 ? 0
                 : Math.max(-1, Math.min(1, (delta / elapsed) * 0.64));
         velocity += (rate - velocity) * (1 - Math.exp(-elapsed / (delta ? 48 : 186)));
         if (Math.abs(velocity) < 0.001) velocity = 0;
-        lastY = scrollY;
+        lastY = top;
         lastTime = now;
         const visible = labTop > -height;
         const activeGPU = renderer?.hardware;
@@ -316,77 +362,92 @@
         const wave = Math.sin(sink * Math.PI);
         const handheld = phone.matches;
 
-        if (progress > 0) {
+        if (progress > 0 && !requested) {
             enhance();
             loadWater();
         }
-        cup.style.transform =
-            'scale(' +
-            (1 + 0.72 * turn) +
-            ') rotate(' +
-            (turn * 22 + velocity * 2 + aimX * 0.65) +
-            'deg) translateY(' +
-            -turn * 11 +
-            '%)';
-        beans.forEach((bean, i) => {
-            const depth = [25, 32, 18, 61][i];
-            bean.style.transform =
-                'translate(' +
-                (aimX * -0.8 + velocity * 0.5) * depth +
+        // The lighting and liquid have a clock of their own. Once the
+        // camera is settled they do not require a new DOM composition.
+        if (
+            geometry.travel !== travel ||
+            geometry.first !== first ||
+            geometry.aimX !== aimX ||
+            geometry.aimY !== aimY ||
+            geometry.velocity !== velocity
+        ) {
+            geometry.travel = travel;
+            geometry.first = first;
+            geometry.aimX = aimX;
+            geometry.aimY = aimY;
+            geometry.velocity = velocity;
+            cup.style.transform =
+                'scale(' +
+                (1 + 0.72 * turn) +
+                ') rotate(' +
+                (turn * 22 + velocity * 2 + aimX * 0.65) +
+                'deg) translateY(' +
+                -turn * 11 +
+                '%)';
+            beans.forEach((bean, i) => {
+                const depth = [25, 32, 18, 61][i];
+                bean.style.transform =
+                    'translate(' +
+                    (aimX * -0.8 + velocity * 0.5) * depth +
+                    'px,' +
+                    (aimY * -0.78 + velocity * 0.52) * depth +
+                    'px) ' +
+                    'translateY(' +
+                    -turn * depth +
+                    'vh) rotate(' +
+                    (turn * depth * 5 + velocity * 12) +
+                    'deg)';
+            });
+            reveal(paper, light, '37% 43%');
+            firstCaption.style.opacity =
+                smooth(0.26, 0.42, progress) * (1 - smooth(0.6, 0.74, progress));
+            secondCaption.style.opacity = smooth(0.26, 0.41, dive) * (1 - smooth(0.59, 0.72, dive));
+            story.classList.toggle('resting', progress === 0);
+            paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
+            reveal(liquid, amber, '73% 66%');
+            liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
+            shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
+            const toLeft = (endX - x) * turn;
+            const slide = ((handheld ? 0.5 : 0.7) * width - endX) * sink;
+            // On a narrow screen the image precedes the copy. Let it travel offscreen
+            // along with that space as an expanded answer moves up the page.
+            const excess = handheld ? Math.max(0, second - first - height) : 0;
+            const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
+            const lift = (endY - y) * turn - arc * height * 0.045 + offset;
+            const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
+            // Ease into the close-up without overshooting on the narrow portrait stage.
+            const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
+            const size = heroSize + (closeSize - heroSize) * zoom;
+            const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
+            flight.style.transform =
+                'translate3d(' +
+                (toLeft + slide) +
                 'px,' +
-                (aimY * -0.78 + velocity * 0.52) * depth +
-                'px) ' +
-                'translateY(' +
-                -turn * depth +
-                'vh) rotate(' +
-                (turn * depth * 5 + velocity * 12) +
-                'deg)';
-        });
-        reveal(paper, light, '37% 43%');
-        firstCaption.style.opacity =
-            smooth(0.26, 0.42, progress) * (1 - smooth(0.6, 0.74, progress));
-        secondCaption.style.opacity = smooth(0.26, 0.41, dive) * (1 - smooth(0.59, 0.72, dive));
-        story.classList.toggle('resting', progress === 0);
-        paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
-        reveal(liquid, amber, '73% 66%');
-        liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
-        shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
-        const toLeft = (endX - x) * turn;
-        const slide = ((handheld ? 0.5 : 0.7) * width - endX) * sink;
-        // On a narrow screen the image precedes the copy. Let it travel offscreen
-        // along with that space as an expanded answer moves up the page.
-        const excess = handheld ? Math.max(0, second - first - height) : 0;
-        const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
-        const lift = (endY - y) * turn - arc * height * 0.045 + offset;
-        const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
-        // Ease into the close-up without overshooting on the narrow portrait stage.
-        const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
-        const size = heroSize + (closeSize - heroSize) * zoom;
-        const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
-        flight.style.transform =
-            'translate3d(' +
-            (toLeft + slide) +
-            'px,' +
-            (lift + fall) +
-            'px,0) scale(' +
-            scale +
-            ')';
-        fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
-        fallback.style.opacity = 1 - dissolve;
-        // Keep text fully legible on each photograph. Never hide a focused link.
-        const heroFade = 1 - smooth(0.06, 0.4, progress);
-        const productFade = smooth(0.59, 0.84, progress) * (1 - smooth(0.05, 0.39, dive));
-        const scienceFade = smooth(0.64, 0.87, dive);
-        intro.style.opacity = heroFade;
-        down.style.opacity = 1 - smooth(0, 0.15, progress);
-        formula.style.opacity = productFade;
-        copy.style.opacity = scienceFade;
-        for (const [el, opacity] of [
-            [intro, heroFade],
-            [formula, productFade],
-            [copy, scienceFade],
-        ]) {
-            el.style.pointerEvents = opacity < 0.08 ? 'none' : '';
+                (lift + fall) +
+                'px,0) scale(' +
+                scale +
+                ')';
+            fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
+            fallback.style.opacity = 1 - dissolve;
+            // Keep text fully legible on each photograph. Never hide a focused link.
+            const heroFade = 1 - smooth(0.06, 0.4, progress);
+            const productFade = smooth(0.59, 0.84, progress) * (1 - smooth(0.05, 0.39, dive));
+            const scienceFade = smooth(0.64, 0.87, dive);
+            intro.style.opacity = heroFade;
+            down.style.opacity = 1 - smooth(0, 0.15, progress);
+            formula.style.opacity = productFade;
+            copy.style.opacity = scienceFade;
+            for (const [el, opacity] of [
+                [intro, heroFade],
+                [formula, productFade],
+                [copy, scienceFade],
+            ]) {
+                el.style.pointerEvents = opacity < 0.08 ? 'none' : '';
+            }
         }
         if (
             renderer &&
@@ -467,6 +528,7 @@
     // Expanding a short answer can reposition the specimen without changing
     // the overall chapter height, especially on tall phones.
     const sizes = new ResizeObserver(measure);
+    sizes.observe(document.body);
     sizes.observe(story);
     sizes.observe(formula);
     sizes.observe(stage);
@@ -500,12 +562,31 @@
     media.addEventListener('change', () => changeMotion(media.matches));
     motion.addEventListener('click', () => changeMotion(!reduced));
     mode();
-    // A sharp poster appears immediately. The shader is ready before most first scrolls.
+    // Warm only the static lab interface after an intentional hover or
+    // keyboard focus. The simulation starts exclusively on the lab page.
+    let warmed = false;
+    function warmLab() {
+        if (warmed || navigator.connection?.saveData) return;
+        warmed = true;
+        for (const href of ['/css/research-lab.css', '/js/research-lab.js']) {
+            const link = document.createElement('link');
+            link.rel = 'prefetch';
+            link.href = href;
+            document.head.append(link);
+        }
+    }
+    for (const link of document.querySelectorAll('a[href="/research-lab"]')) {
+        link.addEventListener('focus', warmLab, { once: true });
+        link.addEventListener('pointerenter', warmLab, { once: true });
+    }
+    // Keep the initial paint independent from the Three.js dependency graph.
     window.addEventListener(
         'load',
         () => {
-            setTimeout(loadWater, 120);
-            setTimeout(enhance, 650);
+            requestAnimationFrame(() => {
+                loadWater();
+                enhance();
+            });
         },
         { once: true }
     );

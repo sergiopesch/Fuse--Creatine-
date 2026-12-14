@@ -17,11 +17,15 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 [The graphics build](../scripts/graphics.js) uses esbuild to bundle `graphics/studio.js` and `graphics/lab.js` as ES modules with a shared, hashed Three.js chunk. Both local startup and the static build generate `js/generated/`. Serve the entries, shared chunk and licence notices together. Three.js and its glTF loader are [MIT licensed](../assets/vendor/three-LICENSE.txt). WebGL 2 is the browser rendering API.
 
+The build runs gltfpack on both GLBs with named meshes and materials retained, then gzips each packed model into a `.bin` file. The tablet keeps floating-point positions for the procedural mineral shader. [The loader](../graphics/models.js) uses `DecompressionStream`, the [MIT-licensed meshoptimizer decoder](../assets/vendor/meshoptimizer-LICENSE.md) and a relative texture base. If decoding fails or the browser lacks stream support, it tries the original GLB.
+
+[The production build](../scripts/build.js) versions media and code separately in `/static/`. The code version includes the media version because styles and modules contain image and model URLs. Only these versioned paths use immutable caching. The page HTML, unversioned assets and API responses retain their own cache policies.
+
 ### Homepage
 
 The site build minifies the public controllers and styles through esbuild. The development server serves the original files. Run the browser checks against the development server and check the generated files in `dist/site` after changes to the build.
 
-`js/studio-loader.js` keeps the scroll position authoritative. It uses a filtered, signed velocity to vary the tilt, spray and highlights. At rest, the lower-frequency clock animates the current scene. Hiding the document stops this work. The wind control respects the system setting initially and can switch motion on or off without reloading.
+`js/studio-loader.js` keeps the scroll position authoritative. It uses a filtered, signed velocity to vary the tilt, spray and highlights. Chapter positions are measured on layout changes. At rest, a lower-frequency clock animates the current scene without rewriting unchanged text and camera styles. Hiding the document stops this work. The wind control respects the system setting initially and can switch motion on or off without reloading.
 
 `js/espresso.js` is deferred until after load or the first scroll. A single WebGL 2 canvas moves between the opening splash, dissolved coffee and crema. A subdivided mesh and refracted point sprites suggest waves and suspended droplets on a photographic texture. This effect illustrates motion without modelling real product behaviour. If the context is lost, the still remains visible.
 
@@ -43,9 +47,9 @@ The **Inside the lab** section requests the room as the visitor approaches it. T
 
 The GLB uses the existing fictional portraits as textures via relative paths. Ship the `portraits` directory with `team.glb`. The **Director** view in `graphics/lab-director.js` moves from room to chamber to researcher over a 25.5-second loop. It locks the subject for the duration of the close-up. **Follow** instead switches with the experiment lead. Manual camera input exits the tour. Reduced motion disables it. A depth texture drives the lens blur on compatible GPUs. Software devices bypass that pass.
 
-The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
+The renderer checks groups of lab props against the camera view and skips individual objects outside it. Devices supporting WebGL multi-draw can render joints with the same material together while retaining the individual rigs for animation and picking. The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
 
-`js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
+`js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. The module request runs alongside the initial data request. A visitor can choose the map before 3D is ready. The map image loads on demand and the room stays inactive until the visitor selects it again. Only the visible notebook tab is populated on each update. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
 
 **Follow** selects the lead specified by the simulation on each handover. **Inspect batch** uses the same Blender block as the homepage in a close-up of the chamber. The replay reads the selected batch duration, divides elapsed time by that duration and passes the fraction to `sampleAt`. This drives an illustrative particle animation. Only the simulation supplies results, and scrubbing sends no requests. The map and notebook remain available without WebGL 2.
 
@@ -57,7 +61,8 @@ Run [the browser suite](../README.md#check-a-change), then check these interacti
 2. Pause the simulation, focus an agent and open the notebook. Move between tabs, close with Escape and check that focus returns to the opener. Check that the selected agent and paused step survive switching views.
 3. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
 4. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
-5. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
+5. Delay the lab module, open the map and follow a researcher, then let the module finish. The view and selection should hold. Verify the network log for one packed block and one team model on a fresh 3D visit. Confirm the original GLBs work with stream decompression disabled.
+6. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 

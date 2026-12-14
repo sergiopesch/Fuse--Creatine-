@@ -359,6 +359,27 @@ body.away #sound {
     width: 100%;
     height: 100%;
 }
+#journey {
+    --beans: url('/assets/story/beans.webp');
+    --powder: url('/assets/story/powder.webp');
+    --crema: url('/assets/story/crema.webp');
+}
+@supports (background: image-set(url(x) type("image/avif"))) {
+    #journey {
+        --beans: image-set(
+            url('/assets/story/beans.avif') type("image/avif"),
+            url('/assets/story/beans.webp') type("image/webp")
+        );
+        --powder: image-set(
+            url('/assets/story/powder.avif') type("image/avif"),
+            url('/assets/story/powder.webp') type("image/webp")
+        );
+        --crema: image-set(
+            url('/assets/story/crema.avif') type("image/avif"),
+            url('/assets/story/crema.webp') type("image/webp")
+        );
+    }
+}
 .cup {
     background: #0d0202;
     transform-origin: 69% 46%;
@@ -383,7 +404,7 @@ body.away #sound {
     position: absolute;
     display: block;
     aspect-ratio: 1;
-    background: url('/assets/story/beans.webp') no-repeat 0 0/300% 100%;
+    background: var(--beans) no-repeat 0 0/300% 100%;
     z-index: auto;
 }
 .bean-a {
@@ -481,7 +502,7 @@ body.away #sound {
 #journey:not(.moving).arriving #product {
     background-image:
         linear-gradient(90deg, transparent 36%, #fcebda80 64%, transparent),
-        url('/assets/story/powder.webp');
+        var(--powder);
 }
 #journey:not(.moving) #product {
     background: #fae4c9 25% center/cover;
@@ -496,7 +517,7 @@ body.away #sound {
 #journey:not(.moving).diving #science {
     background-image:
         linear-gradient(90deg, #120303b5, #12030380 36%, transparent 68%),
-        linear-gradient(0deg, var(--ink), transparent 16%), url('/assets/story/crema.webp');
+        linear-gradient(0deg, var(--ink), transparent 16%), var(--crema);
 }
 .caption,
 .caption span {
@@ -938,7 +959,7 @@ footer .legal {
                 #0a0100db 70%,
                 #030100
             ),
-            url('/assets/story/crema.webp');
+            var(--crema);
     }
     .caption span {
         bottom: 10%;
@@ -1515,6 +1536,12 @@ body:has(#journey:not(.moving)) #sound svg {
 }
 
 /* Keep the identity and shortcuts within reach during the research sequence. */
+.masthead .links a[aria-current] {
+    text-decoration: underline;
+    text-decoration-color: var(--ember);
+    text-decoration-thickness: 0.13em;
+    text-underline-offset: 0.42em;
+}
 .masthead.in-lab {
     position: fixed;
     background: linear-gradient(#100201db, #1204017a 62%, transparent);

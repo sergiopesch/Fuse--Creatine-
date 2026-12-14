@@ -150,14 +150,23 @@ body:not(.world-paused) .play {
     height: 100%;
 }
 .game-stage::before {
+    --lab-poster: url(../assets/lab/studio.webp);
     content: '';
-    background: url(../assets/lab/studio.webp) center / cover no-repeat;
+    background: var(--lab-poster) center / cover no-repeat;
     z-index: -1;
+}
+@supports (background: image-set(url(x) type('image/avif'))) {
+    .game-stage::before {
+        --lab-poster: image-set(
+            url(../assets/lab/studio.avif) type('image/avif'),
+            url(../assets/lab/studio.webp) type('image/webp')
+        );
+    }
 }
 .game-stage:has(.lab-world:not(.has-scene, .has-cover))::before {
     background:
         linear-gradient(#140a0590, #100905d9),
-        url(../assets/lab/studio.webp) center/cover;
+        var(--lab-poster) center/cover;
     filter: blur(16px);
     transform: scale(1.07);
 }
@@ -244,6 +253,10 @@ body:not(.world-paused) .play {
     width: min(98cqw - var(--side), (100cqh - var(--above) - var(--below)) * 978 / 760);
     height: auto;
     aspect-ratio: 978/760;
+    border-radius: 12px;
+    box-shadow:
+        0 0 0 1px #ffe4d238,
+        0 16px 46px #0e040980;
 }
 @media (max-width: 900px) {
     .lab-world:not(.has-cover, .has-scene) {
@@ -267,6 +280,7 @@ body:not(.world-paused) .play {
 .lab-world-map {
     user-select: none;
     object-fit: cover;
+    border-radius: inherit;
 }
 .agent-layer {
     pointer-events: none;
@@ -375,6 +389,16 @@ body:not(.world-paused) .play {
 }
 .replay-beacon.is-active {
     outline: 2px solid var(--accent);
+}
+@container (max-width: 660px) or (max-height: 560px) {
+    .interaction-chip {
+        left: 50%;
+        top: auto;
+        bottom: 3%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+        font-size: 0.77em;
+    }
 }
 /* HUD. Only the controls capture clicks so drag gestures reach the canvas. */
 .game-hud {
@@ -1496,18 +1520,52 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
 .has-scene #labScene {
     filter: contrast(1.035) saturate(1.02);
 }
-.lab-world.has-cover::after {
-    content: 'Building the room…';
-    position: absolute;
-    bottom: 25%;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 0.6em 1.3em;
-    background: #100e0bdb;
-    color: #fff;
-    border-radius: 32px;
+/* Keep loading feedback in the camera bar so the room stays unobstructed. */
+#sceneStatus {
+    display: flex;
+    align-items: center;
+    gap: 0.58em;
+    margin-right: 0.45em;
+    font-size: max(12px, 0.95em);
+    font-weight: 540;
     white-space: nowrap;
-    font-size: 0.85em;
+}
+#sceneStatus::before {
+    content: '';
+    flex: none;
+    width: 0.9em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 2px solid #ff683e52;
+    border-top-color: #ff7446;
+    animation: load-room 0.9s linear infinite;
+}
+@keyframes load-room {
+    to {
+        transform: rotate(1turn);
+    }
+}
+.world-error #sceneStatus,
+.lab-world:is(.has-cover, .has-scene) ~ .game-hud .room-icon,
+.lab-world:not(.has-cover, .has-scene) ~ .game-hud .map-icon,
+.has-scene ~ .game-hud #switchView span {
+    display: none;
+}
+.lab-world:not(.has-scene) ~ .game-hud #switchView {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    height: max(42px, 2.5em);
+    width: auto;
+    padding-inline: 1em;
+    border-radius: 4em;
+    font-weight: 560;
+    white-space: nowrap;
+    aspect-ratio: auto;
+}
+#switchView svg {
+    width: 1.34em;
+    height: 1.34em;
 }
 @media (min-width: 901px) and (max-height: 750px) {
     .game-stage .experiment {
@@ -1547,6 +1605,7 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     .game-stage .view-bar {
         grid-column: 1;
         grid-row: 2;
+        align-self: center;
         margin: 0;
     }
     .game-stage #openNotebook {
@@ -1962,18 +2021,36 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
         gap: 4px;
     }
     .game-stage .view-bar button {
-        width: clamp(32px, 9.5vw, 40px);
+        position: relative;
+        width: clamp(32px, 9.5vw, 42px);
+    }
+    .game-stage .view-bar button::after {
+        content: '';
+        position: absolute;
+        width: 100%;
+        height: 44px;
+    }
+    #sceneStatus {
+        font-size: 12px;
+    }
+    .lab-world:not(.has-scene) ~ .game-hud #switchView {
+        padding-inline: 0.82em;
+        font-size: 0.92em;
     }
     .game-stage #openNotebook {
         padding-inline: 0.75em;
     }
 }
-@media (max-width: 430px) {
+@media (max-width: 460px) {
     #openNotebook svg {
         display: none;
     }
     .game-stage .game-hud {
         column-gap: 6px;
+    }
+    .game-stage .view-bar,
+    .game-stage .view-controls {
+        gap: 3px;
     }
 }
 @media (max-width: 368px) {
@@ -1996,5 +2073,21 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     }
     .world-header .back {
         min-width: 23px;
+    }
+    .game-stage .view-bar button {
+        width: clamp(30px, 9.4vw, 34px);
+    }
+    #sceneStatus {
+        font-size: 11px;
+        gap: 4px;
+        margin-right: 0;
+    }
+    .has-cover ~ .game-hud #switchView svg {
+        display: none;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .game-stage .view-bar button {
+        width: clamp(30px, 5vw, 38px);
     }
 }

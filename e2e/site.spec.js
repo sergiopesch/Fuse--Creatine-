@@ -1,7 +1,7 @@
 const { AxeBuilder } = require('@axe-core/playwright');
 const { test, expect } = require('./site-fixture');
 
-test('first visit stays within 500 kB and defers the model and chat', async ({ page }) => {
+test('first visit stays within 380 kB and defers the model and chat', async ({ page }) => {
     const requests = [];
     page.on('request', request => requests.push(new URL(request.url()).pathname));
     await page.goto('/');
@@ -12,15 +12,17 @@ test('first visit stays within 500 kB and defers the model and chat', async ({ p
             .reduce((sum, file) => sum + file.decodedBodySize, 0)
     );
     expect(bytes).toBeGreaterThan(0);
-    expect(bytes).toBeLessThan(500000);
-    expect(requests).toContain('/assets/story/coffee.webp');
+    expect(bytes).toBeLessThan(380000);
+    expect(requests).toContain('/assets/story/coffee.avif');
     expect(requests.some(path => path.startsWith('/assets/science/'))).toBe(false);
-    expect(requests.some(file => file.startsWith('/js/generated/') || file.endsWith('.glb'))).toBe(
-        false
-    );
+    expect(
+        requests.some(file => file.startsWith('/js/generated/') || /\.(glb|bin)$/.test(file))
+    ).toBe(false);
     for (const path of [
         '/assets/models/block-3840.webp',
         '/assets/lab/studio.webp',
+        '/assets/lab/studio.avif',
+        '/assets/story/crema.avif',
         '/assets/story/crema.webp',
         '/api/chat',
         '/api/health',
@@ -133,6 +135,16 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await page.goto('/');
     const model = page.locator('.flight.lit canvas');
     await expect(model).toBeVisible({ timeout: 20000 });
+    const downloads = await page.evaluate(() =>
+        performance
+            .getEntriesByType('resource')
+            .filter(file => file.name.includes('/assets/models/fuse.'))
+            .map(file => [new URL(file.name).pathname, file.encodedBodySize])
+    );
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0][0]).toBe('/assets/models/fuse.bin');
+    expect(downloads[0][1]).toBeGreaterThan(0);
+    expect(downloads[0][1]).toBeLessThan(30000);
     const initial = await model.boundingBox();
     const width = async () => (await model.boundingBox()).width;
     await scrollToChapter(page, '#product', 0.5);
@@ -140,12 +152,14 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     const halfway = await width();
     await scrollToChapter(page, '#product');
     await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
+    await expect(page.locator('#mobileMenu [aria-current]')).toHaveAttribute('href', '#product');
     await expect.poll(width).toBeGreaterThan(halfway);
     await page.getByText('Block or loose powder?').click();
     await expect(page.locator('#comparison p')).toBeVisible();
     await scrollToChapter(page, '#science');
     await expect(page.locator('.liquid')).toHaveCSS('opacity', '1');
     await expect(page.locator('.science-head')).toHaveCSS('opacity', '1');
+    await expect(page.locator('#mobileMenu [aria-current]')).toHaveAttribute('href', '#science');
     await scrollToChapter(page, '#hero');
     await expect.poll(width).toBeCloseTo(initial.width, 0);
     await expect(page.locator('.introduction')).toHaveCSS('opacity', '1');

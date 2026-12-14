@@ -16,10 +16,10 @@
         <title>Research Lab | FUSE Creatine</title>
         <link rel="canonical" href="https://fusecreatine.com/research-lab" />
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="preload" as="image" href="assets/lab/studio.webp" />
+        <link rel="preload" as="image" type="image/avif" href="/assets/lab/studio.avif" />
         <link rel="stylesheet" href="css/fonts.css" />
-        <link rel="stylesheet" href="css/research-lab.css?v=lab-20261214" />
-        <script defer src="js/research-lab.js?v=lab-20261214"></script>
+        <link rel="stylesheet" href="css/research-lab.css" />
+        <script defer src="js/research-lab.js"></script>
         <script defer src="/js/sound.js"></script>
     </head>
     <body class="research-world-page">
@@ -75,7 +75,7 @@
                     <path d="M12 6v6l4 2" /></svg
                 ><span id="labDay">Day —</span></span
             >
-            <a class="back" href="/#labTitle" aria-label="Back to site"
+            <a class="back" href="/#lab" aria-label="Back to site"
                 ><span>Back to site</span
                 ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg
             ></a>
@@ -91,7 +91,8 @@
                     <canvas id="labScene" aria-hidden="true"></canvas>
                     <img
                         class="lab-world-map"
-                        data-src="/assets/lab/research-lab-world-map-clean.png"
+                        data-src="/assets/lab/research-lab-world-map-clean.avif"
+                        data-fallback="/assets/lab/research-lab-world-map-clean.png"
                         alt=""
                         decoding="async"
                     />
@@ -207,6 +208,22 @@
                         ></div>
                     </div>
                     <div class="view-bar">
+                        <span id="sceneStatus" role="status">Loading 3D</span>
+                        <button
+                            type="button"
+                            id="switchView"
+                            title="Open 2D map"
+                            aria-label="Open 2D map"
+                            aria-controls="labWorld"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" class="map-icon">
+                                <path d="M2 5l6-2 8 2 6-2v16l-6 2-8-2-6 2zM8 3v16m8-14v16" />
+                            </svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" class="room-icon">
+                                <path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10" />
+                            </svg>
+                            <span>2D map</span>
+                        </button>
                         <button
                             type="button"
                             id="director"
@@ -226,12 +243,13 @@
                             id="viewControls"
                             role="group"
                             aria-label="Lab camera"
+                            aria-describedby="cameraGuide"
                             hidden
                         >
                             <button
                                 type="button"
                                 data-view="home"
-                                title="Recenter camera"
+                                title="Recenter camera (Home)"
                                 aria-label="Recenter camera"
                             >
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -243,7 +261,7 @@
                             <button
                                 type="button"
                                 data-view="minus"
-                                title="Zoom out"
+                                title="Zoom out (↓)"
                                 aria-label="Zoom out"
                             >
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -254,7 +272,7 @@
                             <button
                                 type="button"
                                 data-view="plus"
-                                title="Zoom towards selected agent"
+                                title="Zoom towards selected agent (↑)"
                                 aria-label="Zoom towards selected agent"
                             >
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -370,9 +388,7 @@
                         <span>Camera</span><strong id="viewStatus">Connecting</strong>
                     </div>
                     <div class="camera-settings">
-                        <button class="control-button" type="button" id="modeButton" hidden>
-                            2D map
-                        </button>
+                        <button class="control-button" type="button" id="modeButton">2D map</button>
                         <div id="cameraActions" hidden>
                             <button
                                 class="control-button"
@@ -393,6 +409,10 @@
                             </button>
                         </div>
                     </div>
+                    <p id="cameraGuide" hidden>
+                        With a camera control focused, use the left and right arrows to orbit, up
+                        and down to zoom, and Home to recenter.
+                    </p>
                 </section>
                 <section class="lower-panel guide-panel" aria-label="Simulation guide">
                     <div class="panel-title">

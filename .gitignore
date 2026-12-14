@@ -64,3 +64,7 @@ skills/
 
 # Generated local Three.js bundles
 /js/generated/
+
+# Meshopt delivery files generated from the Blender GLBs
+/assets/lab/team.bin
+/assets/models/fuse.bin

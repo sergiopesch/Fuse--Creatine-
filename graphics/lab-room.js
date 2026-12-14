@@ -232,6 +232,41 @@ function buildIndicator(scene, sample, screen, softSpot, random) {
     }
     return { update, setExperiment, inspect };
 }
+// The racks and foliage in each InstancedMesh occupy several workstations.
+// Keep one draw per finish but send only the visible instances to the GPU.
+// The first frame uses every instance to bake the complete room shadow map.
+function visibilityBatch(mesh, instances) {
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const bounds = instances.map(([matrix]) =>
+        mesh.geometry.boundingSphere.clone().applyMatrix4(matrix)
+    );
+    const slots = instances.slice();
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.computeBoundingSphere();
+    return frustum => {
+        let changed = false;
+        let count = 0;
+        for (let i = 0; i < instances.length; i++) {
+            if (!frustum.intersectsSphere(bounds[i])) continue;
+            const item = instances[i];
+            if (slots[count] !== item) {
+                slots[count] = item;
+                mesh.setMatrixAt(count, item[0]);
+                mesh.setColorAt(count, item[1]);
+                changed = true;
+            }
+            count++;
+        }
+        mesh.count = count;
+        mesh.visible = count > 0;
+        if (changed) {
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.instanceColor.needsUpdate = true;
+        }
+    };
+}
+
 export function buildRoom(scene) {
     const atmosphere = buildAtmosphere(scene);
     const groups = {};
@@ -367,6 +402,8 @@ export function buildRoom(scene) {
         box: new THREE.BoxGeometry(),
         soft: new RoundedBoxGeometry(1, 1, 1, 1, 0.06),
         tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
+        vial: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
+        lip: new THREE.TorusGeometry(0.5, 0.011, 4, 18),
         hopper: new THREE.CylinderGeometry(0.5, 0.192, 1, 28),
         drum: new THREE.CylinderGeometry(0.5, 0.5, 1, 96),
         rim: new THREE.TorusGeometry(0.5, 0.011, 6, 64),
@@ -386,6 +423,10 @@ export function buildRoom(scene) {
     const basis = new THREE.Matrix4();
     const at = (x = 0, z = 0, angle = 0, y = 0) => basis.makeRotationY(angle).setPosition(x, y, z);
     function part(shape, x, y, z, w, h, d, colour, finish = 'matte', rx = 0, ry = 0, rz = 0) {
+        // Reserve full radial detail for the luminaires and chamber. Most
+        // vessel lips are barely a tenth of a metre across.
+        if (shape === 'rim' && w < 0.35) shape = 'lip';
+        if (shape === 'tube' && w < 0.17) shape = 'vial';
         const key = section + shape + finish;
         if (!batches.has(key))
             batches.set(key, {
@@ -898,6 +939,9 @@ export function buildRoom(scene) {
     at();
 
     // Permanent task lighting. Bake the static geometry into instanced batches.
+    const culls = [];
+    const frustum = new THREE.Frustum();
+    const projection = new THREE.Matrix4();
     for (const { geometry, material, instances, group } of batches.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
         instances.forEach(([matrix, colour], i) => {
@@ -911,6 +955,12 @@ export function buildRoom(scene) {
             materials.glow,
             materials.shade,
         ].includes(material);
+        mesh.matrixAutoUpdate = false;
+        // Fill the depth buffer with hardware and team silhouettes before
+        // shading the broad concrete surfaces behind them.
+        if (material === materials.cement) mesh.renderOrder = 10;
+        if (geometry === shapes.lip) mesh.castShadow = false;
+        if (instances.length > 8) culls.push(visibilityBatch(mesh, instances));
         group.add(mesh);
     }
 
@@ -960,6 +1010,11 @@ export function buildRoom(scene) {
     glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
 
     function update(time, camera, renderer) {
+        if (!renderer.shadowMap.needsUpdate) {
+            projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+            frustum.setFromProjectionMatrix(projection);
+            for (const cull of culls) cull(frustum);
+        }
         breeze.value = time;
         // The chamber scanner sweeps a warm highlight onto the sample and
         // brass rim. Keep the window direction fixed to its baked shadows.

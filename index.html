@@ -147,14 +147,17 @@
             <div id="journey">
                 <div class="cinema" aria-hidden="true">
                     <div class="cup">
-                        <img
-                            id="campaign"
-                            src="/assets/story/coffee.webp"
-                            width="1586"
-                            height="992"
-                            alt=""
-                            fetchpriority="high"
-                        />
+                        <picture>
+                            <source type="image/avif" srcset="/assets/story/coffee.avif" />
+                            <img
+                                id="campaign"
+                                src="/assets/story/coffee.webp"
+                                width="1585"
+                                height="992"
+                                alt=""
+                                fetchpriority="high"
+                            />
+                        </picture>
                         <canvas id="aroma" width="720" height="480"></canvas
                         ><i class="bean bean-a"></i><i class="bean bean-b"></i
                         ><i class="bean bean-c"></i><i class="bean bean-d"></i>
@@ -514,9 +517,10 @@
                     </details>
                 </section>
 
-                <section class="lab-entry" aria-labelledby="labTitle">
+                <section id="lab" class="lab-entry" aria-labelledby="labTitle">
                     <img
-                        data-src="/assets/lab/studio.webp"
+                        data-src="/assets/lab/studio.avif"
+                        data-fallback="/assets/lab/studio.webp"
                         width="1672"
                         height="941"
                         alt="A simulated lab with scientists around a lit sample chamber"

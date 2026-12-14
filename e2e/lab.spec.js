@@ -19,6 +19,35 @@ async function openOverview(page) {
     await expect(page.getByRole('tabpanel', { name: 'Overview' })).toBeVisible();
 }
 
+test('the team and map work while the 3D module is still loading', async ({ page }) => {
+    let release;
+    const pending = new Promise(resolve => (release = resolve));
+    await page.route('**/js/generated/lab.js*', async route => {
+        await pending;
+        await route.fulfill({
+            contentType: 'application/javascript',
+            body: `document.body.dataset.moduleReady = 'true';
+                export function mountLab() { throw new Error('Unexpected mount in map view'); }`,
+        });
+    });
+    await page.goto('/research-lab', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#sceneStatus')).toBeVisible();
+    await page.locator('#follow').click();
+    await expect(page.locator('#agentFocus')).toBeVisible();
+    await page.getByRole('button', { name: 'Open 2D map' }).click();
+    await expect(page.locator('.lab-world-map')).toBeVisible();
+    release();
+    await expect(page.locator('body')).toHaveAttribute('data-module-ready', 'true');
+    await page.locator('#stepOnce').click();
+    await expect(page.locator('#stepCount')).toHaveText('01 / 42');
+    await expect(page.locator('#focusAgent')).toContainText('Dr. Ava Palate');
+    await expect(page.getByRole('button', { name: 'Open 3D lab' })).toBeVisible();
+    await expect(page.locator('#hypothesisList > *')).toHaveCount(0);
+    await openOverview(page);
+    await page.getByRole('tab', { name: 'Results' }).click();
+    await expect(page.locator('#dailyDiscoveryDetail tr').first()).toContainText('B-401');
+});
+
 test('manual progress survives reload until a reset is confirmed', async ({ page }) => {
     await openMap(page);
     const clock = page.locator('#labClock');
@@ -107,6 +136,19 @@ test('focus on a researcher, control the camera and switch to the map and back',
     const canvas = page.locator('#labScene');
     const ava = page.locator('#agentRoster [data-agent="ava"]');
     await expect(world).toHaveClass(/has-scene/, { timeout: 30000 });
+    const loaded = await page.evaluate(() =>
+        performance
+            .getEntriesByType('resource')
+            .filter(file => /\.(bin|glb)$/.test(file.name))
+            .map(file => [new URL(file.name).pathname, file.encodedBodySize])
+    );
+    expect(loaded.map(([url]) => url).sort()).toEqual([
+        '/assets/lab/team.bin',
+        '/assets/models/fuse.bin',
+    ]);
+    const bytes = loaded.reduce((sum, [, size]) => sum + size, 0);
+    expect(bytes).toBeGreaterThan(0);
+    expect(bytes).toBeLessThan(260000);
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute('data-camera', 'home');
     const initialZoom = await canvas.getAttribute('data-zoom');
@@ -126,6 +168,11 @@ test('focus on a researcher, control the camera and switch to the map and back',
     await expect(canvas).toHaveAttribute('data-camera', 'home');
     await expect(canvas).toHaveAttribute('data-zoom', initialZoom, { timeout: 12000 });
     await expect(page.locator('#agentFocus')).toBeHidden();
+    const recenter = page.getByRole('button', { name: 'Recenter camera' });
+    await recenter.press('ArrowRight');
+    await expect(canvas).toHaveAttribute('data-camera', 'orbit');
+    await recenter.press('Home');
+    await expect(canvas).toHaveAttribute('data-camera', 'home');
 
     await openOverview(page);
     const names = page.locator('#labelsButton');

@@ -1,8 +1,9 @@
 // A single context follows the coffee through the story. The photograph is
 // the surface colour. The water mesh, light and suspended drops move separately.
 (() => {
-    const cols = 108;
-    const rows = 72;
+    const compact = matchMedia('(max-width: 820px)').matches;
+    const cols = compact ? 72 : 96;
+    const rows = compact ? 48 : 64;
     const surface = `#version 300 es
         precision highp float;
         uniform vec4 crop;          // top left and visible fraction of the source
@@ -53,7 +54,7 @@
                 }else{
                     // Foam spirals inwards, accelerating as the radius contracts.
                     float r=.57*(1.-age*.89);
-                    p=axis+spin(6.283*a+-1.08*log(r)+scroll*1.9+t*.4)*vec2(r,0.);
+                    p=axis+spin(6.283*a-1.08*log(r)+scroll*1.9+t*.4)*vec2(r,0.);
                 }
                 float z=(c-.5)*.24+.06*sin(6.283*age);
                 gl_Position=project(p+vec2(kick*size*.025,-kick*.064*c),z);
@@ -156,15 +157,18 @@
             }
         }`;
 
-    function triangles() {
-        const indices = new Uint16Array(rows * cols * 6);
+    // A strip per row reuses both adjacent vertices. The all-ones index is
+    // the fixed restart marker in WebGL 2, so all rows fit one draw.
+    const stripLength = rows * (2 * (cols + 1) + 1);
+    function strips() {
+        const indices = new Uint16Array(stripLength);
         for (let y = 0, i = 0; y < rows; y++) {
-            for (let x = 0; x < cols; x++) {
+            for (let x = 0; x <= cols; x++) {
                 const a = y * (cols + 1) + x;
-                const b = a + cols + 1;
-                indices.set([a, b, a + 1, b, b + 1, a + 1], i);
-                i += 6;
+                indices[i++] = a;
+                indices[i++] = a + cols + 1;
             }
+            indices[i++] = 0xffff;
         }
         return indices;
     }
@@ -202,7 +206,7 @@
         }
         const indices = gl.createBuffer();
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles(), gl.STATIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, strips(), gl.STATIC_DRAW);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         const info = gl.getExtension('WEBGL_debug_renderer_info');
         const software =
@@ -226,7 +230,7 @@
             if (scene !== 'cup') {
                 img.src =
                     scene === 'liquid'
-                        ? '/assets/story/crema.webp'
+                        ? '/assets/story/crema.avif'
                         : '/assets/science/crema-720.webp';
             }
             img.decode()
@@ -272,9 +276,13 @@
                     h = canvas.clientHeight;
                 if (!w || !h) return false;
                 resized = false;
+                // Beyond 1.2 samples per source pixel the photographic layer
+                // has no new detail. Keep the drop highlights oversampled.
+                const zoom = Math.max(w / img.naturalWidth, h / img.naturalHeight);
                 const scale = Math.min(
                     devicePixelRatio,
                     2,
+                    1.2 / zoom,
                     Math.sqrt((software ? 870000 : 2600000) / (w * h))
                 );
                 const xPixels = Math.round(w * scale),
@@ -288,7 +296,6 @@
                     ? style.objectPosition
                     : style.backgroundPosition.split(',').pop().trim();
                 const [x, y] = scene === 'swirl' ? [50, 50] : placement.split(' ').map(parseFloat);
-                const zoom = Math.max(w / img.naturalWidth, h / img.naturalHeight);
                 const sx = w / (img.naturalWidth * zoom),
                     sy = h / (img.naturalHeight * zoom);
                 gl.uniform4f(u.crop, (1 - sx) * x * 0.01, (1 - sy) * y * 0.01, sx, sy);
@@ -309,7 +316,7 @@
             gl.uniform3f(u.motion, seconds, position, velocity);
             gl.uniform1i(u.spray, 0);
             gl.disable(gl.BLEND);
-            gl.drawElements(gl.TRIANGLES, rows * cols * 6, gl.UNSIGNED_SHORT, 0);
+            gl.drawElements(gl.TRIANGLE_STRIP, stripLength, gl.UNSIGNED_SHORT, 0);
             gl.enable(gl.BLEND);
             gl.uniform1i(u.spray, 1);
             gl.drawArrays(gl.POINTS, 0, software ? 100 : 220);

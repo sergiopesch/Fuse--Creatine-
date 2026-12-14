@@ -16,6 +16,10 @@ The homepage uses a scroll-driven room preview when resources permit. Keep it in
 
 Both scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile interactions and fallbacks.
 
+The team and map work during 3D startup. The map remains open if the room finishes loading in the background. Use the map control on the main screen or in the notebook. The live route starts the experiment, while the homepage may warm static interface files on focus or hover. Test both pages together when changing the content-versioned paths in the production build.
+
+The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 260 kB for both lab models combined. After changing source artwork, regenerate the delivery images with `npm run images`.
+
 ## Active Work
 
 - [ ] Verify private Blob, Redis, provider responses, Resend delivery and passkey recovery in isolated staging

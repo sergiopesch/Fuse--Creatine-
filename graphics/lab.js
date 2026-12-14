@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadBlock, loadTeam } from './models.js';
 import { createDirector, createLens } from './lab-director.js';
 import { buildRoom } from './lab-room.js';
-import { createScientist, stationIds } from './lab-motion.js';
+import { batchTeam, createScientist, stationIds } from './lab-motion.js';
 
 const { clamp, lerp, smoothstep, radToDeg } = THREE.MathUtils;
 const { sin, cos } = Math;
@@ -52,8 +52,8 @@ export async function mountLab(canvas, labels, onLoss) {
     let gltf, block;
     try {
         [gltf, block] = await Promise.all([
-            new GLTFLoader().loadAsync('/assets/lab/team.glb'),
-            new GLTFLoader().loadAsync('/assets/models/fuse.glb').catch(() => null),
+            loadTeam(),
+            loadBlock().catch(() => null),
             scene.userData.skylineReady,
         ]);
     } catch (error) {
@@ -71,6 +71,7 @@ export async function mountLab(canvas, labels, onLoss) {
         scene.add(model);
         return createScientist(model, room, ids[i], i);
     });
+    if (renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
     const composition = preview
         ? []
         : team.map((agent, i) => ({
@@ -78,6 +79,7 @@ export async function mountLab(canvas, labels, onLoss) {
               label: labels[i],
               point: new THREE.Vector3(),
           }));
+    const occupied = [];
     const director = createDirector(team);
     const lens =
         !software && !preview && context.getExtension('EXT_color_buffer_float')
@@ -108,8 +110,9 @@ export async function mountLab(canvas, labels, onLoss) {
     // Give high-density displays the full 4K frame. If a GPU struggles during
     // continuous motion, reduce its pixel budget until the simulation pauses.
     const uhd = 3840 * 2160;
-    let motionBudget = preview ? 1650000 : software ? 825000 : uhd;
+    let motionBudget = preview ? 1650000 : software ? 480000 : uhd;
     let slowFrames = 0;
+    let renderedTime;
     const pose = { x: 0, y: 0, z: 0, distance: 0, yaw, pitch, offset: 0, fov: 0 };
     const goal = { ...pose };
     let started = false;
@@ -214,7 +217,7 @@ export async function mountLab(canvas, labels, onLoss) {
             pose[key] = moving ? lerp(moving.from[key], goal[key], t) : goal[key];
         if (t === 1) {
             moving = null;
-            delete canvas.dataset.moving;
+            if (canvas.dataset.moving) delete canvas.dataset.moving;
         }
         started = true;
         const elevation = pose.pitch;
@@ -241,7 +244,7 @@ export async function mountLab(canvas, labels, onLoss) {
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         camera.updateMatrixWorld();
     }
-    function positionLabels() {
+    function positionLabels(width, height) {
         for (const slot of composition) {
             const { agent, point } = slot;
             point.copy(agent.model.position);
@@ -251,13 +254,11 @@ export async function mountLab(canvas, labels, onLoss) {
         // On shallow angles a bench can appear behind another worker. Prefer
         // the nearer label instead of covering a face with a second button.
         composition.sort((a, b) => a.point.z - b.point.z);
-        const occupied = [];
-        const width = canvas.clientWidth,
-            height = canvas.clientHeight;
+        occupied.length = 0;
         for (const { agent, label, point } of composition) {
             const x = 0.5 + 0.5 * point.x;
             const y = 0.5 - 0.5 * point.y;
-            label.hidden =
+            const hidden =
                 mode === 'sample' ||
                 (mode === 'tour' &&
                     !director.shot.wide &&
@@ -274,7 +275,8 @@ export async function mountLab(canvas, labels, onLoss) {
                         Math.abs(p.x - point.x) * width < 104 &&
                         Math.abs(p.y - point.y) * height < 56
                 );
-            if (label.hidden) continue;
+            if (label.hidden !== hidden) label.hidden = hidden;
+            if (hidden) continue;
             occupied.push(point);
             label.style.setProperty('--scene-x', clamp(100 * x, 4, 96).toFixed(2) + '%');
             label.style.setProperty('--scene-y', clamp(100 * y, 5, 94).toFixed(2) + '%');
@@ -282,35 +284,34 @@ export async function mountLab(canvas, labels, onLoss) {
     }
     function draw(now, travelling = false) {
         frame = 0;
-        if (
-            !active ||
-            lost ||
-            !visible ||
-            document.hidden ||
-            !canvas.clientWidth ||
-            !canvas.clientHeight
-        )
-            return;
+        if (!active || lost || !visible || document.hidden) return;
         const animate = running && !motion.matches;
         const fps = software ? (moving ? 22 : 15) : moving ? 60 : 32;
         if (!dirty && now - previous < 1000 / fps - 1) {
             schedule();
             return;
         }
-        const dt = animate && previous ? clamp((now - previous) * 0.001, 0, 0.38) : 0;
-        // Keep interaction responsive on low-power devices. A long gap while
-        // the reader is elsewhere is not a slow GPU frame.
-        const frameTime = travelling ? (now - previous) * 0.001 : dt;
-        const minimum = preview ? 512000 : software ? 350000 : 2073600;
+        const width = canvas.clientWidth,
+            height = canvas.clientHeight;
+        if (!width || !height) return;
+        const elapsed = previous ? (now - previous) * 0.001 : 0;
+        const dt = animate ? clamp(elapsed, 0, 0.38) : 0;
+        const transitioning = moving && !motion.matches && now - moving.start < moving.duration;
+        // Never count an idle interval as a slow frame. A struggling GPU
+        // should recover during the opening shot, before the first dolly.
+        const minimum = preview ? 512000 : software ? 245000 : 960000;
         const pixels = canvas.width * canvas.height;
-        if (previous && frameTime && (!travelling || frameTime < 0.18) && pixels > 1.06 * minimum) {
-            slowFrames = Math.max(0, slowFrames + (frameTime > (software ? 0.12 : 0.059) ? 1 : -1));
-            if (slowFrames >= 12) {
-                motionBudget = Math.max(minimum, Math.floor(pixels * 0.6));
+        if (elapsed > 0 && (animate || (travelling && elapsed < 0.18)) && pixels > 1.06 * minimum) {
+            const late = elapsed > (software ? 0.12 : 0.053);
+            slowFrames = Math.max(0, slowFrames + (late ? 1 : -1));
+            if (slowFrames >= (software ? 3 : 6)) {
+                motionBudget = Math.max(minimum, Math.floor(pixels * 0.62));
                 slowFrames = 0;
-                resize();
             }
         }
+        // Commit one resize for the latest viewport and input state. Pausing
+        // or releasing an orbit restores a full-resolution still in place.
+        resize(width, height, preview || animate || transitioning || drifting);
         previous = now;
         time += dt;
         const guiding = mode === 'tour';
@@ -330,8 +331,9 @@ export async function mountLab(canvas, labels, onLoss) {
                       : 0,
                 progress
             );
-            attention.set(agent, weight);
             fill += weight;
+            if (renderedTime === time && weight === attention.get(agent) && !guiding) continue;
+            attention.set(agent, weight);
             agent.pose(
                 time,
                 speaker === agent.id,
@@ -340,6 +342,7 @@ export async function mountLab(canvas, labels, onLoss) {
                 guiding ? pose.yaw : focusYaw[agent.id]
             );
         }
+        renderedTime = time;
         stageCamera(now);
         bounce.intensity = fill * 3.4;
         bounce.position.copy(camera.position).lerp(look, 0.34);
@@ -347,15 +350,11 @@ export async function mountLab(canvas, labels, onLoss) {
         room.update?.(time, camera, renderer);
         if (lens) lens.render(scene, camera, look.distanceTo(camera.position));
         else renderer.render(scene, camera);
-        if (!preview) positionLabels();
+        if (!preview) positionLabels(width, height);
         if (animate || moving) schedule();
     }
-    function resize() {
-        const w = canvas.clientWidth,
-            h = canvas.clientHeight;
-        if (!w || !h) return;
-        const animate = running && !motion.matches;
-        const pixels = preview || animate ? motionBudget : software ? 1570000 : uhd;
+    function resize(w, h, dynamic) {
+        const pixels = dynamic ? motionBudget : software ? 1570000 : uhd;
         const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h)));
         if (
             started &&
@@ -366,7 +365,6 @@ export async function mountLab(canvas, labels, onLoss) {
             return;
         renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
         camera.aspect = w / h;
-        invalidate();
     }
     function publish() {
         if (canvas.dataset.camera !== mode) {
@@ -385,17 +383,19 @@ export async function mountLab(canvas, labels, onLoss) {
         zoom = 1;
     }
     function takeControl() {
-        if (mode !== 'tour') return;
+        if (!started) return;
         captured = { ...pose };
         yaw = pose.yaw;
         pitch = pose.pitch;
-        mode = 'orbit';
+        zoom = camera.zoom;
+        mode = target ? 'focus' : 'orbit';
     }
-    function view(action, agentId) {
+    function view(action, agentId, factor) {
         if (action === 'tour' && motion.matches) return;
         const zooming = action === 'plus' || action === 'minus';
-        if (zooming || action === 'left' || action === 'right') takeControl();
-        else captured = null;
+        if (zooming || action === 'left' || action === 'right') {
+            if (mode === 'tour') takeControl();
+        } else captured = null;
         switch (action) {
             case 'tour':
                 reset();
@@ -428,7 +428,7 @@ export async function mountLab(canvas, labels, onLoss) {
                 break;
             case 'plus':
             case 'minus':
-                zoom = clamp(zoom * (action === 'plus' ? 1.28 : 1 / 1.28), 0.71, 2.6);
+                zoom = clamp(zoom * (factor ?? (action === 'plus' ? 1.28 : 1 / 1.28)), 0.71, 2.6);
                 break;
             default:
                 return;
@@ -438,7 +438,7 @@ export async function mountLab(canvas, labels, onLoss) {
                 from: { ...pose },
                 attention: new Map(attention),
                 start: performance.now(),
-                duration: zooming ? 325 : 890,
+                duration: factor ? 140 : zooming ? 325 : 890,
             };
             travel = camera.zoom;
             canvas.dataset.moving = 'true';
@@ -477,7 +477,6 @@ export async function mountLab(canvas, labels, onLoss) {
                 if (started && !travelling && now - previous < 50) return;
                 approach = next;
                 time = elapsedSeconds ?? 9 * approach;
-                resize();
                 dirty = true;
                 draw(now, travelling);
             },
@@ -511,17 +510,20 @@ export async function mountLab(canvas, labels, onLoss) {
     canvas.addEventListener(
         'pointermove',
         event => {
-            if (!pointers.has(event.pointerId)) return;
-            pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            const point = pointers.get(event.pointerId);
+            if (!point) return;
+            point.x = event.clientX;
+            point.y = event.clientY;
             const [a, b] = pointers.values();
             const dx = a.x - drag.x,
                 dy = a.y - drag.y;
             if (!drifting && Math.hypot(dx, dy) < 5) return;
             drifting = true;
-            if (mode === 'tour') {
+            if (mode === 'tour' || moving) {
                 takeControl();
                 drag.yaw = yaw;
                 drag.pitch = pitch;
+                drag.zoom = zoom;
             }
             moving = null;
             travel = null;
@@ -537,6 +539,7 @@ export async function mountLab(canvas, labels, onLoss) {
         options
     );
     const raycaster = new THREE.Raycaster();
+    raycaster.layers.enable(1); // Original joints of multi-draw rigs.
     const pointer = new THREE.Vector2();
     canvas.addEventListener(
         'pointerup',
@@ -560,6 +563,10 @@ export async function mountLab(canvas, labels, onLoss) {
         'lostpointercapture',
         event => {
             pointers.delete(event.pointerId);
+            if (!pointers.size && drifting) {
+                drifting = false;
+                invalidate();
+            }
             gesture();
         },
         options
@@ -569,11 +576,16 @@ export async function mountLab(canvas, labels, onLoss) {
         event => {
             if (event.ctrlKey || event.metaKey || !event.deltaY) return;
             event.preventDefault();
-            view(event.deltaY > 0 ? 'minus' : 'plus');
+            // Trackpads can emit dozens of fractional pixel deltas. Match
+            // wheel detents to the button zoom without magnifying each tick.
+            const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 100 : 1;
+            const steps = clamp((-event.deltaY * unit) / 100, -1, 1);
+            if ((zoom >= 2.6 && steps > 0) || (zoom <= 0.71 && steps < 0)) return;
+            view(steps > 0 ? 'plus' : 'minus', undefined, 1.28 ** steps);
         },
         { ...options, passive: false }
     );
-    const resizeObserver = new ResizeObserver(resize);
+    const resizeObserver = new ResizeObserver(invalidate);
     resizeObserver.observe(canvas);
     const observer = new IntersectionObserver(([entry]) => {
         if (visible === entry.isIntersecting) return;
@@ -597,7 +609,6 @@ export async function mountLab(canvas, labels, onLoss) {
         () => {
             previous = 0;
             if (motion.matches && mode === 'tour') view('home');
-            resize();
             invalidate();
         },
         options
@@ -627,6 +638,7 @@ export async function mountLab(canvas, labels, onLoss) {
             if (lastTick !== data.labClock) {
                 if (data.labClock === 0) time = 0;
                 else if (!playing || motion.matches) time = data.labClock * 8.5;
+                renderedTime = undefined;
                 lastTick = data.labClock;
                 experiment = data.currentExperiment?.leadAgentId;
                 speaker = data.conversations?.[0]?.from;
@@ -635,10 +647,8 @@ export async function mountLab(canvas, labels, onLoss) {
             if (running !== playing) {
                 previous = 0;
                 running = playing;
-                if (!initial && active) resize();
             }
             if (initial && active) {
-                resize();
                 publish();
                 cancelAnimationFrame(frame);
                 draw(performance.now());
@@ -649,7 +659,6 @@ export async function mountLab(canvas, labels, onLoss) {
             active = value;
             previous = 0;
             if (active) {
-                resize();
                 invalidate();
             } else {
                 cancelAnimationFrame(frame);

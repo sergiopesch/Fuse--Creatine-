@@ -137,9 +137,14 @@ export function createLens(renderer) {
                     vec2 stepSize = vec2(radius / aspect, radius);
                     vec2 ray = vec2(1., 0.);
                     float weight = 1.;
+                    // Small circles of confusion span only a few real texels.
+                    // Reserve the full spiral for the wide bokeh of close-ups.
+                    float pixels = radius * float(textureSize(image, 0).y);
+                    int taps = pixels < 1.5 ? 5 : (pixels < 3. ? 9 : 16);
                     for (int i = 0; i < 16; i++) {
+                        if (i == taps) break;
                         ray = mat2(-.73737, .67549, -.67549, -.73737) * ray;
-                        vec2 uv = coord + stepSize * ray * sqrt((float(i)+1.) / 16.);
+                        vec2 uv = coord + stepSize * ray * sqrt((float(i)+1.) / float(taps));
                         float keep = 1. - smoothstep(.04,.15,diopters(uv) - d);
                         light += texture2D(image, uv).rgb * keep;
                         weight += keep;

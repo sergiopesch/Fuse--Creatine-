@@ -53,6 +53,10 @@
         return document.getElementById(id);
     }
 
+    function setText(node, text) {
+        if (node.textContent !== text) node.textContent = text;
+    }
+
     function escapeHtml(value) {
         return String(value ?? '')
             .replaceAll('&', '&amp;')
@@ -72,28 +76,47 @@
         return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(color) ? color : fallback;
     }
 
+    function onMap() {
+        return !els.labWorld.matches('.has-cover, .has-scene');
+    }
+
     function setView(threeD) {
-        els.labWorld.classList.remove('has-cover');
-        els.labWorld.classList.toggle('has-scene', threeD);
-        els.viewControls.hidden = els.cameraActions.hidden = !threeD;
-        $('director').hidden = !threeD || reducedMotion.matches;
+        const loading = threeD && !scene;
+        const active = threeD && !loading;
+        els.labWorld.classList.toggle('has-cover', loading);
+        els.labWorld.classList.toggle('has-scene', active);
+        els.viewControls.hidden = els.cameraActions.hidden = $('cameraGuide').hidden = !active;
+        $('director').hidden = !active || reducedMotion.matches;
         if (!threeD && els.labScene.dataset.camera === 'tour') scene?.view('home');
-        els.modeButton.hidden = !scene;
-        $('inspect').hidden = !threeD || !state.data?.batchResults?.length;
-        els.modeButton.textContent = threeD ? '2D map' : '3D lab';
-        els.viewStatus.textContent = threeD ? '3D lab · Drag to orbit' : 'Lab map';
-        if (scene) scene.setActive(threeD);
+        $('inspect').hidden = !active || !state.data?.batchResults?.length;
+        const label = threeD ? '2D map' : '3D lab';
+        els.modeButton.textContent = els.switchView.querySelector('span').textContent = label;
+        els.switchView.title = 'Open ' + label;
+        els.switchView.setAttribute('aria-label', els.switchView.title);
+        $('sceneStatus').hidden = !loading;
+        els.viewStatus.textContent = loading
+            ? 'Loading 3D lab…'
+            : active
+              ? '3D lab · Drag to orbit'
+              : 'Lab map';
+        scene?.setActive(active);
         if (!threeD) {
             const map = els.labWorld.querySelector('.lab-world-map');
-            if (!map.src) map.src = map.dataset.src;
-            for (const label of els.agentLayer.children) label.hidden = false;
-        } else if (!els.agentFocus.hidden) {
-            scene.view('focus', state.selectedAgentId);
+            if (!map.src) {
+                map.addEventListener('error', () => (map.src = map.dataset.fallback), {
+                    once: true,
+                });
+                map.src = map.dataset.src;
+            }
+            if (state.data) renderMap();
+        } else if (active) {
+            updateScene();
+            if (!els.agentFocus.hidden) scene.view('focus', state.selectedAgentId);
         }
     }
 
     function updateScene() {
-        if (!scene || !state.data) return;
+        if (!scene || !state.data || onMap()) return;
         scene.update(
             state.data,
             state.selectedAgentId,
@@ -101,22 +124,26 @@
         );
     }
 
+    // Fetch the module alongside the simulation. Mount only once both are ready,
+    // using the real, stable label buttons shared by the cover, room and map.
     async function prepareScene() {
-        if (loadingScene) return;
+        if (loadingScene || scene || onMap()) return;
         loadingScene = true;
-        els.viewStatus.textContent = 'Loading 3D lab…';
         function fallback() {
             scene = null;
             exitReplay();
             setView(false);
+            els.modeButton.hidden = els.switchView.hidden = true;
             scheduleTick();
             els.viewStatus.textContent = 'Lab map · 3D unavailable';
         }
         try {
             if (!window.WebGL2RenderingContext) return fallback();
             const { mountLab } = await import('/js/generated/lab.js');
+            if (!state.data || onMap()) return;
             scene = await mountLab(els.labScene, Array.from(els.agentLayer.children), fallback);
-            updateScene();
+            // A slow model download must never take the visitor out of the map.
+            if (onMap()) return scene.setActive(false);
             setView(true);
             if (state.isRunning && els.agentFocus.hidden && !reducedMotion.matches) {
                 scene.view('tour');
@@ -125,6 +152,8 @@
         } catch (error) {
             console.warn('[Lab view]', error.message);
             fallback();
+        } finally {
+            loadingScene = false;
         }
     }
 
@@ -172,14 +201,19 @@
         $('stepCount').textContent = String(labClock).padStart(2, '0') + ' / 42';
         $('leader').hidden = !lead || complete;
         if (lead) {
-            $('leadPhoto').src = portraitPath(lead.id);
-            $('leadName').textContent = lead.name;
+            const portrait = portraitPath(lead.id);
+            if ($('leadPhoto').getAttribute('src') !== portrait) $('leadPhoto').src = portrait;
+            setText($('leadName'), lead.name);
         }
         if (complete) setFollowing(false);
         if (following && lead && lead.id !== state.selectedAgentId) followLead();
         const percent = Math.round((labClock / 42) * 100);
         els.experimentProgress.style.width = percent + '%';
         els.experimentProgress.parentElement.setAttribute('aria-valuenow', String(percent));
+        els.experimentProgress.parentElement.setAttribute(
+            'aria-valuetext',
+            'Step ' + labClock + ' of 42'
+        );
         $('metrics').hidden = !batch;
         if (!batch) return;
         $('readTime').textContent = batch.seconds + ' s';
@@ -321,23 +355,41 @@
             scene?.view(active ? 'home' : 'tour');
         });
         els.fullscreenPlayback.addEventListener('click', () => els.toggleWorld.click());
-        els.modeButton.addEventListener('click', () =>
-            setView(!els.labWorld.classList.contains('has-scene'))
-        );
+        function switchView() {
+            const wasLoading = els.labWorld.classList.contains('has-cover');
+            setView(onMap());
+            if (wasLoading || els.labWorld.classList.contains('has-cover')) scheduleTick();
+            prepareScene();
+        }
+        els.modeButton.addEventListener('click', switchView);
+        els.switchView.addEventListener('click', switchView);
         els.labelsButton.addEventListener('click', () => {
             const hidden = els.labWorld.classList.toggle('hide-names');
             els.labelsButton.setAttribute('aria-pressed', String(!hidden));
         });
+        function moveCamera(action) {
+            if (action === 'home' || action === 'overhead') {
+                setFollowing(false);
+                els.agentFocus.hidden = true;
+            }
+            scene?.view(action);
+            if (els.labNotebook.open) els.labNotebook.close();
+        }
         document.querySelectorAll('[data-view]').forEach(button => {
-            button.addEventListener('click', () => {
-                const action = button.dataset.view;
-                if (action === 'home' || action === 'overhead') {
-                    setFollowing(false);
-                    els.agentFocus.hidden = true;
-                }
-                scene?.view(action);
-                if (els.labNotebook.open) els.labNotebook.close();
-            });
+            button.addEventListener('click', () => moveCamera(button.dataset.view));
+        });
+        els.viewControls.addEventListener('keydown', event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const action = {
+                ArrowLeft: 'left',
+                ArrowRight: 'right',
+                ArrowUp: 'plus',
+                ArrowDown: 'minus',
+                Home: 'home',
+            }[event.key];
+            if (!action) return;
+            event.preventDefault();
+            moveCamera(action);
         });
         if (document.fullscreenEnabled) {
             els.expandButton.hidden = false;
@@ -369,6 +421,7 @@
                 panel.hidden = !selected;
                 if (selected) panel.scrollTop = 0;
             }
+            renderNotebook(tab.getAttribute('aria-controls'));
         }
         tabs.forEach((tab, index) => {
             tab.addEventListener('click', () => activate(tab));
@@ -421,23 +474,33 @@
 
     // Space portraits in map coordinates; keep both ends of a conversation
     // selectable even when the two simulated locations are nearly identical.
-    function mapPositions(agents) {
+    function mapPositions(agents, gap) {
+        const aspect = 760 / 978;
+        const inset = gap / 2;
         const positions = new Map();
-        const gap = window.innerWidth <= 640 ? 12 : 8;
         for (const agent of agents) {
-            const x = clamp(agent.x, gap / 2, 100 - gap / 2);
-            const y = clamp(agent.y, gap / 2, 100 - gap / 2);
+            const x = clamp(agent.x, inset, 100 - inset);
+            const y = clamp(agent.y, inset / aspect, 100 - inset / aspect);
             let point = { x, y };
-            for (const prior of positions.values()) {
-                const dx = point.x - prior.x;
-                const dy = (point.y - prior.y) * 0.76;
-                const d = Math.hypot(dx, dy);
-                if (d < gap) {
-                    const angle = Math.atan2(dy, dx);
+            // Move just far enough from a neighbour, then try other angles if
+            // a wall or a third portrait is in the way.
+            const prior = Array.from(positions.values());
+            const overlaps = p => Math.hypot(point.x - p.x, (point.y - p.y) * aspect) < gap;
+            const near = prior.find(overlaps);
+            if (near) {
+                const direction = Math.atan2((y - near.y) * aspect, x - near.x);
+                for (let i = 0; i < 24; i++) {
+                    const angle = direction + (i * Math.PI) / 6;
+                    const distance = gap * (i < 12 ? 1.01 : 1.6);
                     point = {
-                        x: clamp(prior.x + gap * Math.cos(angle), gap / 2, 100 - gap / 2),
-                        y: clamp(prior.y + (gap * Math.sin(angle)) / 0.76, gap / 2, 100 - gap / 2),
+                        x: clamp(near.x + distance * Math.cos(angle), inset, 100 - inset),
+                        y: clamp(
+                            near.y + (distance * Math.sin(angle)) / aspect,
+                            inset / aspect,
+                            100 - inset / aspect
+                        ),
                     };
+                    if (!prior.some(overlaps)) break;
                 }
             }
             positions.set(agent.id, point);
@@ -491,7 +554,8 @@
         els.retryWorld.disabled = state.isBusy;
         els.fullscreenPlayback.disabled = els.toggleWorld.disabled =
             benchOpen || unavailable || complete;
-        els.toggleWorld.textContent = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
+        const action = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
+        setText(els.toggleWorld, action);
         const mode = state.failed
             ? 'Disconnected'
             : !state.data
@@ -501,15 +565,17 @@
                 : paused
                   ? 'Paused'
                   : 'Running';
-        if (els.worldMode.textContent !== mode) els.worldMode.textContent = mode;
-        $('playbackText').textContent = benchOpen ? 'Paused' : els.toggleWorld.textContent;
+        setText(els.worldMode, mode);
+        setText($('playbackText'), benchOpen ? 'Paused' : action);
         const playback = complete
             ? 'Simulation finished'
             : benchOpen
               ? 'Paused for batch replay'
-              : els.toggleWorld.textContent + ' simulation';
-        els.fullscreenPlayback.setAttribute('aria-label', playback);
-        els.fullscreenPlayback.title = playback;
+              : action + ' simulation';
+        if (els.fullscreenPlayback.title !== playback) {
+            els.fullscreenPlayback.setAttribute('aria-label', playback);
+            els.fullscreenPlayback.title = playback;
+        }
         updateScene();
     }
 
@@ -517,6 +583,7 @@
     function scheduleTick() {
         clearTimeout(state.timer);
         if (
+            state.data &&
             state.isRunning &&
             !state.failed &&
             !state.isBusy &&
@@ -587,81 +654,97 @@
         }
     }
 
-    function updateSelection() {
-        document.querySelectorAll('[data-agent]').forEach(button => {
-            button.setAttribute(
-                'aria-pressed',
-                String(button.dataset.agent === state.selectedAgentId)
-            );
-        });
-        renderSelectedAgent();
-        if (scene) updateScene();
+    function markSelection(button) {
+        const pressed = String(button.dataset.agent === state.selectedAgentId);
+        if (button.getAttribute('aria-pressed') !== pressed)
+            button.setAttribute('aria-pressed', pressed);
     }
 
-    // Preserve the buttons across ticks so keyboard focus and position transitions survive.
-    function renderAgents() {
+    function updateSelection() {
+        for (const container of [els.agentRoster, els.agentLayer]) {
+            for (const button of container.children) markSelection(button);
+        }
+        renderSelectedAgent();
+        renderedPanels.delete('agentNotebook');
+        if (els.labNotebook.open && !$('agentNotebook').hidden) renderNotebook('agentNotebook');
+        updateScene();
+    }
+
+    function createAgentButton(agent, container) {
+        const button = document.createElement('button');
+        const label = container === els.agentLayer;
+        button.type = 'button';
+        button.className = label ? 'world-agent' : 'agent-card';
+        button.dataset.agent = agent.id;
+        button.setAttribute(
+            'aria-controls',
+            container === els.notebookRoster ? 'selectedAgentDetail' : 'agentFocus'
+        );
+        button.setAttribute('aria-label', agent.name + ', ' + agent.role);
+        button.title = agent.name + ' · ' + agent.role;
+        button.style.setProperty('--agent-color', safeHex(agent.color, '#ffffff'));
+        if (!label) button.innerHTML = labCharacterMarkup(agent);
+        if (container !== els.notebookRoster) {
+            const name = document.createElement('span');
+            if (label) name.className = 'agent-name';
+            name.textContent = agent.name.replace(/^Dr[.] /, '').split(' ')[0];
+            button.append(name);
+        }
+        return button;
+    }
+
+    // Keep the label objects referenced by the renderer, keyboard focus and transitions.
+    function renderRoster(container) {
+        const { agents, currentExperiment } = state.data;
+        agents.forEach((agent, index) => {
+            let button = container.children[index];
+            if (button?.dataset.agent !== agent.id) {
+                const next = createAgentButton(agent, container);
+                if (button) button.replaceWith(next);
+                else container.append(next);
+                button = next;
+            }
+            button.classList.toggle('is-active', currentExperiment?.leadAgentId === agent.id);
+            markSelection(button);
+        });
+        while (container.children.length > agents.length) container.lastElementChild.remove();
+    }
+
+    function renderMap(animate = false) {
         const conversation = state.data.conversations?.[0];
         const agents = state.data.agents;
-        els.agentCount.textContent = String(agents.length);
-        const points = mapPositions(agents);
+        agents.forEach((agent, index) => {
+            const button = els.agentLayer.children[index];
+            button.hidden = false;
+            if (!button.querySelector('.world-agent-core')) {
+                const marker = document.createElement('span');
+                marker.className = 'world-agent-core';
+                marker.innerHTML = labCharacterMarkup(agent);
+                button.prepend(marker);
+            }
+            button.classList.toggle(
+                'is-speaking',
+                conversation?.from === agent.id || conversation?.to === agent.id
+            );
+        });
+        const diameter = els.agentLayer.firstElementChild.offsetWidth;
+        const points = mapPositions(
+            agents,
+            clamp(((diameter + 8) * 100) / els.labWorld.clientWidth, 7, 22)
+        );
         els.stationGrid.innerHTML =
             renderReplayBeacons() + renderInteractionLink(conversation, points);
-        for (const container of [els.agentRoster, els.agentLayer, els.notebookRoster]) {
-            const onMap = container === els.agentLayer;
-            const buttons = Array.from(container.children);
-            agents.forEach((agent, index) => {
-                let button = buttons[index];
-                if (!button || button.dataset.agent !== agent.id) {
-                    const next = document.createElement('button');
-                    next.type = 'button';
-                    next.className = onMap ? 'world-agent' : 'agent-card';
-                    next.dataset.agent = agent.id;
-                    next.setAttribute(
-                        'aria-controls',
-                        container === els.notebookRoster ? 'selectedAgentDetail' : 'agentFocus'
-                    );
-                    next.setAttribute('aria-label', agent.name + ', ' + agent.role);
-                    next.title = agent.name + ' · ' + agent.role;
-                    next.innerHTML = onMap
-                        ? '<span class="world-agent-core">' + labCharacterMarkup(agent) + '</span>'
-                        : labCharacterMarkup(agent);
-                    if (container === els.agentRoster) {
-                        const label = document.createElement('span');
-                        label.textContent = agent.name.replace(/^Dr[.] /, '').split(' ')[0];
-                        next.append(label);
-                    }
-                    if (onMap) {
-                        const name = document.createElement('span');
-                        name.className = 'agent-name';
-                        name.textContent = agent.name.replace(/^Dr\.\s+/, '').split(' ')[0];
-                        next.append(name);
-                    }
-                    if (button) button.replaceWith(next);
-                    else container.append(next);
-                    button = next;
-                }
-                button.style.setProperty('--agent-color', safeHex(agent.color, '#ffffff'));
-                const lead = state.data.currentExperiment?.leadAgentId === agent.id;
-                button.classList.toggle('is-active', lead);
-                if (!onMap) return;
-                button.classList.toggle(
-                    'is-speaking',
-                    conversation?.from === agent.id || conversation?.to === agent.id
-                );
-                const { x, y } = points.get(agent.id);
-                const properties = {
-                    '--x': x,
-                    '--y': y,
-                    '--depth': Math.round(y),
-                    '--travel-duration':
-                        clamp(agent.motion?.travelDuration || 1800, 1400, 4200) + 'ms',
-                };
-                for (const [name, value] of Object.entries(properties))
-                    button.style.setProperty(name, value);
-            });
-            buttons.slice(agents.length).forEach(button => button.remove());
-        }
-        updateSelection();
+        agents.forEach((agent, index) => {
+            const button = els.agentLayer.children[index];
+            const { x, y } = points.get(agent.id);
+            button.style.setProperty('--x', x);
+            button.style.setProperty('--y', y);
+            button.style.setProperty('--depth', Math.round(y));
+            button.style.setProperty(
+                '--travel-duration',
+                animate ? clamp(agent.motion?.travelDuration || 1800, 1400, 4200) + 'ms' : '0ms'
+            );
+        });
     }
 
     function renderReplayBeacons() {
@@ -722,10 +805,7 @@
         const hypotheses = [...(state.data.hypotheses || [])].sort(
             (a, b) => scoreAverage(b.scores) - scoreAverage(a.scores)
         );
-        const leading = hypotheses[0];
-        els.leadScore.textContent = leading ? `${scoreAverage(leading.scores)}/100` : '--';
-
-        els.missionStatus.textContent = 'Top score ' + els.leadScore.textContent;
+        els.missionStatus.textContent = 'Top score ' + leadingScore();
         els.hypothesisList.innerHTML = hypotheses
             .map((hypothesis, index) => {
                 const rows = Object.entries(metricLabels)
@@ -755,7 +835,8 @@
             .join('');
     }
 
-    function renderSelectedAgent() {
+    function renderSelectedAgent(profile = false) {
+        if (!profile && els.agentFocus.hidden) return;
         const agent = getAgent(state.selectedAgentId) || state.data.agents[0];
         if (!agent) return;
         const partner = state.data.conversations?.[0]?.to;
@@ -765,16 +846,20 @@
             active ? state.data.currentExperiment.stationId : agent.stationId
         );
 
+        if (!profile) {
+            els.focusAgent.textContent = agent.name;
+            $('focusRole').textContent = agent.role + ' · ' + (station?.name || 'Lab');
+            els.focusIntent.textContent =
+                state.data.currentExperiment.leadAgentId === agent.id
+                    ? state.data.disputes?.[0]?.title || agent.intent
+                    : experiments[agent.intent] || agent.intent;
+            return;
+        }
+
         const image = portraitPath(agent.id);
         if (els.profilePhoto.getAttribute('src') !== image) els.profilePhoto.src = image;
         els.profilePhoto.hidden = false;
-        els.focusAgent.textContent = agent.name;
-        $('focusRole').textContent = agent.role + ' · ' + (station?.name || 'Lab');
         if (els.selectedAgentName.textContent !== agent.name) $('agentNotebook').scrollTop = 0;
-        els.focusIntent.textContent =
-            state.data.currentExperiment.leadAgentId === agent.id
-                ? state.data.disputes?.[0]?.title || agent.intent
-                : experiments[agent.intent] || agent.intent;
         els.selectedAgentName.textContent = agent.name;
         els.selectedAgentStation.textContent = station?.name || '--';
 
@@ -1012,23 +1097,21 @@
             .join('');
     }
 
-    function renderTopline() {
+    function leadingScore() {
+        const scores = (state.data.hypotheses || []).map(item => scoreAverage(item.scores));
+        return scores.length ? Math.max(...scores) + '/100' : '--';
+    }
+
+    function renderOverview() {
         const current = state.data.currentExperiment || {};
         const station = getStation(current.stationId);
         const batch = current.batchId;
         const progress = clamp(current.progress, 0, 100);
-        els.labDay.textContent = 'Day ' + (state.data.labDay ?? '—');
+        els.leadScore.textContent = leadingScore();
         els.labClock.textContent = formatClock(state.data.labClock);
         els.missionText.textContent = state.data.complete
             ? 'Two simulated weeks complete. Review the results or reset to replay.'
             : 'Compare simulated batches to find which blocks disperse quickly without changing the taste or texture of coffee.';
-        els.activeExperiment.textContent = state.data.complete
-            ? 'Study complete'
-            : experiments[current.title] || current.title || 'No current experiment';
-        els.experimentLabel.hidden = !!state.data.complete;
-        els.experimentReading.hidden = !!state.data.complete;
-        els.completionLabel.hidden = !state.data.complete;
-        els.reviewResults.hidden = !state.data.complete;
         els.experimentTitle.textContent = els.activeExperiment.textContent;
         els.progressText.textContent = progress + '%';
         els.experimentMeta.textContent = [station?.name, batch, 'Test progress ' + progress + '%']
@@ -1036,23 +1119,62 @@
             .join('  /  ');
         els.evidenceGate.hidden = !current.evidenceLevel || current.evidenceLevel === 'Simulation';
         els.evidenceGate.textContent = current.evidenceLevel || '';
-        els.activeDispute.textContent = state.data.disputes?.[0]?.title || 'None';
         els.guardrailText.textContent =
             'These simulations can suggest questions to test. They cannot establish how the product performs.';
-        renderMonitor();
+    }
+
+    // Each panel is built on first visit per simulation snapshot. Switching tabs
+    // without advancing the simulation keeps their contents and loaded portraits.
+    const renderedPanels = new Set();
+    function renderNotebook(panel) {
+        if (!state.data || renderedPanels.has(panel)) return;
+        switch (panel) {
+            case 'overview':
+                renderOverview();
+                break;
+            case 'agentNotebook':
+                els.agentCount.textContent = String(state.data.agents.length);
+                renderRoster(els.notebookRoster);
+                renderSelectedAgent(true);
+                break;
+            case 'activity':
+                renderConversations();
+                renderMemories();
+                renderQueue();
+                renderDiscoveryReplay();
+                break;
+            case 'results':
+                els.activeDispute.textContent = state.data.disputes?.[0]?.title || 'None';
+                renderHypotheses();
+                renderFormulationBoard();
+                renderBatches();
+                break;
+        }
+        renderedPanels.add(panel);
     }
 
     function render() {
-        if (!state.data) return;
-        renderTopline();
-        renderAgents();
-        renderHypotheses();
-        renderConversations();
-        renderMemories();
-        renderQueue();
-        renderFormulationBoard();
-        renderDiscoveryReplay();
-        renderBatches();
+        const current = state.data.currentExperiment || {};
+        setText(els.labDay, 'Day ' + (state.data.labDay ?? '—'));
+        setText(
+            els.activeExperiment,
+            state.data.complete
+                ? 'Study complete'
+                : experiments[current.title] || current.title || 'No current experiment'
+        );
+        els.experimentLabel.hidden = !!state.data.complete;
+        els.experimentReading.hidden = !!state.data.complete;
+        els.completionLabel.hidden = !state.data.complete;
+        els.reviewResults.hidden = !state.data.complete;
+        renderedPanels.clear();
+        renderMonitor();
+        renderRoster(els.agentRoster);
+        renderRoster(els.agentLayer);
+        if (onMap()) renderMap(true);
+        renderSelectedAgent();
+        if (els.labNotebook.open) {
+            renderNotebook(els.labNotebook.querySelector('[role="tabpanel"]:not([hidden])').id);
+        }
     }
 
     function cacheElements() {
@@ -1076,6 +1198,7 @@
             'completionLabel',
             'progressText',
             'modeButton',
+            'switchView',
             'labelsButton',
             'expandButton',
             'fullscreenPlayback',
@@ -1152,8 +1275,8 @@
                 if (!button) return;
                 setFollowing(false);
                 state.selectedAgentId = button.dataset.agent;
-                updateSelection();
                 els.agentFocus.hidden = false;
+                updateSelection();
                 if (
                     container !== els.notebookRoster &&
                     event.detail === 0 &&
@@ -1167,6 +1290,9 @@
             });
         }
         document.addEventListener('visibilitychange', scheduleTick);
+        new ResizeObserver(() => {
+            if (state.data && onMap()) renderMap();
+        }).observe(els.labWorld);
         reducedMotion.addEventListener('change', event => {
             $('director').hidden = event.matches || !els.labWorld.classList.contains('has-scene');
             if (!event.matches) return;
@@ -1182,7 +1308,9 @@
         bindEvents();
         bindView();
         bindNotebook();
+        setView(true);
         requestState();
+        prepareScene();
     }
 
     document.addEventListener('DOMContentLoaded', init);

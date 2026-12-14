@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadBlock } from './models.js';
 import { finishBlock } from './mineral.js';
 
 // Seed grains throughout the rounded tablet. Each grain stays in tablet space
@@ -9,27 +9,50 @@ function crystals() {
     const count = 15400;
     const positions = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 3);
+    // Upload by release order once. At any point on the scroll path a single
+    // contiguous draw range includes the airborne dust and all released grains.
+    const bins = new Uint8Array(count);
+    const ends = new Uint16Array(64);
     let state = 7745;
     const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let i = 0; i < count; i++) {
         const x = random() * 2 - 1,
             y = random() * 2 - 1,
             z = (random() - 0.5) * 0.89;
-        const radius = Math.hypot(
-            Math.max(0, Math.abs(x) - 0.705),
-            Math.max(0, Math.abs(y) - 0.705),
-            Math.max(0, Math.abs(z) - 0.155)
-        );
-        if (radius > 0.295) {
+        const dx = Math.max(0, Math.abs(x) - 0.705),
+            dy = Math.max(0, Math.abs(y) - 0.705),
+            dz = Math.max(0, Math.abs(z) - 0.155);
+        if (dx * dx + dy * dy + dz * dz > 0.295 * 0.295) {
             i--;
             continue;
         }
-        positions.set([x, y, z], i * 3);
-        seeds.set([random(), random(), random()], i * 3);
+        const j = i * 3;
+        positions[j] = x;
+        positions[j + 1] = y;
+        positions[j + 2] = z;
+        seeds[j] = random();
+        seeds[j + 1] = random();
+        seeds[j + 2] = random();
+        // First possible nonzero opacity, from age = -.015 in the shader.
+        const release = (1.035 + 0.32 * y + 0.06 * x - 0.28 * seeds[j + 2]) / 1.5;
+        bins[i] = seeds[j] < 0.068 ? 0 : Math.floor(release * ends.length);
+        ends[bins[i]]++;
     }
+    let start = 0;
+    for (let i = 0; i < ends.length; i++) {
+        const length = ends[i];
+        ends[i] = start;
+        start += length;
+    }
+    const order = new Uint16Array(count);
+    for (let i = 0; i < count; i++) order[ends[bins[i]]++] = i;
     const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(new THREE.BufferAttribute(order, 1));
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 3));
+    // The generated points always stay inside the square stage. Avoid
+    // scanning all 15,400 positions for an initial frustum test.
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
     const material = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -85,7 +108,13 @@ function crystals() {
             }
         `,
     });
-    return new THREE.Points(geometry, material);
+    return {
+        points: new THREE.Points(geometry, material),
+        select(dissolve) {
+            const bin = Math.min(ends.length - 1, Math.floor(dissolve * ends.length));
+            geometry.setDrawRange(0, ends[bin]);
+        },
+    };
 }
 
 // The small glossy beads live in world space so they can pass both in front of
@@ -144,23 +173,26 @@ function droplets() {
 
 export async function createStudio(mount, onFailure) {
     const canvas = document.createElement('canvas');
+    // High-density phones already draw the tablet at 2x logical resolution.
+    // Avoid allocating extra multisample colour and depth buffers there.
+    const antialias = window.devicePixelRatio < 1.75;
     const context = canvas.getContext('webgl2', {
         alpha: true,
-        antialias: true,
+        antialias,
         powerPreference: 'low-power',
     });
     if (!context) throw new Error('WebGL 2 unavailable');
-    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias });
     const camera = new THREE.OrthographicCamera(-1.7, 1.7, 1.7, -1.7, 0.1, 20);
     camera.position.z = 6;
     const scene = new THREE.Scene();
-    const file = await new GLTFLoader().loadAsync('/assets/models/fuse.glb').catch(error => {
+    const file = await loadBlock().catch(error => {
         renderer.dispose();
         throw error;
     });
     const block = file.scene;
     const light = finishBlock(block);
-    const dust = crystals();
+    const { points: dust, select } = crystals();
     const beads = droplets();
     scene.add(block, dust, beads);
     let lost = false;
@@ -172,27 +204,49 @@ export async function createStudio(mount, onFailure) {
     };
     renderer.debug.onShaderError = lose;
     canvas.addEventListener('webglcontextlost', lose, { once: true });
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+        await renderer.compileAsync(scene, camera);
+    }
+    if (lost) throw new Error('Product context lost during initialisation');
     mount.append(canvas);
-    let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity;
+    let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve;
+    let heroEdge, closeEdge;
     function resize(size) {
-        const edge = Math.round(Math.min(2048, size * Math.min(2, window.devicePixelRatio)));
-        if (!edge || canvas.width === edge) return;
+        // A pair of sizes avoids continuously reallocating the drawing buffer
+        // as the block travels. The opening needs fewer pixels than the macro.
+        const ratio = Math.min(2, window.devicePixelRatio);
+        closeEdge = Math.round(Math.min(2048, size * ratio));
+        heroEdge = Math.min(closeEdge, Math.ceil(mount.offsetWidth * ratio * 1.06)) || closeEdge;
+        lastTurn = null;
+    }
+    function fit(turn) {
+        // A small dead band keeps tiny trackpad movements from swapping sizes.
+        const close = turn > 0.08 || (turn > 0.005 && canvas.width === closeEdge);
+        const edge = close ? closeEdge : heroEdge;
+        if (!edge || (canvas.width === edge && canvas.height === edge)) return;
         renderer.setSize(edge, edge, false);
         dust.material.uniforms.resolution.value = edge;
         beads.material.uniforms.resolution.value = edge;
-        lastTurn = null;
     }
     function paint(turn, sink, dissolve, aimX, aimY, time, velocity) {
         if (lost) return false;
+        if (dissolve === 1 && sink === 1) {
+            if (lastDissolve !== 1 || lastSink !== 1) renderer.clear();
+            lastDissolve = lastSink = 1;
+            return true;
+        }
         if (
+            lastDissolve === dissolve &&
             time === lastTime &&
-            velocity === lastVelocity &&
+            Math.abs(velocity - lastVelocity) < 2 / canvas.width &&
             turn === lastTurn &&
             sink === lastSink &&
             lastX === aimX &&
             lastY === aimY
         )
             return true;
+        fit(turn);
+        lastDissolve = dissolve;
         lastTime = time;
         lastVelocity = velocity;
         beads.material.uniforms.clock.value = time;
@@ -221,7 +275,11 @@ export async function createStudio(mount, onFailure) {
             'ZXY'
         );
         light(turn, dissolve);
+        // Once the dissolution front exceeds the upper corner, every tablet
+        // fragment would be discarded. The last crystals still travel on.
+        block.visible = dissolve < 0.96;
         dust.visible = turn > 0.02 && dissolve < 1;
+        if (dust.visible) select(dissolve);
         beads.visible = turn < 0.42 || (sink > 0.23 && sink < 1);
         beads.material.uniforms.travel.value = turn;
         beads.material.uniforms.sink.value = sink;

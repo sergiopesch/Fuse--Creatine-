@@ -19,6 +19,56 @@ const stations = {
 
 export const stationIds = Object.keys(stations);
 
+// Retain the original rigs for animation and precise ray picking. Shared
+// clothing, hair and ceramic finishes each render in one native multi-draw.
+// Browsers without WEBGL_multi_draw render the individual joints as usual.
+export function batchTeam(scene, models) {
+    const surfaces = new Map();
+    for (const model of models) {
+        model.traverse(part => {
+            if (!part.isMesh || part.isInstancedMesh || !part.geometry.index || !part.receiveShadow)
+                return;
+            // Quantized meshes may use distinct layouts for the same material.
+            const layout = Object.entries(part.geometry.attributes).map(([key, a]) =>
+                [key, a.itemSize, a.normalized, a.array.constructor.name].join(':')
+            );
+            const key = part.material.id + ' ' + layout.join(' ');
+            if (!surfaces.has(key)) surfaces.set(key, []);
+            surfaces.get(key).push(part);
+        });
+    }
+    const joints = [];
+    for (const parts of surfaces.values()) {
+        if (parts.length < 5) continue;
+        let vertices = 0,
+            indices = 0;
+        for (const part of parts) {
+            vertices += part.geometry.attributes.position.count;
+            indices += part.geometry.index.count;
+        }
+        const batch = new THREE.BatchedMesh(parts.length, vertices, indices, parts[0].material);
+        batch.receiveShadow = true;
+        batch.frustumCulled = false; // Batch bounds move. Use per-part frustum culling.
+        batch.sortObjects = false;
+        scene.add(batch);
+        for (const part of parts) {
+            const id = batch.addInstance(batch.addGeometry(part.geometry));
+            part.layers.set(1);
+            joints.push({ batch, id, part });
+        }
+    }
+    // Three updates the full rig hierarchy immediately before this hook.
+    scene.onBeforeRender = () => {
+        for (const { batch, id, part } of joints) {
+            // A moving joint (including eyelids) can be a mesh or a group.
+            let node = part;
+            while (node && node.visible) node = node.parent;
+            batch.setVisibleAt(id, !node);
+            if (!node) batch.setMatrixAt(id, part.matrixWorld);
+        }
+    };
+}
+
 function makeSample(coffee) {
     const vessel = new THREE.Group();
     function layer(top, base, height, y, color) {
@@ -152,6 +202,7 @@ export function createScientist(model, room, id, index) {
     const tablet = holding ? makeTablet(robot) : null;
     if (tablet) model.add(tablet);
     const palmLocal = new THREE.Vector3();
+    const forearms = [joints.forearmL, joints.forearmR];
 
     function pose(time, speaking, active, attention, viewer) {
         const t = time + phase;
@@ -240,7 +291,7 @@ export function createScientist(model, room, id, index) {
             joints.shinL.rotation.x = 0.27 * Math.max(0, -swing);
             joints.shinR.rotation.x = 0.27 * Math.max(0, swing);
         }
-        for (const sign of [-1, 1]) {
+        for (let sign = -1; sign <= 1; sign += 2) {
             const upper = sign === 1 ? joints.armL : joints.armR;
             const lower = sign === 1 ? joints.forearmL : joints.forearmR;
             const work = smoothstep(sin(t * 1.58 + sign), -0.84, 0.8);
@@ -282,7 +333,7 @@ export function createScientist(model, room, id, index) {
         if (tablet) {
             // Centre the device between the actual moving hand joints.
             tablet.position.set(0, 0, 0);
-            for (const arm of [joints.forearmL, joints.forearmR]) {
+            for (const arm of forearms) {
                 palmLocal.set(0, robot ? -0.097 : -0.353, robot ? 0.105 : 0.142);
                 tablet.position.add(model.worldToLocal(arm.localToWorld(palmLocal)));
             }

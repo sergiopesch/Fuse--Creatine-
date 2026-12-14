@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Make the lab usable while the room loads
+
+Request the simulation and Three.js concurrently. Let visitors use the team, floor plan and notebook immediately after the simulation responds. Completing a model download must preserve their selected view. Build only the current notebook tab and keep the same controls and agent buttons between ticks so keyboard focus survives updates.
+
+Pack the rig and block in the graphics build, preserve all named joints and materials, and keep original GLBs as fallbacks. The JS decoder works under the existing script policy. Cache only content-versioned static files for a year. A visitor arriving from the preview can reuse the room without caching any simulation state.
+
 ## 2026-12-14 | Carry the camera through the research questions
 
 Use a single WebGL surface for the splash, wave and whirlpool. Let ordinary scroll distance control the camera, with a separate idle clock for the moving coffee and steam. Preserve real HTML for the research, calculator and links. The motion control switches to the illustrated version and moves the photographs back into their articles. The preference is local to this page.

@@ -31,7 +31,7 @@ window.createResearch = function createResearch(story, room) {
     const draw = createAtmosphere(air);
     stage.append(...photos, room, air, halo);
     let tracking = false;
-    let marks, width, height, phone, side, previous;
+    let marks, width, height, phone, side, previous, lastDistance;
     const mix = (a, b, t) => a + (b - a) * t;
     const clamp = t => Math.max(0, Math.min(1, t));
     function ease(a, b, x) {
@@ -58,7 +58,7 @@ window.createResearch = function createResearch(story, room) {
         phone = w <= 820 || w <= h;
         if (!tracking) return;
         const top = chapters[0].getBoundingClientRect().top;
-        previous = undefined;
+        previous = lastDistance = undefined;
         marks = chapters.map(c => c.getBoundingClientRect().top - top);
         side = phone
             ? Math.max(width * 1.62, height * 0.83)
@@ -92,15 +92,18 @@ window.createResearch = function createResearch(story, room) {
         const end = clamp((distance - marks[4]) / h);
         if (!p && previous === 0) return 0;
         previous = p;
-        stage.style.opacity = ease(0.09, 0.8, p);
-        for (const [i, el] of panels.entries()) {
-            const top = marks[i + 1] - distance;
-            const ahead = clamp(top / h);
-            const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
-            const amount = 1 - ease(0.16, 0.46, ahead + behind);
-            el.style.opacity = amount;
-            el.style.transform = 'translate3d(0,' + (behind - ahead) * h * 0.68 + 'px,0)';
-            el.style.pointerEvents = amount < 0.12 ? 'none' : '';
+        if (lastDistance !== distance) {
+            lastDistance = distance;
+            stage.style.opacity = ease(0.09, 0.8, p);
+            for (const [i, el] of panels.entries()) {
+                const top = marks[i + 1] - distance;
+                const ahead = clamp(top / h);
+                const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
+                const amount = 1 - ease(0.16, 0.46, ahead + behind);
+                el.style.opacity = amount;
+                el.style.transform = 'translate3d(0,' + (behind - ahead) * h * 0.68 + 'px,0)';
+                el.style.pointerEvents = amount < 0.12 ? 'none' : '';
+            }
         }
         if (!p || end >= 1) return p;
         const drift = Math.sin(t * 0.81);

@@ -29,13 +29,17 @@ Scroll down the homepage to follow a single 3D block from a red-lit espresso wav
 
 Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. Let the **Director** camera move from the chamber to the current lead. Drag or zoom at any time to take over. Use **Sound off** to opt into the soundtrack for this tab. Select an agent in the room or from the portrait strip for a close-up. Open **Lab notebook** to inspect the simulated experiment, then close the drawer to return to the room.
 
+Use **2D map** to pick a researcher while the room loads. Switch back with **3D lab**. With a camera control focused, the left and right arrows orbit, up and down zoom, and Home recentres the view.
+
 ### Working on the graphics
 
 `npm run dev` and `npm run build` bundle the graphics automatically. After editing the source modules in [graphics/](graphics/), run `npm run graphics` to regenerate `js/generated/` and refresh the page.
 
 ### Regenerating the models
 
-The site uses the included GLB models and WebP images. Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to replace the product model, stills and lab character models, then rebuild the site.
+The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. After changing the source coffee or lab images, run `npm run images` and commit the generated AVIFs alongside their sources. Normal builds use the checked-in images.
+
+Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to replace the product model, stills and lab character models, then rebuild the site.
 
 ```sh
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
@@ -87,5 +91,7 @@ Review `git status` before syncing. `sync --no-push` stages and commits all chan
 ## Build and hosting
 
 `npm run build` recreates `dist/site` from [the public file list](scripts/public-files.js). The same list controls local static serving. Team documents, task data, local environment files and server code stay outside this directory. Vercel bundles [API handlers](api/) separately and applies [routing, headers and schedules](vercel.json). The local Express adapter does not run scheduled jobs or reproduce serverless instance lifetimes.
+
+The homepage and lab share versioned graphics, fonts and controllers under `/static/`. Deploy the full build output together. Only these content-addressed URLs receive a year of browser caching. Verify the generated pages on a static server as well as the development server when editing URL handling.
 
 Each simulation covers 42 steps over two virtual weeks. A session cookie remembers the step across instances. Progress resets after 30 idle minutes or when the cookie is cleared. Visitor actions have no access to the scheduled research state. See [architecture](docs/architecture.md) for storage boundaries and [technical decisions](teams/developers/decisions.md) for the rationale.

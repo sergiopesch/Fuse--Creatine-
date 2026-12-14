@@ -6,19 +6,29 @@ function grainTexture() {
     const side = 512;
     const height = new Float32Array(side * side);
     const pixels = new Uint8Array(side * side * 4);
+    // Keep the two hot texel loops in integer arithmetic until the sample
+    // is needed. They consume the same deterministic sequence as the pits.
+    const next = state => (Math.imul(state, 1664525) + 1013904223) | 0;
+    const unit = state => (state >>> 0) / 4294967296;
     let seed = 138;
-    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const at = (x, y) => (y & 511) * side + (x & 511);
 
     for (let i = 0; i < height.length; i++) {
-        height[i] = (random() + random() - 1) * 0.26;
+        const a = next(seed);
+        seed = next(a);
+        height[i] = (unit(a) + unit(seed) - 1) * 0.26;
     }
     // The raised lip around a compression pit catches grazing light.
     for (let i = 0; i < 2500; i++) {
-        const cx = random() * side;
-        const cy = random() * side;
-        const radius = 0.65 + 4.4 * random() ** 4;
-        const depth = radius * (0.25 + 0.24 * random());
+        const a = next(seed),
+            b = next(a),
+            c = next(b);
+        seed = next(c);
+        const cx = unit(a) * side;
+        const cy = unit(b) * side;
+        const r2 = unit(c) ** 2;
+        const radius = 0.65 + 4.4 * r2 * r2;
+        const depth = radius * (0.25 + 0.24 * unit(seed));
         for (let y = Math.floor(cy - radius); y <= cy + radius; y++) {
             for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
                 const d = ((x - cx) ** 2 + (y - cy) ** 2) / radius ** 2;
@@ -32,8 +42,14 @@ function grainTexture() {
             const i = at(x, y);
             pixels[4 * i] = byte(128 + 81 * (height[at(x - 1, y)] - height[at(x + 1, y)]));
             pixels[4 * i + 1] = byte(128 + 81 * (height[at(x, y - 1)] - height[at(x, y + 1)]));
-            pixels[4 * i + 2] = byte(179 + 71 * height[i] + 26 * (random() - 0.5));
-            pixels[4 * i + 3] = byte(random() ** 18 * 255);
+            const a = next(seed);
+            seed = next(a);
+            pixels[4 * i + 2] = byte(179 + 71 * height[i] + 26 * (unit(a) - 0.5));
+            // The same sparse glints without a general power operation per texel.
+            const g2 = unit(seed) ** 2;
+            const g4 = g2 * g2;
+            const g8 = g4 * g4;
+            pixels[4 * i + 3] = g8 * g8 * g2 * 255;
         }
     }
     const texture = new THREE.DataTexture(pixels, side, side);
@@ -58,7 +74,7 @@ const vertexShader = `
 const fragmentShader = `
     uniform sampler2D mineral;
     uniform mat3 turn;
-    uniform float daylight;
+    uniform vec3 lamp, edge, gold, fill, specular;
     uniform float dissolution;
     varying vec3 surface;
     varying vec3 face;
@@ -88,7 +104,8 @@ const fragmentShader = `
         #ifdef STRIPE
             base = vec3(.88,.028,.004);
         #else
-            vec3 w = pow(abs(unitNormal), vec3(6.));
+            vec3 w = unitNormal * unitNormal;
+            w = w*w*w;
             w /= w.x + w.y + w.z;
             vec3 p = surface * .53;
             vec4 x = sampleFace(p.zy);
@@ -109,15 +126,12 @@ const fragmentShader = `
             #endif
         #endif
 
-        vec3 lamp = normalize(mix(vec3(-.58,.93,.61),vec3(.82,.79,.42),daylight));
-        vec3 edge = normalize(mix(vec3(.92,.52,-.24),vec3(-.98,.6,-.32),daylight));
-        vec3 gold = mix(vec3(1.,.22,.086),vec3(1.,.66,.34),daylight);
-        vec3 fill = mix(vec3(.28,.119,.091),vec3(.31,.218,.138),daylight);
+
         vec3 diffuse = fill * (.87 + .33 * N.y)
             + vec3(1.12,1.055,.96) * max(0., dot(N,lamp) * .85 + .15)
             + gold * 1.06 * pow(max(0.,dot(N,edge)), 3.)
             + gold * .15 * max(0.,-N.y);
-        float spec = max(dot(N,normalize(lamp + vec3(0.,0.,1.))),0.);
+        float spec = max(dot(N,specular),0.);
         float edgeLight = pow(1.-clamp(N.z,0.,1.), 3.);
         float sparkle = pow(spec,16.) * (.055 + 1.4 * metallicGlint);
         vec3 colour = ao * (base * diffuse + sparkle + edgeLight * (.14 + gold * .39));
@@ -131,7 +145,13 @@ const fragmentShader = `
 
 export function finishBlock(root) {
     const turn = new THREE.Matrix3();
-    const daylight = { value: 0 };
+    const lighting = {
+        lamp: { value: new THREE.Vector3() },
+        edge: { value: new THREE.Vector3() },
+        gold: { value: new THREE.Vector3() },
+        fill: { value: new THREE.Vector3() },
+        specular: { value: new THREE.Vector3() },
+    };
     const dissolution = { value: 0 };
     const mineral = grainTexture();
     root.traverse(mesh => {
@@ -145,13 +165,33 @@ export function finishBlock(root) {
             defines,
             vertexShader,
             fragmentShader,
-            uniforms: { mineral: { value: mineral }, daylight, dissolution, turn: { value: turn } },
+            uniforms: {
+                mineral: { value: mineral },
+                ...lighting,
+                dissolution,
+                turn: { value: turn },
+            },
         });
     });
+    let last;
     return (light, amount) => {
         root.updateMatrix();
         turn.setFromMatrix4(root.matrix);
-        daylight.value = light;
+        if (last !== light) {
+            last = light;
+            const { lamp, edge, gold, fill, specular } = lighting;
+            lamp.value
+                .set(-0.58 + 1.4 * light, 0.93 - 0.14 * light, 0.61 - 0.19 * light)
+                .normalize();
+            edge.value
+                .set(0.92 - 1.9 * light, 0.52 + 0.08 * light, -0.24 - 0.08 * light)
+                .normalize();
+            gold.value.set(1, 0.22 + 0.44 * light, 0.086 + 0.254 * light);
+            fill.value.set(0.28 + 0.03 * light, 0.119 + 0.099 * light, 0.091 + 0.047 * light);
+            specular.value.copy(lamp.value);
+            specular.value.z += 1;
+            specular.value.normalize();
+        }
         dissolution.value = amount;
     };
 }
