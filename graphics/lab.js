@@ -21,7 +21,7 @@ const focusYaw = {
 
 export async function mountLab(canvas, labels, onLoss) {
     // A label-free mount is the homepage establishing shot. It never starts a
-    // simulation, captures input or runs a timer. Native scroll is its clock.
+    // simulation, captures input or runs a timer. The page supplies both clocks.
     const preview = !labels;
     let approach = 0;
     const context = canvas.getContext('webgl2', {
@@ -108,7 +108,7 @@ export async function mountLab(canvas, labels, onLoss) {
     // Give high-density displays the full 4K frame. If a GPU struggles during
     // continuous motion, reduce its pixel budget until the simulation pauses.
     const uhd = 3840 * 2160;
-    let motionBudget = uhd;
+    let motionBudget = preview ? 1650000 : software ? 825000 : uhd;
     let slowFrames = 0;
     const pose = { x: 0, y: 0, z: 0, distance: 0, yaw, pitch, offset: 0, fov: 0 };
     const goal = { ...pose };
@@ -124,7 +124,7 @@ export async function mountLab(canvas, labels, onLoss) {
     }
     function invalidate() {
         dirty = true;
-        schedule();
+        if (!preview) schedule();
     }
     function destination() {
         const aspect = camera.aspect;
@@ -157,16 +157,34 @@ export async function mountLab(canvas, labels, onLoss) {
         const normalFov = lerp(horizon, 0.91, portrait);
         goal.fov = radToDeg(lerp(normalFov, centered ? normalFov : 0.82, high));
         if (preview) {
-            // Pull back from the experiment to match the opening shot in /research-lab.
-            const wide = smoothstep(approach, 0, 0.66);
-            goal.x *= wide;
-            goal.z *= wide;
-            goal.y = lerp(1.405, goal.y, wide);
-            goal.distance = lerp(2.23, goal.distance, wide);
-            goal.yaw += 0.4 * (approach - 0.62);
-            goal.pitch += 0.08 * (1 - wide);
-            goal.offset = -0.105 * (1 - wide);
-            goal.fov = lerp(lerp(33, 46, portrait), goal.fov, wide);
+            // Start under the brass ring. The matching shot is centred at
+            // (50%, 16%) at 43% scroll, with an outer diameter of 48vh or
+            // 75vw on phones. Then peel away into the aisle, moving the bench
+            // clear of the copy on the left. No elapsed time affects framing.
+            const reveal = smoothstep(approach, 0, 0.29);
+            const pull = smoothstep(approach, 0.29, 0.43);
+            const aisle = smoothstep(approach, 0.43, 1);
+            const distanceToLamp = lerp(3.72, 6.23, pull);
+            // Dolly zoom. Hold the projected width of the 2.166 m ring
+            // through the beaker dissolve while the room recedes behind it.
+            const radius = 1.083;
+            const pitchAtMatch = lerp(-0.047, -0.218, pull);
+            const tangentDistance = Math.sqrt(
+                distanceToLamp ** 2 - (radius * cos(pitchAtMatch)) ** 2
+            );
+            const match = 2 * Math.atan(radius / (tangentDistance * Math.min(0.48, 0.75 * aspect)));
+            goal.x = lerp(-0.64, -0.88, portrait) * smoothstep(approach, 0.43, 0.68);
+            goal.z = -0.21 * aisle;
+            goal.y = 3.15 - 0.23 * aisle;
+            goal.distance = lerp(1.58, distanceToLamp, reveal) - 0.42 * aisle;
+            // On narrow screens reveal the wall sign through the gap between
+            // the ring and the island before panning to the bench on the left.
+            goal.yaw =
+                lerp(-0.31, HOME_YAW * (1 - portrait) - 0.31 * (1 - pull), reveal) +
+                lerp(0.22, 0.55, portrait) * aisle;
+            goal.pitch = lerp(-0.79, pitchAtMatch, reveal) + 0.032 * aisle;
+            goal.offset = lerp(0.341, 0.338, pull) * reveal + lerp(0.02, 0.05, portrait) * aisle;
+            goal.fov = lerp(lerp(47, 64, portrait), radToDeg(match), reveal) - 3 * aisle;
         }
         if (mode === 'tour') director.compose(goal, portrait, room.sample);
         if (mode === 'sample') {
@@ -262,7 +280,7 @@ export async function mountLab(canvas, labels, onLoss) {
             label.style.setProperty('--scene-y', clamp(100 * y, 5, 94).toFixed(2) + '%');
         }
     }
-    function draw(now) {
+    function draw(now, travelling = false) {
         frame = 0;
         if (
             !active ||
@@ -280,10 +298,15 @@ export async function mountLab(canvas, labels, onLoss) {
             return;
         }
         const dt = animate && previous ? clamp((now - previous) * 0.001, 0, 0.38) : 0;
-        if (!software && dt && canvas.width * canvas.height > 2200000) {
-            slowFrames = Math.max(0, slowFrames + (dt > 0.05 ? 1 : -1));
+        // Keep interaction responsive on low-power devices. A long gap while
+        // the reader is elsewhere is not a slow GPU frame.
+        const frameTime = travelling ? (now - previous) * 0.001 : dt;
+        const minimum = preview ? 512000 : software ? 350000 : 2073600;
+        const pixels = canvas.width * canvas.height;
+        if (previous && frameTime && (!travelling || frameTime < 0.18) && pixels > 1.06 * minimum) {
+            slowFrames = Math.max(0, slowFrames + (frameTime > (software ? 0.12 : 0.059) ? 1 : -1));
             if (slowFrames >= 12) {
-                motionBudget = Math.max(2073600, Math.floor(canvas.width * canvas.height * 0.55));
+                motionBudget = Math.max(minimum, Math.floor(pixels * 0.6));
                 slowFrames = 0;
                 resize();
             }
@@ -324,7 +347,7 @@ export async function mountLab(canvas, labels, onLoss) {
         room.update?.(time, camera, renderer);
         if (lens) lens.render(scene, camera, look.distanceTo(camera.position));
         else renderer.render(scene, camera);
-        positionLabels();
+        if (!preview) positionLabels();
         if (animate || moving) schedule();
     }
     function resize() {
@@ -332,15 +355,7 @@ export async function mountLab(canvas, labels, onLoss) {
             h = canvas.clientHeight;
         if (!w || !h) return;
         const animate = running && !motion.matches;
-        const pixels = preview
-            ? 1650000
-            : software
-              ? animate
-                  ? 825000
-                  : 1570000
-              : animate
-                ? motionBudget
-                : uhd;
+        const pixels = preview || animate ? motionBudget : software ? 1570000 : uhd;
         const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h)));
         if (
             started &&
@@ -443,13 +458,28 @@ export async function mountLab(canvas, labels, onLoss) {
             },
             { once: true }
         );
+        // Start shader compilation as the section approaches the viewport.
+        // The photo remains visible until the first seek supplies a frame.
+        if (context.getExtension('KHR_parallel_shader_compile')) {
+            await renderer.compileAsync(scene, camera);
+            if (lost) return null;
+        }
         return {
-            seek(position) {
-                if (lost) return;
-                approach = position;
-                time = 9 * approach;
+            seek(position, elapsedSeconds) {
+                // The homepage owns the preference, including its explicit
+                // motion override. It never seeks a reduced-motion preview.
+                if (lost || document.hidden) return;
+                const now = performance.now();
+                const next = clamp(position, 0, 1);
+                // A single page RAF owns the scroll and idle timing. Draw
+                // immediately during travel, cap idle movement to 20 fps.
+                const travelling = next !== approach;
+                if (started && !travelling && now - previous < 50) return;
+                approach = next;
+                time = elapsedSeconds ?? 9 * approach;
                 resize();
-                invalidate();
+                dirty = true;
+                draw(now, travelling);
             },
         };
     }

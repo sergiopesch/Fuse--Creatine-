@@ -8,7 +8,7 @@
             name="description"
             content="Explore the idea behind FUSE, a creatine monohydrate block in development for morning coffee. See the research questions and follow our progress."
         />
-        <meta name="theme-color" content="#070605" />
+        <meta name="theme-color" content="#150401" />
         <meta
             http-equiv="Content-Security-Policy"
             content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.vercel-insights.com; object-src 'none'; base-uri 'self'; form-action 'self'"
@@ -46,6 +46,7 @@
         <script defer src="/js/consent-manager.js?v=20261212"></script>
         <script defer src="/js/analytics.js"></script>
         <script defer src="/js/main.js?v=journey-2"></script>
+        <script defer src="/js/micro.js"></script>
         <script defer src="/js/studio-loader.js"></script>
         <script defer src="/js/sound.js"></script>
         <script defer src="/js/chat.js?v=20261212"></script>
@@ -112,6 +113,23 @@
                 </button>
             </div>
         </header>
+        <button type="button" id="motion" hidden aria-label="Reduce motion" aria-pressed="false">
+            <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true"
+            >
+                <path
+                    d="M2 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 0 1 0 6M6 16h6a2.5 2.5 0 1 1-2.5 2.5"
+                />
+                <path class="still" d="M3 3l18 18" />
+            </svg>
+        </button>
         <button type="button" id="sound" aria-label="Sound off" aria-pressed="false">
             <svg
                 viewBox="0 0 32 24"
@@ -143,6 +161,7 @@
                     </div>
                     <div class="powder"></div>
                     <div class="liquid"></div>
+                    <div class="optics"></div>
                     <div class="caption">
                         <span>Creatine monohydrate</span><span>Dispersion in coffee</span>
                     </div>
@@ -305,220 +324,231 @@
                         >
                     </div>
                 </section>
-            </div>
-            <section class="wrap research" id="research" aria-label="Research questions">
-                <div class="questions">
-                    <article>
-                        <img
-                            data-src="/assets/science/format-384.webp"
-                            data-srcset="
+                <section class="wrap research" id="research" aria-label="Research questions">
+                    <div class="questions">
+                        <article>
+                            <img
+                                data-src="/assets/science/format-384.webp"
+                                data-srcset="
                                 /assets/science/format-384.webp 384w,
                                 /assets/science/format-720.webp 720w
                             "
-                            sizes="(max-width:820px) 90vw, 26vw"
-                            alt=""
-                            width="720"
-                            height="720"
-                            decoding="async"
-                        />
-                        <noscript
-                            ><img
-                                src="/assets/science/format-384.webp"
+                                sizes="(prefers-reduced-motion: reduce) and (min-width:821px) 30vw, 100vw"
                                 alt=""
-                                width="384"
-                                height="384"
-                        /></noscript>
-                        <h3>Formulation</h3>
-                        <p>
-                            Can the block disperse evenly before the first sip? We want to measure
-                            the time it takes and the residue left behind.
-                        </p>
-                    </article>
-                    <article>
-                        <img
-                            data-src="/assets/science/crema-384.webp"
-                            data-srcset="
+                                width="720"
+                                height="720"
+                                decoding="async"
+                            />
+                            <noscript
+                                ><img
+                                    src="/assets/science/format-384.webp"
+                                    alt=""
+                                    width="384"
+                                    height="384"
+                            /></noscript>
+                            <div class="finding">
+                                <div class="topic">01 / 03 &nbsp; Formulation</div>
+                                <h3>Down to <em>the grain.</em></h3>
+                                <p>
+                                    Can the block disperse evenly before the first sip? We want to
+                                    measure the time it takes and the residue left behind.
+                                </p>
+                            </div>
+                        </article>
+                        <article>
+                            <img
+                                data-src="/assets/science/crema-384.webp"
+                                data-srcset="
                                 /assets/science/crema-384.webp 384w,
                                 /assets/science/crema-720.webp 720w
                             "
-                            sizes="(max-width:820px) 90vw, 26vw"
-                            alt=""
-                            width="720"
-                            height="720"
-                            decoding="async"
-                        />
-                        <noscript
-                            ><img
-                                src="/assets/science/crema-384.webp"
+                                sizes="(prefers-reduced-motion: reduce) and (min-width:821px) 30vw, 100vw"
                                 alt=""
-                                width="384"
-                                height="384"
-                        /></noscript>
-                        <h3>Taste &amp; ritual</h3>
-                        <p>
-                            Could you tell the cups apart? Blind tastings would compare flavour,
-                            aroma and texture with the same coffee served plain.
-                        </p>
-                    </article>
-                    <article>
-                        <img
-                            data-src="/assets/science/temperature-384.webp"
-                            data-srcset="
+                                width="720"
+                                height="720"
+                                decoding="async"
+                            />
+                            <noscript
+                                ><img
+                                    src="/assets/science/crema-384.webp"
+                                    alt=""
+                                    width="384"
+                                    height="384"
+                            /></noscript>
+                            <div class="finding">
+                                <div class="topic">02 / 03 &nbsp; Taste &amp; ritual</div>
+                                <h3>Same <em>coffee?</em></h3>
+                                <p>
+                                    Could you tell the cups apart? Blind tastings would compare
+                                    flavour, aroma and texture with the same coffee served plain.
+                                </p>
+                            </div>
+                        </article>
+                        <article>
+                            <img
+                                data-src="/assets/science/temperature-384.webp"
+                                data-srcset="
                                 /assets/science/temperature-384.webp 384w,
                                 /assets/science/temperature-720.webp 720w
                             "
-                            sizes="(max-width:820px) 90vw, 26vw"
-                            alt=""
-                            width="720"
-                            height="720"
-                            decoding="async"
-                        />
-                        <noscript
-                            ><img
-                                src="/assets/science/temperature-384.webp"
+                                sizes="(prefers-reduced-motion: reduce) and (min-width:821px) 30vw, 100vw"
                                 alt=""
-                                width="384"
-                                height="384"
-                        /></noscript>
-                        <h3>Heat &amp; time</h3>
-                        <p>
-                            How much creatine remains in the cup as it cools? Temperature, acidity
-                            and time all need to be measured together.
-                        </p>
-                    </article>
-                </div>
-                <details class="evidence">
-                    <summary>
-                        Explore the research and amounts
-                        <svg
-                            class="icon plus"
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        >
-                            <path d="M4 12h16M12 4v16" />
-                        </svg>
-                    </summary>
-                    <div class="research-notes">
-                        <p>
-                            The
-                            <a href="https://doi.org/10.1186/s12970-017-0173-z"
-                                >ISSN position stand on creatine</a
-                            >
-                            reviews the ingredient. The
-                            <a href="https://www.legislation.gov.uk/eur/2012/432/annex"
-                                >authorised claim</a
-                            >
-                            for adults performing high intensity exercise is that creatine increases
-                            physical performance in successive bursts of short-term, high intensity
-                            exercise with a daily intake of 3 g.
-                        </p>
-                        <div class="amount">
-                            <div class="cup-preview" aria-hidden="true">
-                                <svg viewBox="0 0 140 110" fill="none">
-                                    <defs>
-                                        <clipPath id="cupShape">
-                                            <path
-                                                d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
-                                            />
-                                        </clipPath>
-                                    </defs>
-                                    <path
-                                        d="M99 24h14c27 0 15 43-16 43M4 99h107"
-                                        stroke="currentColor"
-                                        stroke-width="5"
-                                        stroke-linecap="round"
-                                    />
-                                    <g clip-path="url(#cupShape)">
-                                        <rect
-                                            id="coffeeLevel"
-                                            width="102"
-                                            y="42"
-                                            height="100"
-                                            fill="#704226"
-                                        />
-                                        <path
-                                            id="coffeeLine"
-                                            d="M10 42h96"
-                                            stroke="#f8b473"
-                                            stroke-width="7"
-                                        />
-                                    </g>
-                                    <path
-                                        d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
-                                        stroke="currentColor"
-                                        stroke-width="4"
-                                    />
-                                </svg>
-                                <span id="cupCaption">250 ml</span>
-                            </div>
-                            <div class="cup-settings">
-                                <label for="cupSize">Cup size</label>
-                                <select id="cupSize">
-                                    <option value="150">150 ml</option>
-                                    <option value="250" selected>250 ml</option>
-                                    <option value="350">350 ml</option>
-                                </select>
-                            </div>
-                            <label for="doseRange"
-                                >Creatine <output id="doseValue" for="doseRange">3 g</output></label
-                            >
-                            <input
-                                type="range"
-                                id="doseRange"
-                                min="3"
-                                max="10"
-                                step="1"
-                                value="3"
-                                aria-describedby="doseDesc"
+                                width="720"
+                                height="720"
+                                decoding="async"
                             />
-                            <p id="doseDesc">
-                                <span id="concentration">12 g/l</span> if fully dissolved. This
-                                illustrates concentration only. The FUSE serving size is undecided.
-                            </p>
-                        </div>
+                            <noscript
+                                ><img
+                                    src="/assets/science/temperature-384.webp"
+                                    alt=""
+                                    width="384"
+                                    height="384"
+                            /></noscript>
+                            <div class="finding">
+                                <div class="topic">03 / 03 &nbsp; Heat &amp; time</div>
+                                <h3>As it <em>cools.</em></h3>
+                                <p>
+                                    How much creatine remains in the cup as it cools? Temperature,
+                                    acidity and time all need to be measured together.
+                                </p>
+                            </div>
+                        </article>
                     </div>
-                </details>
-            </section>
+                    <details class="evidence">
+                        <summary>
+                            Explore the research and amounts
+                            <svg
+                                class="icon plus"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M4 12h16M12 4v16" />
+                            </svg>
+                        </summary>
+                        <div class="research-notes">
+                            <p>
+                                The
+                                <a href="https://doi.org/10.1186/s12970-017-0173-z"
+                                    >ISSN position stand on creatine</a
+                                >
+                                reviews the ingredient. The
+                                <a href="https://www.legislation.gov.uk/eur/2012/432/annex"
+                                    >authorised claim</a
+                                >
+                                for adults performing high intensity exercise is that creatine
+                                increases physical performance in successive bursts of short-term,
+                                high intensity exercise with a daily intake of 3 g.
+                            </p>
+                            <div class="amount">
+                                <div class="cup-preview" aria-hidden="true">
+                                    <svg viewBox="0 0 140 110" fill="none">
+                                        <defs>
+                                            <clipPath id="cupShape">
+                                                <path
+                                                    d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
+                                                />
+                                            </clipPath>
+                                        </defs>
+                                        <path
+                                            d="M99 24h14c27 0 15 43-16 43M4 99h107"
+                                            stroke="currentColor"
+                                            stroke-width="5"
+                                            stroke-linecap="round"
+                                        />
+                                        <g clip-path="url(#cupShape)">
+                                            <rect
+                                                id="coffeeLevel"
+                                                width="102"
+                                                y="42"
+                                                height="100"
+                                                fill="#704226"
+                                            />
+                                            <path
+                                                id="coffeeLine"
+                                                d="M10 42h96"
+                                                stroke="#f8b473"
+                                                stroke-width="7"
+                                            />
+                                        </g>
+                                        <path
+                                            d="M11 12h90l-4 47c-2 24-19 31-41 31S17 83 15 59Z"
+                                            stroke="currentColor"
+                                            stroke-width="4"
+                                        />
+                                    </svg>
+                                    <span id="cupCaption">250 ml</span>
+                                </div>
+                                <div class="cup-settings">
+                                    <label for="cupSize">Cup size</label>
+                                    <select id="cupSize">
+                                        <option value="150">150 ml</option>
+                                        <option value="250" selected>250 ml</option>
+                                        <option value="350">350 ml</option>
+                                    </select>
+                                </div>
+                                <label for="doseRange"
+                                    >Creatine
+                                    <output id="doseValue" for="doseRange">3 g</output></label
+                                >
+                                <input
+                                    type="range"
+                                    id="doseRange"
+                                    min="3"
+                                    max="10"
+                                    step="1"
+                                    value="3"
+                                    aria-describedby="doseDesc"
+                                />
+                                <p id="doseDesc">
+                                    <span id="concentration">12 g/l</span> if fully dissolved. This
+                                    illustrates concentration only. The FUSE serving size is
+                                    undecided.
+                                </p>
+                            </div>
+                        </div>
+                    </details>
+                </section>
 
-            <section class="lab-entry" aria-labelledby="labTitle">
-                <img
-                    data-src="/assets/lab/studio.webp"
-                    width="1672"
-                    height="941"
-                    alt="A simulated lab with scientists around a lit sample chamber"
-                />
-                <noscript
-                    ><img
-                        src="/assets/lab/studio.webp"
+                <section class="lab-entry" aria-labelledby="labTitle">
+                    <img
+                        data-src="/assets/lab/studio.webp"
+                        width="1672"
+                        height="941"
                         alt="A simulated lab with scientists around a lit sample chamber"
-                /></noscript>
-                <div class="wrap">
-                    <div class="folio">04 / 05 &nbsp; Simulation</div>
-                    <h2 id="labTitle">Inside the <em>lab.</em></h2>
-                    <p class="lead">
-                        Follow six virtual scientists and their robot assistant. Watch the block
-                        break apart, then compare batches for grit and taste.
-                    </p>
-                    <a class="update-button" href="/research-lab"
-                        >Enter the lab
-                        <svg
-                            class="icon"
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                        >
-                            <path d="M5 19 19 5M5 5h14v14" />
-                        </svg>
-                    </a>
-                </div>
-            </section>
+                    />
+                    <noscript
+                        ><img
+                            src="/assets/lab/studio.webp"
+                            alt="A simulated lab with scientists around a lit sample chamber"
+                    /></noscript>
+                    <div class="wrap">
+                        <div class="folio">04 / 05 &nbsp; Simulation</div>
+                        <h2 id="labTitle">Inside the <em>lab.</em></h2>
+                        <p class="lead">
+                            Follow six virtual scientists and their robot assistant. Watch the block
+                            break apart, then compare batches for grit and taste.
+                        </p>
+                        <a class="update-button" href="/research-lab"
+                            >Enter the lab
+                            <svg
+                                class="icon"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <path d="M5 19 19 5M5 5h14v14" />
+                            </svg>
+                        </a>
+                    </div>
+                </section>
+            </div>
             <section id="faq" class="paper" aria-labelledby="faqTitle">
                 <div class="wrap faq">
                     <div>

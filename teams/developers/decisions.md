@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Carry the camera through the research questions
+
+Use a single WebGL surface for the splash, wave and whirlpool. Let ordinary scroll distance control the camera, with a separate idle clock for the moving coffee and steam. Preserve real HTML for the research, calculator and links. The motion control switches to the illustrated version and moves the photographs back into their articles. The preference is local to this page.
+
+Keep the room preview independent of the lab simulation. Align the beaker rim with the pendant while the camera pulls back, including when the preview uses the lighter still image. Minify public scripts and styles in the production output.
+
 ## Decision Format
 
 Each decision follows: **Date | Decision | Rationale | Impact**

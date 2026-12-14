@@ -1,5 +1,6 @@
 // One continuous camera move. The document owns the scroll position and focus.
 (() => {
+    const header = document.querySelector('.masthead');
     const story = document.querySelector('#journey');
     const select = selector => story.querySelector(selector);
     const stage = select('.cinema');
@@ -34,7 +35,21 @@
     }
     const beans = Array.from(cup.querySelectorAll('.bean'));
     const lab = document.querySelector('.lab-entry');
-    const labImage = lab.querySelector('img');
+    const room = document.createElement('div');
+    room.className = 'room';
+    const research = window.createResearch(story, room);
+    const water = document.createElement('canvas');
+    water.className = 'surface';
+    const campaign = select('#campaign');
+    let espresso;
+    water.addEventListener(
+        'webglcontextlost',
+        () => {
+            espresso = null;
+        },
+        { once: true }
+    );
+    const pending = new Map();
     // Native lazy loading may fetch the entire page on a fast connection.
     // Reserve image space in CSS, then request each file ahead of the reader.
     const photos = new IntersectionObserver(
@@ -42,14 +57,23 @@
             for (const { target, isIntersecting } of entries) {
                 if (!isIntersecting) continue;
                 photos.unobserve(target);
-                if (target.dataset.srcset) target.srcset = target.dataset.srcset;
-                target.src = target.dataset.src;
+                const image = pending.get(target);
+                pending.delete(target);
+                if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+                image.src = image.dataset.src;
             }
         },
         { rootMargin: '950px 0px' }
     );
-    document.querySelectorAll('img[data-src]').forEach(photo => photos.observe(photo));
+    document.querySelectorAll('img[data-src]').forEach(photo => {
+        // Observe the article, since the photographs share one sticky stage.
+        const stop = photo.closest('article,.lab-entry') || photo;
+        pending.set(stop, photo);
+        photos.observe(stop);
+    });
     const media = matchMedia('(prefers-reduced-motion: reduce)');
+    let reduced = media.matches;
+    const motion = document.getElementById('motion');
     const phone = matchMedia('(max-width:820px)');
     const clamp = v => Math.max(0, Math.min(1, v));
     function smooth(start, end, t) {
@@ -59,7 +83,7 @@
     let preview;
     async function preparePreview() {
         if (
-            media.matches ||
+            reduced ||
             !renderer ||
             !renderer.hardware ||
             navigator.connection?.saveData ||
@@ -69,13 +93,13 @@
         const canvas = document.createElement('canvas');
         canvas.setAttribute('aria-hidden', 'true');
         function fallbackToPhoto() {
-            lab.classList.remove('ready');
+            room.classList.remove('ready');
             preview = null;
             canvas.remove();
         }
         try {
             const { mountLab } = await import('/js/generated/lab.js');
-            lab.prepend(canvas);
+            room.append(canvas);
             preview = await mountLab(canvas, null, fallbackToPhoto);
             if (!preview) return fallbackToPhoto();
             schedule();
@@ -116,16 +140,34 @@
             endY: phone.matches ? specimen.top - start.top + specimen.height * 0.5 : height * 0.476,
         };
         renderer?.resize(closeSize);
+        research.measure(width, height);
         schedule();
     }
     function showIllustration() {
         flight.classList.remove('lit');
         renderer = null;
     }
+    let waterRequested = false;
+    function loadWater() {
+        if (
+            waterRequested ||
+            reduced ||
+            navigator.connection?.saveData ||
+            !window.WebGL2RenderingContext
+        )
+            return;
+        waterRequested = true;
+        import('/js/espresso.js')
+            .then(() => {
+                espresso = window.createEspresso(water);
+                schedule();
+            })
+            .catch(() => water.remove());
+    }
     function enhance() {
         if (
             requested ||
-            media.matches ||
+            reduced ||
             navigator.connection?.saveData ||
             !window.WebGL2RenderingContext
         )
@@ -152,7 +194,7 @@
     window.addEventListener(
         'pointermove',
         e => {
-            if (media.matches || e.pointerType !== 'mouse' || scrollY > innerHeight * 2) return;
+            if (reduced || e.pointerType !== 'mouse') return;
             targetX = (e.clientX / innerWidth) * 2 - 1;
             targetY = (e.clientY / innerHeight) * 2 - 1;
             schedule();
@@ -162,6 +204,28 @@
     document.documentElement.addEventListener('pointerleave', centre);
     let travel = 0,
         lastPaint = 0;
+    let velocity = 0,
+        lastY = scrollY,
+        lastTime = 0,
+        lastAmbient = -100,
+        lastScene;
+    let dispersed = false;
+    // At rest the surface gets its own low-frequency clock. Scrolling and
+    // focus changes always bypass that cap and paint on the next display frame.
+    let idle;
+    function ambientFrame() {
+        idle = 0;
+        if (!document.hidden && !reduced) schedule();
+    }
+    function waterFrame(scene, t, position) {
+        if (!espresso || !scene) return;
+        if (scene !== lastScene) {
+            if (scene === 'cup') campaign.after(water);
+            else (scene === 'liquid' ? liquid : research.swirl).append(water);
+            lastScene = scene;
+        }
+        espresso.paint(scene, t, clamp(position), velocity);
+    }
     function render(now) {
         frame = 0;
         const first = product.getBoundingClientRect().top;
@@ -176,21 +240,59 @@
             clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) +
             ')';
         document.body.classList.toggle('away', scrollY > height * 0.05);
-        if (media.matches) return;
-        if (labTop < innerHeight && labTop > -lab.offsetHeight) {
-            const position = (innerHeight - labTop) / (innerHeight + lab.offsetHeight);
-            if (preview) {
-                preview.seek(position);
-                lab.classList.add('ready');
-            }
-            labImage.style.transform =
-                'translateY(' +
-                (position - 0.5) * 14 +
-                '%) scale(' +
-                (1 + 0.36 * (1 - position) ** 2) +
-                ')';
+        header.classList.toggle(
+            'in-lab',
+            !reduced && second < height * 0.23 && labTop > -height * 0.53
+        );
+        if (reduced || document.hidden) return;
+        const elapsed = Math.min(700, Math.max(8, now - lastTime));
+        const delta = scrollY - lastY;
+        const rate =
+            Math.abs(delta) > 0.48 * height
+                ? 0
+                : Math.max(-1, Math.min(1, (delta / elapsed) * 0.64));
+        velocity += (rate - velocity) * (1 - Math.exp(-elapsed / (delta ? 48 : 186)));
+        if (Math.abs(velocity) < 0.001) velocity = 0;
+        lastY = scrollY;
+        lastTime = now;
+        const visible = labTop > -height;
+        const activeGPU = renderer?.hardware;
+        const interval = activeGPU ? 40 : 66;
+        const ambient = now - lastAmbient >= interval;
+        const t = now * 0.001;
+        const damp = (from, to) =>
+            Math.abs(to - from) < 0.005 ? to : to - (to - from) * Math.exp(-elapsed / 72);
+        aimX = damp(aimX, targetX);
+        aimY = damp(aimY, targetY);
+        if (aimX !== targetX || aimY !== targetY) schedule();
+        if (!visible) return;
+        const chapter = research.paint(-second, t, velocity, aimX, aimY, preview, ambient);
+        const scene =
+            chapter > 1.24 && chapter < 2.76
+                ? 'swirl'
+                : chapter > 0.78
+                  ? null
+                  : second < height * 0.87
+                    ? 'liquid'
+                    : first > height * 0.25
+                      ? 'cup'
+                      : null;
+        if (scene !== lastScene || ambient || (activeGPU && delta)) {
+            const amount =
+                scene === 'swirl'
+                    ? (chapter - 1) / 2
+                    : scene === 'cup'
+                      ? 1 - first / height
+                      : 1 - second / height;
+            waterFrame(scene, t, amount);
         }
-        if (second < -height || document.hidden) return;
+        if (ambient) lastAmbient = now;
+        const background = !!(scene && espresso) || chapter > 0 || (activeGPU && second > 0);
+        if ((background || velocity) && !idle) idle = setTimeout(ambientFrame, interval - 7);
+        // At science the tablet has dispersed completely. Leave its last frame
+        // cached until the reader crosses back into the coffee.
+        if (second <= 0 && dispersed && travel === 2) return;
+        dispersed = second <= 0;
         // Each travel leg occupies the final viewport before its destination.
         // Expanding the disclosures therefore extends the stop at the specimen.
         // Dampen wheel notches without intercepting scroll or delaying anchor jumps.
@@ -214,17 +316,15 @@
         const wave = Math.sin(sink * Math.PI);
         const handheld = phone.matches;
 
-        if (progress > 0) enhance();
-        const damp = (from, to) =>
-            Math.abs(to - from) < 0.005 ? to : to - (to - from) * Math.exp(-dt / 72);
-        aimX = damp(aimX, targetX);
-        aimY = damp(aimY, targetY);
-        if (aimX !== targetX || aimY !== targetY) schedule();
+        if (progress > 0) {
+            enhance();
+            loadWater();
+        }
         cup.style.transform =
             'scale(' +
             (1 + 0.72 * turn) +
             ') rotate(' +
-            turn * 22 +
+            (turn * 22 + velocity * 2 + aimX * 0.65) +
             'deg) translateY(' +
             -turn * 11 +
             '%)';
@@ -232,14 +332,14 @@
             const depth = [25, 32, 18, 61][i];
             bean.style.transform =
                 'translate(' +
-                aimX * depth * -0.6 +
+                (aimX * -0.8 + velocity * 0.5) * depth +
                 'px,' +
-                aimY * depth * -0.62 +
+                (aimY * -0.78 + velocity * 0.52) * depth +
                 'px) ' +
                 'translateY(' +
                 -turn * depth +
                 'vh) rotate(' +
-                turn * depth * 5 +
+                (turn * depth * 5 + velocity * 12) +
                 'deg)';
         });
         reveal(paper, light, '37% 43%');
@@ -288,16 +388,33 @@
         ]) {
             el.style.pointerEvents = opacity < 0.08 ? 'none' : '';
         }
-        if (renderer && renderer.paint(turn, sink, dissolve, aimX, aimY))
+        if (
+            renderer &&
+            renderer.paint(
+                turn,
+                sink,
+                dissolve,
+                aimX,
+                aimY,
+                activeGPU ? lastAmbient * 0.001 : 0,
+                activeGPU ? velocity : 0
+            )
+        )
             flight.classList.add('lit');
     }
     function schedule() {
         if (!frame) frame = requestAnimationFrame(render);
     }
     function mode() {
+        motion.hidden = false;
+        motion.setAttribute('aria-pressed', String(reduced));
+        motion.title = reduced ? 'Enable motion' : 'Reduce motion';
         lastPaint = 0;
-        story.classList.toggle('moving', !media.matches);
-        if (media.matches) {
+        story.classList.toggle('moving', !reduced);
+        research.mode(!reduced);
+        dispersed = false;
+        lastScene = null;
+        if (reduced) {
             for (const node of [
                 intro,
                 formula,
@@ -309,7 +426,6 @@
                 paper,
                 shadow,
                 fallback,
-                labImage,
                 firstCaption,
                 secondCaption,
                 ...beans,
@@ -317,14 +433,22 @@
                 node.removeAttribute('style');
             }
             flight.classList.remove('lit');
-            lab.classList.remove('ready');
+            room.classList.remove('ready');
+            water.remove();
+            clearTimeout(idle);
+            idle = 0;
+        } else if (document.readyState === 'complete') {
+            loadWater();
+            enhance();
+            if (renderer && !preview) approachLab.observe(lab);
         }
         measure();
+        story.dispatchEvent(new Event('motionchange'));
     }
     // A browser may tab to a control in the next chapter while its text is
     // still fading in. Bring its chapter fully into view in the same frame.
     story.addEventListener('focusin', event => {
-        if (media.matches || !event.target.matches(':focus-visible')) return;
+        if (reduced || !event.target.matches(':focus-visible')) return;
         const chapter = event.target.closest('.chapter');
         if (!chapter) return;
         const box = chapter.getBoundingClientRect();
@@ -334,7 +458,7 @@
         }
     });
     function showComparison() {
-        if (location.hash === '#comparison' && !media.matches) {
+        if (location.hash === '#comparison' && !reduced) {
             product.scrollIntoView({ behavior: 'instant' });
         }
     }
@@ -350,10 +474,41 @@
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('pageshow', measure);
     document.addEventListener('visibilitychange', schedule);
-    media.addEventListener('change', mode);
+    let previousArticle = 3;
+    function changeMotion(still) {
+        if (still === reduced) return;
+        // The static version shows the questions side by side. Preserve the
+        // current subject when switching between the two reading layouts.
+        const stops = [
+            ...story.querySelectorAll('.chapter, .questions article, .lab-entry'),
+            document.querySelector('#faq'),
+        ];
+        let index = stops.findLastIndex(el => el.getBoundingClientRect().top <= innerHeight * 0.5);
+        if (index >= 3 && index < 6) {
+            if (still) previousArticle = index;
+            else if (stops[3].offsetTop === stops[5].offsetTop) index = previousArticle;
+        }
+        const subject = stops[index] || stops[0];
+        const top = subject.getBoundingClientRect().top;
+        reduced = still;
+        mode();
+        if (index >= 3) {
+            const offset = subject.getBoundingClientRect().top;
+            window.scrollBy({ top: offset - (index >= 6 ? top : 0), behavior: 'instant' });
+        }
+    }
+    media.addEventListener('change', () => changeMotion(media.matches));
+    motion.addEventListener('click', () => changeMotion(!reduced));
     mode();
     // A sharp poster appears immediately. The shader is ready before most first scrolls.
-    window.addEventListener('load', () => setTimeout(enhance, 650), { once: true });
+    window.addEventListener(
+        'load',
+        () => {
+            setTimeout(loadWater, 120);
+            setTimeout(enhance, 650);
+        },
+        { once: true }
+    );
 })();
 
 // Backlit mist and fine airborne droplets sweep around the splash.
@@ -361,7 +516,7 @@
 (() => {
     const canvas = document.getElementById('aroma');
     const ctx = canvas.getContext('2d');
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const journey = document.getElementById('journey');
     if (!ctx || navigator.connection?.saveData) return;
     const vapour = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     vapour.addColorStop(0, 'rgba(246,193,141,.032)');
@@ -413,12 +568,13 @@
     }
     function sync() {
         cancelAnimationFrame(frame);
-        if (visible && !document.hidden && !reduced.matches) frame = requestAnimationFrame(draw);
+        if (visible && !document.hidden && journey.classList.contains('moving'))
+            frame = requestAnimationFrame(draw);
     }
     new IntersectionObserver(([entry]) => {
         visible = entry.isIntersecting;
         sync();
     }).observe(document.querySelector('#hero'));
     document.addEventListener('visibilitychange', sync);
-    reduced.addEventListener('change', sync);
+    journey.addEventListener('motionchange', sync);
 })();

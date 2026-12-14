@@ -1,6 +1,8 @@
 :root {
     color-scheme: dark;
-    --accent: #ff4027;
+    --accent: #ff4530;
+    --ember: #ff5828;
+    --ink: #190804;
     --paper: #fffaf3;
     --muted: #c5bfb9;
     --line: #ffffff35;
@@ -500,15 +502,16 @@ body:not(.world-paused) .play {
     white-space: nowrap;
 }
 .control-button.primary {
-    background: var(--paper);
-    color: #110b07;
+    background: var(--ember);
+    border-color: transparent;
+    color: var(--ink);
 }
 .control-button:hover:enabled {
     background: #39302b;
     color: white;
 }
 .control-button.primary:hover:enabled {
-    background: #eedfd0;
+    background: #ff8251;
     color: #000;
 }
 .agent-focus,
@@ -711,8 +714,9 @@ dialog::backdrop {
     padding: 0.44em 0.8em;
 }
 #labelsButton[aria-pressed='true'] {
-    background: #463028;
-    border-color: #feaa8c;
+    background: #512010;
+    color: #ffbc92;
+    border-color: #ff8249;
 }
 #cameraActions {
     display: contents;
@@ -1258,8 +1262,10 @@ dialog::backdrop {
     text-shadow: 0 1px 5px black;
 }
 #agentRoster .agent-card.is-active {
-    border-color: #ff583b;
-    box-shadow: 0 0 0 1px #ff583b;
+    border-color: var(--ember);
+    box-shadow:
+        0 0 0 1px var(--ember),
+        0 0 12px #ff34083b;
 }
 #agentRoster .agent-card.is-active::after {
     content: '';
@@ -1283,10 +1289,11 @@ dialog::backdrop {
     background: #ffedda;
 }
 .world-agent.is-active .agent-name {
-    background: #c12b14;
+    background: var(--ember);
+    color: var(--ink);
 }
 .world-agent.is-active .agent-name::before {
-    background: white;
+    background: var(--ink);
 }
 #focusRole {
     font-size: 0.83em;
@@ -1394,10 +1401,15 @@ dialog::backdrop {
     font-weight: 580;
 }
 #follow[aria-pressed='true'],
-#replay:hover,
+#replay,
 #follow:hover {
-    background: var(--paper);
-    color: #150b08;
+    background: var(--ember);
+    color: var(--ink);
+    border-color: transparent;
+}
+#replay:hover,
+#follow[aria-pressed='true']:hover {
+    background: #ff8050;
 }
 .metrics {
     padding: 0.84em 0;
@@ -1482,7 +1494,7 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     pointer-events: none;
 }
 .has-scene #labScene {
-    filter: contrast(1.04) saturate(0.92);
+    filter: contrast(1.035) saturate(1.02);
 }
 .lab-world.has-cover::after {
     content: 'Building the room…';
@@ -1862,9 +1874,6 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     color: #dbcbc0;
 }
 /* Match the campaign lockup and keep the camera switch beside the lens controls. */
-.world-logo svg {
-    color: var(--paper);
-}
 #sound {
     gap: 0.54em;
     margin-right: 1em;
@@ -1876,7 +1885,7 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     height: 1.4em;
 }
 #sound[aria-pressed='true'] svg {
-    color: #ff826a;
+    color: #ff7145;
 }
 .world-header h1 {
     letter-spacing: -0.035em;
@@ -1888,8 +1897,17 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
 #replay {
     border-radius: 4em;
 }
-.world-header #fullscreenPlayback svg {
-    color: inherit;
+#fullscreenPlayback:enabled {
+    border-color: #ff673e;
+    background: #401605;
+    color: #ffd4b7;
+}
+#fullscreenPlayback:enabled:hover {
+    background: #75200a;
+    color: var(--paper);
+}
+#fullscreenPlayback:enabled svg {
+    color: #ff844c;
 }
 #director {
     display: flex;
@@ -1899,8 +1917,10 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
     border-radius: 4em;
 }
 #director[aria-pressed='true'] {
-    background: var(--paper);
-    color: #130805;
+    background: var(--ember);
+    color: var(--ink);
+    font-weight: 600;
+    border-color: transparent;
 }
 #director:hover {
     border-color: #ff755c;

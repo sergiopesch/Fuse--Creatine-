@@ -1,0 +1,290 @@
+// One sticky lens for all three questions. The articles and controls stay in
+// the document flow. Their heights give us the length of each camera move.
+window.createResearch = function createResearch(story, room) {
+    const stage = story.querySelector('.optics');
+    const articles = [...story.querySelectorAll('.questions article')];
+    const lab = story.querySelector('.lab-entry');
+    const chapters = [story.querySelector('#science'), ...articles, lab];
+    const panels = articles
+        .map(article => article.querySelector('.finding'))
+        .concat(lab.querySelector('.wrap'));
+    const notes = story.querySelector('.evidence');
+    notes.addEventListener('focusin', e => {
+        if (!tracking || !e.target.matches(':focus-visible')) return;
+        if (e.target.tagName === 'SUMMARY')
+            articles[2].scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    lab.addEventListener('focusin', e => {
+        if (tracking && e.target.matches(':focus-visible'))
+            lab.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    const sources = articles.concat(lab).map(section => section.querySelector('img'));
+    const photos = articles.map(() => {
+        const plane = document.createElement('div');
+        plane.className = 'exposure';
+        return plane;
+    });
+    const halo = document.createElement('div');
+    halo.className = 'halo';
+    const air = document.createElement('canvas');
+    air.className = 'air';
+    const draw = createAtmosphere(air);
+    stage.append(...photos, room, air, halo);
+    let tracking = false;
+    let marks, width, height, phone, side, previous;
+    const mix = (a, b, t) => a + (b - a) * t;
+    const clamp = t => Math.max(0, Math.min(1, t));
+    function ease(a, b, x) {
+        const t = clamp((x - a) / (b - a));
+        return t * t * (3 - 2 * t);
+    }
+    function mode(enabled) {
+        if (tracking === enabled) return;
+        tracking = enabled;
+        story.classList.toggle('tracking', enabled);
+        if (enabled) {
+            photos.forEach((el, j) => el.prepend(sources[j]));
+            room.prepend(sources[3]);
+            panels[2].append(notes);
+        } else {
+            articles.concat(lab).forEach((el, j) => el.prepend(sources[j]));
+            articles[0].parentNode.after(notes);
+            for (const pane of panels) pane.removeAttribute('style');
+        }
+    }
+    function measure(w, h) {
+        width = w;
+        height = h;
+        phone = w <= 820 || w <= h;
+        if (!tracking) return;
+        const top = chapters[0].getBoundingClientRect().top;
+        previous = undefined;
+        marks = chapters.map(c => c.getBoundingClientRect().top - top);
+        side = phone
+            ? Math.max(width * 1.62, height * 0.83)
+            : Math.max(width * 0.88, height * 1.18);
+        for (const el of photos) el.style.width = side + 'px';
+        draw.resize(width, height);
+    }
+    function pose(el, x, y, zoom, rotation, cx, cy) {
+        el.style.transform =
+            'translate3d(' +
+            x +
+            'px,' +
+            y +
+            'px,0) rotate(' +
+            rotation +
+            'deg) scale(' +
+            zoom +
+            ') translate(' +
+            -cx * 100 +
+            '%,' +
+            -cy * 100 +
+            '%)';
+    }
+    function paint(distance, t, velocity, aimX, aimY, preview, ambient) {
+        if (!tracking) return 0;
+        const w = width,
+            h = height;
+        // Pin the macro view if notes have expanded the final article.
+        let p = 0;
+        for (let i = 1; i < marks.length; i++) p += clamp(1 + (distance - marks[i]) / h);
+        const end = clamp((distance - marks[4]) / h);
+        if (!p && previous === 0) return 0;
+        previous = p;
+        stage.style.opacity = ease(0.09, 0.8, p);
+        for (const [i, el] of panels.entries()) {
+            const top = marks[i + 1] - distance;
+            const ahead = clamp(top / h);
+            const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
+            const amount = 1 - ease(0.16, 0.46, ahead + behind);
+            el.style.opacity = amount;
+            el.style.transform = 'translate3d(0,' + (behind - ahead) * h * 0.68 + 'px,0)';
+            el.style.pointerEvents = amount < 0.12 ? 'none' : '';
+        }
+        if (!p || end >= 1) return p;
+        const drift = Math.sin(t * 0.81);
+        const offX = aimX * w * 0.013,
+            offY = aimY * h * 0.013;
+        const x = w * (phone ? 0.55 : 0.73) + offX;
+        const y = h * (phone ? 0.29 : 0.47) + offY;
+        for (const [i, el] of photos.entries()) {
+            const phase = p - i - 1;
+            const enter = ease(-0.89, -0.16, phase);
+            const exit = i === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
+            el.style.opacity = enter * (1 - exit);
+            el.style.visibility = enter > 0 && exit < 1 ? 'visible' : 'hidden';
+        }
+        if (p < 1.9) {
+            const u = clamp(p / 2);
+            pose(
+                photos[0],
+                x + drift * 7,
+                y,
+                1 + 0.37 * u + 0.014 * drift,
+                -18 + 31 * u + velocity * 4,
+                0.56,
+                0.46
+            );
+        }
+        if (p > 1 && p < 2.94) {
+            const v = clamp((p - 1) / 2);
+            pose(
+                photos[1],
+                x,
+                y,
+                1.33 - 0.28 * v + 0.026 * drift,
+                -58 + 119 * v + t * 2.8 + velocity * 9,
+                0.49,
+                0.48
+            );
+        }
+        // Align the ellipse of the beaker with the pendant. Real geometry and
+        // the photographic fallback have different focal lengths and centres.
+        const match = ease(3.03, 3.45, p);
+        const pull = ease(3.47, 4, p);
+        const rimW = mix(w * (phone ? 1.33 : 0.83), w * (phone ? 0.86 : 0.58), match);
+        const rx = mix(w * (phone ? 0.36 : 0.66) + offX, w * 0.5, match);
+        const ry = mix(h * (phone ? 0.26 : 0.36) + offY, h * 0.44, match);
+        if (p > 2.02)
+            pose(
+                photos[2],
+                rx,
+                ry,
+                (rimW / side) * (1 + 0.018 * drift * (1 - match)),
+                (p - 3) * -8 * (1 - match),
+                0.375,
+                0.373
+            );
+        const enter = ease(3.29, 3.59, p);
+        room.style.opacity = enter;
+        room.style.visibility = enter ? 'visible' : 'hidden';
+        const live = !!preview;
+        const base = live ? Math.min(0.75 * w, 0.48 * h) : Math.max(w, h * 1.778) * 0.268;
+        const diameter = mix(rimW * 1.06, base, pull);
+        const lx = mix(rx, w * (phone || live ? 0.5 : 0.534), pull);
+        const ly = mix(ry, h * 0.16, pull);
+        if (enter) {
+            if (live) {
+                preview.seek(0.43 + 0.38 * end - 0.14 * (1 - pull), t);
+                room.classList.add('ready');
+            }
+            const breathe = live ? 1 : 1 + 0.018 * Math.sin(t * 0.68) + 0.16 * end;
+            pose(room, lx, ly, (diameter / base) * breathe, 0, live ? 0.5 : 0.534, 0.16);
+            // The top of the zoomed room enters below the edge of a phone.
+            const feather = live ? 12 * (1 - pull) : 12;
+            room.style.maskImage =
+                feather > 0
+                    ? 'linear-gradient(transparent,black ' + feather + '%,black 87%,transparent)'
+                    : 'none';
+        }
+        halo.style.opacity = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
+        halo.style.left = lx + 'px';
+        halo.style.top = ly + 'px';
+        halo.style.width = diameter + 'px';
+        halo.style.height = diameter * mix(0.095, live ? 0.24 : 0.124, pull) + 'px';
+        if (p > 3.68) air.style.visibility = 'hidden';
+        else if (ambient) {
+            air.style.visibility = 'visible';
+            draw.frame(p, t, velocity, x, y, rx, ry, rimW);
+        }
+        return p;
+    }
+    return { mode, measure, paint, swirl: photos[1] };
+};
+
+// Programme particles in local camera space. Each grain has a different depth,
+// flight time and specular glint. In the beaker a warm plume sheds small eddies.
+function createAtmosphere(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { resize() {}, frame() {} };
+    let w, h;
+    const tau = 2 * Math.PI;
+    const random = i => (Math.sin(i * 73.71) * 1452.51 + 1600) % 1;
+    const flecks = Array.from({ length: 134 }, (_, i) => [
+        random(i + 1),
+        random(i + 188),
+        random(i + 310),
+        random(i + 490),
+    ]);
+    const haze = document.createElement('canvas');
+    haze.width = haze.height = 96;
+    const brush = haze.getContext('2d');
+    const glow = brush.createRadialGradient(48, 48, 0, 48, 48, 48);
+    glow.addColorStop(0, '#ffe0bd');
+    glow.addColorStop(0.54, '#ffaf8052');
+    glow.addColorStop(1, '#ffae7500');
+    brush.fillStyle = glow;
+    brush.fillRect(0, 0, 96, 96);
+    function resize(width, height) {
+        const scale = Math.min(1, 1350 / width, 960 / height);
+        w = width;
+        h = height;
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    function frame(p, t, velocity, x, y, rx, ry, rim) {
+        ctx.clearRect(0, 0, w, h);
+        const scale = Math.min(w, h) / 640;
+        if (p < 2.7) {
+            const vortex = Math.max(0, Math.min(1, (p - 1.28) * 2.6));
+            const power = Math.min(1, p * 2, (2.7 - p) * 2.3);
+            for (const [seed, depth, phase, z] of flecks) {
+                const age = (seed + t * (0.065 + z * 0.1) + p * (0.44 + 0.17 * z)) % 1;
+                const spin =
+                    t * (0.21 + 0.49 * depth) + tau * (phase + 0.88 * p) + velocity * depth;
+                const rad = (1 - age) * (0.1 + 0.5 * depth) * Math.min(w, h);
+                const glint = 0.6 + 0.38 * Math.sin(t * 3 + phase * 18);
+                const u = x + Math.cos(spin) * rad;
+                const v = y + Math.sin(spin) * rad * 0.89;
+                const px =
+                    u * vortex +
+                    (1 - vortex) *
+                        (w * (0.18 + phase * 0.95) + Math.sin(seed * 18 + t) * w * 0.045);
+                const py = v * vortex + (1 - vortex) * (h * (0.84 - age * 0.93));
+                const r = (0.6 + 3 * z ** 5) * scale;
+                ctx.globalAlpha = Math.sin(age * Math.PI) * power * glint;
+                ctx.fillStyle = z > 0.7 ? '#ff7941' : '#ffdc9e';
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, tau);
+                if (vortex > 0.55) {
+                    ctx.lineWidth = 0.72 * scale;
+                    ctx.strokeStyle = '#ffce89';
+                    ctx.stroke();
+                } else ctx.fill();
+                if (z > 0.86) ctx.drawImage(haze, px - r * 5, py - r * 5, 10 * r, 10 * r);
+            }
+        }
+        if (p > 2.3 && p < 3.68) {
+            const power = Math.min(1, (p - 2.3) * 2, (3.68 - p) * 3);
+            for (let i = 0; i < 76; i++) {
+                const strand = i % 3;
+                const age = (i / 76 + t * (0.24 + 0.037 * strand) + p * 0.61) % 1;
+                const yaw = t * 1.7 - age * 6 + strand * 2.4;
+                const px =
+                    rx +
+                    rim *
+                        (0.08 * strand -
+                            0.09 +
+                            age *
+                                (0.077 * Math.sin(yaw) +
+                                    0.054 * Math.sin(age * 7 + t * 2 + strand) -
+                                    velocity * 0.16));
+                const py = ry - rim * (age * 0.39);
+                const r = rim * (0.021 + 0.058 * age);
+                ctx.globalAlpha = 0.087 * Math.sin(Math.PI * age) * power;
+                ctx.drawImage(haze, px - r, py - 2 * r, 2 * r, 4 * r);
+            }
+            ctx.globalAlpha = power * 0.8;
+            const a = t * 1.35 + p * 7;
+            ctx.strokeStyle = '#ffbe79';
+            ctx.lineWidth = 1.4 * scale;
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, rim * 0.524, rim * 0.046, 0, a, a + 0.38);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+    return { resize, frame };
+}

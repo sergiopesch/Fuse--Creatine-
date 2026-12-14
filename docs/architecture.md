@@ -19,6 +19,14 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 ### Homepage
 
+The site build minifies the public controllers and styles through esbuild. The development server serves the original files. Run the browser checks against the development server and check the generated files in `dist/site` after changes to the build.
+
+`js/studio-loader.js` keeps the scroll position authoritative. It uses a filtered, signed velocity to vary the tilt, spray and highlights. At rest, the lower-frequency clock animates the current scene. Hiding the document stops this work. The wind control respects the system setting initially and can switch motion on or off without reloading.
+
+`js/espresso.js` is deferred until after load or the first scroll. A single WebGL 2 canvas moves between the opening splash, dissolved coffee and crema. A subdivided mesh and refracted point sprites suggest waves and suspended droplets on a photographic texture. This effect illustrates motion without modelling real product behaviour. If the context is lost, the still remains visible.
+
+`js/micro.js` positions the three research exposures using the measured article heights. The calculator can expand without advancing the camera. Keep the ellipse of the beaker aligned with the lab pendant during the move from 0.29 to 0.43 in the preview. With reduced motion, the images live in the articles and use the standard document layout.
+
 Scroll position drives one block through three scenes. It moves from an espresso wave into a close-up over cream-coloured powder, then beneath the surface of the amber coffee. The illustrated sequence keeps the story readable with reduced motion or without WebGL 2. The **Enter the lab** button in the lab preview links to `/research-lab`.
 
 [Blender](../graphics/blender/block.py) exports `assets/models/fuse.glb` before applying Cycles materials to render transparent WebP stills. The 3840 × 3840 image is a source asset. The live scene loads dynamically and adapts its rendering resolution to the device.

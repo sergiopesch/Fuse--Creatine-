@@ -13,7 +13,7 @@ npm run dev
 
 Open [the website](http://127.0.0.1:3000/). Change the port with `PORT=3100 npm run dev`. The server listens on loopback, reloads server code on edits and serves static files directly. Refresh the page after editing HTML, CSS or browser scripts.
 
-You can explore the concept, the amount calculator, the built-in guide and the lab without accounts or keys. [Health](http://127.0.0.1:3000/api/health) reports `degraded` when custom chat or signup storage is unavailable. It checks configuration without contacting providers.
+Scroll in either direction to follow the block through coffee, study the three research questions and approach the lab. The wind button switches to a stationary layout. Sound is optional. You can explore the concept, the amount calculator, the built-in guide and the lab without accounts or keys. [Health](http://127.0.0.1:3000/api/health) reports `degraded` when custom chat or signup storage is unavailable. It checks configuration without contacting providers.
 
 | Path | What to expect |
 | --- | --- |

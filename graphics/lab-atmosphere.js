@@ -204,7 +204,7 @@ const polish = /* glsl */ `
     vec2 travel = abs(limits - p) / max(vec2(.0001),abs(ray.xz));
     vec3 hit = floorPosition + ray*min(travel.x,travel.y);
     vec3 amber = vec3(1.,.375,.121);
-    vec3 crimson = vec3(1.,.015,.003);
+    vec3 crimson = vec3(1.,.044,.004);
     vec3 spill = vec3(0.);
     float stripe = 1. - smoothstep(.03,.22,abs(hit.y-1.16));
     if(travel.x < travel.y){
@@ -273,7 +273,109 @@ function polishedFloor(scene, skyline) {
     scene.add(floor);
 }
 
+// Glancing sunlight at the west panes. The six shafts share a single draw
+// and follow the same 8:3:2 direction as the room's shadow-casting light.
+// Fade along each beam so that it dissipates before reaching the aisle.
+function windowLight(scene) {
+    const falloff = paint(192, 128, (ctx, w, h) => {
+        const pixel = ctx.createImageData(w, h);
+        for (let i = 0; i < w * h; i++) {
+            const u = (i % w) / w;
+            const v = (Math.floor(i / w) / h - 0.5) / (0.17 + 0.34 * u);
+            const shaft = Math.exp(-3.6 * v * v) + 0.26 * Math.exp(-110 * (v - 0.24) ** 2);
+            const density = shaft * (1 - u) ** 2 * Math.min(1, 6 * u);
+            pixel.data.set([255, 255, 255, 255 * density], i * 4);
+        }
+        ctx.putImageData(pixel, 0, 0);
+    });
+    const material = new THREE.MeshBasicMaterial({
+        color: 0xff9a42,
+        map: falloff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+        forceSinglePass: true,
+    });
+    const rays = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, 6);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < rays.count; i++) {
+        const y = 2.91 + 0.24 * Math.sin(i * 4.52);
+        const z = firstColumn + bay * (1.5 + i);
+        m.set(8, 0, 0, 4 - wallX, -3, 1.47, 0, y - 1.5, 2, 0, 1, z + 1, 0, 0, 0, 1);
+        rays.setMatrixAt(i, m);
+    }
+    scene.add(rays);
+    return material;
+}
+
+// A single static buffer. The GPU moves dust through the sunset and carries
+// three curls of vapour away from the warm cups on the espresso bar.
+function air(scene) {
+    const seeds = [];
+    for (let i = 0; i < 620; i++) {
+        seeds.push((i * 0.381966) % 1, (i * 0.271828) % 1, (i * 0.414214) % 1);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(seeds, 3));
+    const uniforms = { clock: { value: 0 }, pixels: { value: 1 } };
+    const material = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        vertexShader: /* glsl */ `
+            uniform float clock, pixels;
+            varying vec4 tint;
+            void main() {
+                float index = float(gl_VertexID);
+                float phase = 6.283185 * position.y;
+                vec3 p;
+                float diameter;
+                if (index < 126.) {
+                    float age = fract(position.x + clock * (.35 + .11 * position.y));
+                    float x = mod(index, 3.) - 1.;
+                    p = vec3(x * .55, 1.27 + age * .57, -4.95);
+                    p.x += age * (.065 * sin(9. * age - 1.6 * clock + x) + .075 * age);
+                    p.z += age * (.052 + .061 * cos(6. * age + clock + phase));
+                    diameter = .044 + .155 * age;
+                    tint = vec4(1.,.86,.71,.059 * sin(3.14159 * age));
+                } else {
+                    p = position * vec3(8.8, 3.08, 7.35) - vec3(6.16, -.35, 4.57);
+                    p.x += .22 * sin(.47 * clock + phase);
+                    p.y += .14 * sin(.79 * clock + index) + .16 * cos(.38 * clock + phase);
+                    p.z += .17 * cos(.52 * clock + phase);
+                    float light = smoothstep(1., 2.8, p.y + .375 * (p.x + 6.5));
+                    float glint = pow(.5 + .5 * sin(clock * 1.49 + index * 8.), 3.);
+                    diameter = .009 + .008 * glint;
+                    tint = vec4(1.,.67,.35,light * (.13 + .55 * glint));
+                }
+                vec4 eye = modelViewMatrix * vec4(p, 1.);
+                tint.a *= smoothstep(.35, 1.35, -eye.z);
+                gl_PointSize = clamp(diameter * pixels * projectionMatrix[1][1] / max(.01,-2. * eye.z),1.,72.);
+                gl_Position = projectionMatrix * eye;
+            }`,
+        fragmentShader: /* glsl */ `
+            varying vec4 tint;
+            void main() {
+                vec2 p = gl_PointCoord * 2. - 1.;
+                float opacity = max(0., 1. - dot(p,p));
+                gl_FragColor = vec4(tint.rgb, tint.a * opacity * opacity);
+                #include <colorspace_fragment>
+            }`,
+    });
+    const flecks = new THREE.Points(geometry, material);
+    flecks.frustumCulled = false;
+    scene.add(flecks);
+    return uniforms;
+}
+
 export function buildAtmosphere(scene) {
+    const sun = windowLight(scene);
+    const drift = air(scene);
     scene.environment = studio();
     scene.environmentIntensity = 0.58;
     const sky = paint(512, 256, (ctx, w, h) => {
@@ -301,7 +403,10 @@ export function buildAtmosphere(scene) {
             /* The warm fallback sky is already visible. */
         });
     return {
-        update(_time, camera) {
+        update(time, camera, renderer) {
+            sun.opacity = 0.21 + 0.035 * Math.sin(time * 0.55);
+            drift.clock.value = time;
+            drift.pixels.value = renderer.domElement.height;
             left.group.visible = camera.position.x > -6.2;
             right.group.visible = camera.position.x < 6.2;
         },

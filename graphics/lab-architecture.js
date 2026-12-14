@@ -170,8 +170,8 @@ function wallType(scene) {
         bevelThickness: 0.012,
     });
     const face = new THREE.MeshStandardMaterial({
-        color: 0xbb0000,
-        emissive: 0xd70000,
+        color: 0xed1805,
+        emissive: 0xff2207,
         emissiveIntensity: 0.45,
         roughness: 0.57,
         metalness: 0.31,
@@ -199,7 +199,7 @@ export function buildArchitecture(scene, parts) {
         box(2 * i, 2.1, -5.91, 2, 4.2, 0.32, plaster, 'cement');
         box(2 * i, 2.061, -5.744, 2, 0.009, 0.011, 0x322924, 'cement');
     }
-    glow(0, 2.75, -5.71, 5.8, 2.27, 0xff1304, 0.285);
+    glow(0, 2.75, -5.71, 5.8, 2.27, 0xff2604, 0.37);
     box(0, 3.875, -5.51, 13.4, 0.65, 0.49, 0x9f9898, 'cement');
     box(0, 3.57, -5.365, 12.46, 0.025, 0.065, 0xff2f12, 'lit');
     glow(0, 3.51, -5.297, 13, 0.59, 0xff2c0f, 0.32);

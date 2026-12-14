@@ -34,6 +34,7 @@ function crystals() {
         transparent: true,
         depthWrite: false,
         uniforms: {
+            clock: { value: 0 },
             spin: { value: new THREE.Matrix3() },
             travel: { value: 0 },
             dissolution: { value: 0 },
@@ -42,14 +43,14 @@ function crystals() {
         vertexShader: `
             attribute vec3 seed;
             uniform mat3 spin;
-            uniform float travel,dissolution,resolution;
+            uniform float travel,dissolution,resolution,clock;
             varying float alpha;
             varying vec3 tone;
             void main() {
                 vec3 p=spin*position;
                 float age=1.5*dissolution-.55-(.50+.32*position.y+.06*position.x)+.28*seed.z;
                 float t=max(0.,age);
-                float a=seed.x*6.28318;
+                float a=seed.x*6.28318+.42*sin(clock*1.6+seed.y*5.)*t;
                 float weight=pow(seed.y,4.);
                 // Turbulence carries fine crystals upwards while larger pieces settle.
                 float push=sqrt(t)*(.22+seed.z);
@@ -61,7 +62,7 @@ function crystals() {
                 tone=mix(vec3(1.,.56,.21),vec3(1.,.988,.921),seed.z);
                 // A separate small fraction of loose dust catches light in the dry shot.
                 if(seed.x<.068 && dissolution<.44){
-                    float f=travel*2.2+seed.z*6.28318;
+                    float f=travel*2.2+seed.z*6.28318+clock*(.07+.2*weight);
                     p=vec3(cos(f),sin(f),seed.y-.18)*(1.045+seed.y*.73);
                     p.z+=.18*sin(9.*seed.z);
                     alpha=(.27+.6*seed.z)*smoothstep(.02,.41,travel)*(1.-smoothstep(.19,.44,dissolution));
@@ -98,13 +99,18 @@ function droplets() {
     const material = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { travel: { value: 0 }, sink: { value: 0 }, resolution: { value: 1 } },
+        uniforms: {
+            clock: { value: 0 },
+            travel: { value: 0 },
+            sink: { value: 0 },
+            resolution: { value: 1 },
+        },
         vertexShader: `
-            uniform float travel,sink,resolution;
+            uniform float travel,sink,resolution,clock;
             varying float opacity, depth;
             void main() {
                 depth=position.y;
-                float angle=6.28318*position.x+travel*(depth-.48)*5.+sink*2.;
+                float angle=6.28318*position.x+travel*(depth-.48)*5.+sink*2.+clock*(.06+depth*.21);
                 float r=1.05+.54*position.z;
                 vec3 p=vec3(cos(angle)*r,sin(angle)*r,(depth-.5)*3.35);
                 p.y+=(.54+depth)*sink-2.2*travel*(1.-sink);
@@ -167,7 +173,7 @@ export async function createStudio(mount, onFailure) {
     renderer.debug.onShaderError = lose;
     canvas.addEventListener('webglcontextlost', lose, { once: true });
     mount.append(canvas);
-    let lastTurn, lastSink, lastX, lastY;
+    let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity;
     function resize(size) {
         const edge = Math.round(Math.min(2048, size * Math.min(2, window.devicePixelRatio)));
         if (!edge || canvas.width === edge) return;
@@ -176,18 +182,42 @@ export async function createStudio(mount, onFailure) {
         beads.material.uniforms.resolution.value = edge;
         lastTurn = null;
     }
-    function paint(turn, sink, dissolve, aimX, aimY) {
+    function paint(turn, sink, dissolve, aimX, aimY, time, velocity) {
         if (lost) return false;
-        if (turn === lastTurn && sink === lastSink && lastX === aimX && lastY === aimY) return true;
+        if (
+            time === lastTime &&
+            velocity === lastVelocity &&
+            turn === lastTurn &&
+            sink === lastSink &&
+            lastX === aimX &&
+            lastY === aimY
+        )
+            return true;
+        lastTime = time;
+        lastVelocity = velocity;
+        beads.material.uniforms.clock.value = time;
+        dust.material.uniforms.clock.value = time;
         lastX = aimX;
         lastY = aimY;
         lastTurn = turn;
         lastSink = sink;
         const spin = Math.sin(turn * Math.PI);
         block.rotation.set(
-            -0.34 + 0.61 * turn + 0.42 * spin - 0.56 * sink + aimY * 0.23,
-            -0.46 + 0.85 * turn + 0.31 * spin - 1.24 * sink + aimX * 0.32,
-            0.29 - 0.51 * turn - 0.14 * spin + 0.9 * sink,
+            -0.34 +
+                0.61 * turn +
+                0.42 * spin -
+                0.56 * sink +
+                aimY * 0.23 +
+                0.065 * Math.sin(time * 1.18) +
+                velocity * 0.09,
+            -0.46 +
+                0.85 * turn +
+                0.31 * spin -
+                1.24 * sink +
+                aimX * 0.32 +
+                0.108 * Math.sin(time * 0.86) -
+                velocity * 0.14,
+            0.29 - 0.51 * turn - 0.14 * spin + 0.9 * sink + 0.06 * Math.sin(time * 0.94),
             'ZXY'
         );
         light(turn, dissolve);

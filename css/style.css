@@ -2,7 +2,9 @@
 :root {
     --ink: #090909;
     --paper: #f6f1e9;
-    --fuse-red: #ff4027;
+    --fuse-red: #ff3b30;
+    --panel-fill: radial-gradient(ellipse 96% 13em at 90% -3em, #661909, transparent), #170e0b;
+    --accent: #ff8866;
     --display: Anton, Impact, 'Arial Narrow', sans-serif;
     --gutter: clamp(24px, 4.6vw, 90px);
     --bar: clamp(76px, 6.5vw, 104px);
@@ -294,14 +296,41 @@ footer.wrap {
     padding-block: 24px;
 }
 .legal {
-    border-top: 1px solid #ffffff40;
+    border-top: 2px solid;
+    border-image: var(--flare) 1;
     gap: 2em;
-    color: #c6c6c6;
+    color: #dbcbc3;
     padding: 18px 74px 0 0;
     font-size: 0.875rem;
 }
 .legal span {
     margin-right: auto;
+}
+
+/* The campaign's warm light carries through to the public dialogs. */
+#cookie-preferences-modal,
+#waitlistModal {
+    background: var(--panel-fill);
+    border: 1px solid #ffb89747;
+    border-radius: 20px;
+    color: var(--paper);
+}
+#cookie-preferences-modal .consent-actions button {
+    border-radius: 3em;
+    border-color: var(--accent);
+    background: transparent;
+}
+#cookie-preferences-modal .consent-actions button:hover {
+    background: #712417;
+}
+:is(#mobileMenu, footer, #waitlistModal) :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+#waitlistModal .permission a,
+#cookie-preferences-modal a {
+    color: var(--accent);
+    text-underline-offset: 3px;
 }
 
 /* Signup */
@@ -313,10 +342,6 @@ html:has(#waitlistModal[open]) {
     padding: clamp(24px, 4vw, 40px);
     width: min(470px, 94vw);
     max-height: 92dvh;
-    background: #161514;
-    color: #fff;
-    border: 1px solid #ffffff38;
-    border-radius: 20px;
     overscroll-behavior: contain;
 }
 #waitlistModal::backdrop {
@@ -333,17 +358,19 @@ html:has(#waitlistModal[open]) {
     background: #ffffff26;
 }
 #waitlistModal h2 {
-    font-size: clamp(38px, 6vw, 54px);
+    font-size: clamp(35px, 3.45vw, 46px);
     margin: 0 24px 12px 0;
 }
 #waitlistModal p {
-    color: #cac8c5;
+    color: #e1cfc5;
     line-height: 1.45;
 }
 #waitlistModal .update-button {
     width: 100%;
-    font-size: 18px;
+    font-size: 1.05rem;
     margin-top: 22px;
+    background: var(--flare);
+    color: var(--ink);
 }
 #waitlistForm label {
     display: block;
@@ -355,8 +382,8 @@ html:has(#waitlistModal[open]) {
 #waitlistForm select {
     width: 100%;
     padding: 10px 12px;
-    background: #242321;
-    border: 1px solid #878381;
+    background: #291a16;
+    border: 1px solid #937b70;
     border-radius: 8px;
     margin-top: 6px;
     font-size: 1rem;
@@ -389,6 +416,18 @@ html:has(#waitlistModal[open]) {
     overflow-wrap: anywhere;
 }
 
+@media (max-height: 630px) {
+    #waitlistModal {
+        padding: 18px;
+    }
+    #waitlistModal h2 {
+        font-size: 1.875rem;
+    }
+    #waitlistForm label,
+    #waitlistModal .update-button {
+        margin-top: 10px;
+    }
+}
 @media (max-width: 1000px) {
     .bar .links {
         gap: 18px;
@@ -418,14 +457,26 @@ html:has(#waitlistModal[open]) {
         position: absolute;
         top: 100%;
         inset-inline: 0;
-        padding: 12px var(--gutter) 24px;
-        background: #050403;
-        border-bottom: 1px solid #333;
+        padding: 6px var(--gutter) 20px;
+        max-height: calc(100dvh - var(--bar));
+        overflow-y: auto;
+        background: linear-gradient(#050403, #2a0c04);
+        border-bottom: 2px solid var(--fuse-red);
         gap: 0;
     }
     .masthead .links a {
-        border-top: 1px solid #333;
-        padding-block: 16px;
+        border-top: 1px solid #ffe6d733;
+        padding-block: 14px;
+        font-size: 1.25rem;
+    }
+    .masthead .links a::after {
+        content: '';
+        float: right;
+        margin: 0.5em 4px 0;
+        padding: 0.21em;
+        border: solid var(--accent);
+        border-width: 2px 2px 0 0;
+        transform: rotate(45deg);
     }
     #mobileToggle {
         display: grid;
@@ -465,7 +516,7 @@ html:has(#waitlistModal[open]) {
         order: 3;
         width: 100%;
         flex-wrap: wrap;
-        gap: 22px;
+        gap: 0 5vw;
     }
     .legal {
         flex-wrap: wrap;

@@ -220,3 +220,35 @@ test('sound stays silent until requested and can be muted further down the page'
     await page.reload();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('the lab light follows the beaker in both directions and the motion preference keeps the subject', async ({
+    page,
+}) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const heat = page.locator('.questions article').last();
+    const motion = page.getByRole('button', { name: 'Reduce motion' });
+    await scrollToChapter(page, '.questions article:last-child');
+    await expect(heat.locator('.finding')).toHaveCSS('opacity', '1');
+    await scrollToChapter(page, '.lab-entry', 0.54);
+    await expect(page.locator('.halo')).toHaveCSS('opacity', '1');
+    await scrollToChapter(page, '.lab-entry');
+    await expect(page.locator('.room')).toHaveCSS('opacity', '1');
+    await scrollToChapter(page, '.questions article:last-child');
+    await expect(page.locator('.room')).toHaveCSS('opacity', '0');
+    await motion.click();
+    await expect(motion).toHaveAttribute('aria-pressed', 'true');
+    await expect(heat.locator('img')).toBeInViewport();
+    await expect(page.locator('.optics')).toBeHidden();
+    await motion.click();
+    await expect(motion).toHaveAttribute('aria-pressed', 'false');
+    await expect(heat.locator('.finding')).toHaveCSS('opacity', '1');
+    await page.locator('.evidence summary').click();
+    await page.getByLabel('Cup size').selectOption('350');
+    await expect(page.locator('#concentration')).toHaveText('8.6 g/l');
+    await scrollToChapter(page, '.lab-entry');
+    await expect(page.getByRole('link', { name: 'Enter the lab' })).toBeInViewport();
+});

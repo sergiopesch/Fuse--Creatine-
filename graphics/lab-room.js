@@ -13,7 +13,7 @@ const charcoal = 0x352a20,
 const white = 0xd8e0e1,
     bronze = 0xd0ad8f,
     gold = 0xffc180,
-    red = 0xff291a;
+    red = 0xff3918;
 const pi = Math.PI;
 
 function painted(width, height, draw) {
@@ -332,6 +332,23 @@ export function buildRoom(scene) {
             #include <opaque_fragment>
         `
         );
+    };
+    // Bend the tips of the instance-shared leaves without moving the petioles.
+    const breeze = { value: 0 };
+    materials.leaf.onBeforeCompile = shader => {
+        shader.uniforms.breeze = breeze;
+        shader.vertexShader =
+            'uniform float breeze;\n' +
+            shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `
+            vec3 transformed = position;
+            vec3 stem = instanceMatrix[3].xyz;
+            float phase = breeze * .92 + dot(stem, vec3(.92, 1.75, .68));
+            transformed.y += position.z * position.z * (.069 * sin(phase) + .025 * sin(phase * 2.28));
+            transformed.x += position.z * .053 * cos(phase * 1.45);
+            `
+            );
     };
     materials.brass.onBeforeCompile = brushedResponse;
     materials.steel.onBeforeCompile = brushedResponse;
@@ -901,7 +918,7 @@ export function buildRoom(scene) {
     // instruments and benches extend away from the sunset.
     scene.background = new THREE.Color(0x30211c);
     scene.add(new THREE.HemisphereLight(0xfff3e9, 0xcb927f, 0.612));
-    const sun = new THREE.DirectionalLight(0xffc88d, 5.12);
+    const sun = new THREE.DirectionalLight(0xffb673, 5.52);
     sun.position.set(-8, 3, -2);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, {
@@ -920,9 +937,11 @@ export function buildRoom(scene) {
     const bounce = new THREE.DirectionalLight(0xe0edff, 0.481);
     bounce.position.set(2.5, 1.5, 3.18);
     scene.add(bounce);
+    const pendant = new THREE.PointLight(0xffe2bc, 11.4, 5.24, 2);
+    pendant.position.set(0, 2.94, 0.35);
+    const scannerLight = new THREE.PointLight(0xff872c, 0.44, 1.56, 2);
+    scene.add(pendant, scannerLight);
     for (const [x, y, z, color, power, reach] of [
-        [0, 2.94, 0.35, 0xffebcb, 11.41, 5.24],
-        [0, 1.57, 0.308, 0xffc07a, 0.36, 1.5],
         [-3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
         [3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
         [0, 2.33, -4.335, 0xff7259, 2.63, 3.02],
@@ -941,6 +960,19 @@ export function buildRoom(scene) {
     glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
 
     function update(time, camera, renderer) {
+        breeze.value = time;
+        // The chamber scanner sweeps a warm highlight onto the sample and
+        // brass rim. Keep the window direction fixed to its baked shadows.
+        const phase = time * 1.15;
+        const wave = Math.sin(phase);
+        scannerLight.position.set(
+            0.285 * wave,
+            sample.position.y + 0.076 * wave + 0.09,
+            0.33 * Math.cos(phase)
+        );
+        scannerLight.intensity = 0.37 + 0.12 * wave;
+        pendant.intensity = 11.4 + 0.44 * wave;
+        sun.intensity = 5.52 + 0.43 * Math.sin(0.55 * time);
         groups.roof.visible = camera.position.y < 3.75;
         groups.east.visible = camera.position.x < 6.2;
         groups.west.visible = camera.position.x > -6.2;
