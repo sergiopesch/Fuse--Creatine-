@@ -188,7 +188,11 @@ test('the scroll narrative and lab link work when WebGL is unavailable', async (
     await expect(entry).toHaveAttribute('href', '/research-lab');
     await expect(entry).toBeInViewport();
     await entry.click();
-    await expect(page.locator('#agentRoster [data-agent]')).toHaveCount(7);
+    await expect(page.locator('#bench')).toBeVisible();
+    await expect(page.locator('#benchPause')).toBeEnabled();
+    await page.locator('#benchMenu').click();
+    await page.getByRole('tab', { name: 'Team' }).click();
+    await expect(page.locator('#notebookRoster [data-agent]')).toHaveCount(7);
 });
 
 test('sign-in gates, viewport fit and WCAG checks across all pages', async ({ page }) => {

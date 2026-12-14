@@ -1478,10 +1478,15 @@ async function advanceLabState(source = 'world-loop') {
 }
 
 // Visitor simulations never load or persist the scheduled research workspace.
+function visitorSnapshot(tick, bench = false) {
+    const { visitorView, benchView } = require('./visitor-research-lab');
+    return bench ? benchView(tick, agentBlueprints) : visitorView(tick, createAgents, stations);
+}
+
 function simulateVisitorStep(previous) {
-    const { visitorView, LAST_TICK } = require('./visitor-research-lab');
+    const { LAST_TICK } = require('./visitor-research-lab');
     const tick = previous ? Math.min(previous.labClock + 1, LAST_TICK) : 0;
-    return visitorView(tick, createAgents, stations);
+    return visitorSnapshot(tick);
 }
 
 function nextExperimentState(previous, source) {
@@ -1770,6 +1775,7 @@ async function getLabAdminState() {
 }
 
 module.exports = {
+    visitorSnapshot,
     simulateVisitorStep,
     getState,
     advanceLabState,

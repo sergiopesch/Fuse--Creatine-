@@ -53,7 +53,7 @@ function buildGraphics() {
                 'meshopt_decoder_reference.js'
             ),
         },
-        entryPoints: ['graphics/studio.js', 'graphics/lab.js'],
+        entryPoints: ['graphics/studio.js', 'graphics/lab.js', 'graphics/bench.js'],
         target: 'es2022',
         format: 'esm',
         bundle: true,

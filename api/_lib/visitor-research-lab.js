@@ -306,7 +306,9 @@ function replay(current, agents, stations) {
     };
 }
 
-function visitorView(tick, createAgents, stations) {
+// Both views use the same replay, decision visibility and voice checks.
+// The bench can stop here without building memories, team plans or rankings.
+function activeExperiment(tick) {
     const current = scenes[tick];
     const {
         number,
@@ -328,8 +330,6 @@ function visitorView(tick, createAgents, stations) {
             decision: i < number || reviewed ? trials[i].decision : '',
         }))
         .reverse();
-    const hypotheses = batchResults.filter(batch => batch.decision).map(hypothesis);
-    const experimentQueue = queue(current, source);
     const currentExperiment = {
         title,
         stationId,
@@ -349,9 +349,34 @@ function visitorView(tick, createAgents, stations) {
             decision: batchResults[0].decision,
             comparisonBatchId: source.comparisonBatchId,
             variable: source.variable,
-            nextStep: reviewed ? source.nextStep : experimentQueue[0].reason,
+            nextStep: reviewed ? source.nextStep : stages[beat].action,
         },
     };
+    const voice = voices[tick];
+    const script = exchanges[tick].lines.map(line => line.text).join('|');
+    return {
+        currentExperiment,
+        batchResults,
+        recording: voice?.text === script ? { id: tick, jaw: voice.jaw } : null,
+    };
+}
+
+function benchView(tick, roster) {
+    return {
+        labClock: tick,
+        complete: tick === LAST_TICK,
+        ...activeExperiment(tick),
+        conversations: [exchanges[tick]],
+        agents: roster.map(({ id, name }) => ({ id, name, role: roles[id][0] })),
+    };
+}
+
+function visitorView(tick, createAgents, stations) {
+    const current = scenes[tick];
+    const source = trials[current.number];
+    const { currentExperiment, batchResults, recording } = activeExperiment(tick);
+    const hypotheses = batchResults.filter(batch => batch.decision).map(hypothesis);
+    const experimentQueue = queue(current, source);
     const memories = notes.slice(0, tick + 1).reverse();
     // Both participants recall their shared observation. The existing memory
     // scorer already shares reflections with the entire team.
@@ -362,8 +387,6 @@ function visitorView(tick, createAgents, stations) {
     });
     const agents = team(createAgents(tick, currentExperiment, history), current);
     const conversations = exchanges.slice(Math.max(0, tick - 4), tick + 1).reverse();
-    const voice = voices[tick];
-    const script = conversations[0].lines.map(line => line.text).join('|');
     return {
         labClock: tick,
         labDay: 47 + Math.floor(tick / 3),
@@ -378,7 +401,7 @@ function visitorView(tick, createAgents, stations) {
         currentExperiment,
         batchResults,
         conversations,
-        recording: voice?.text === script ? { id: tick, jaw: voice.jaw } : null,
+        recording,
         disputes: [{ title: source.question }],
         memories: memories.slice(0, 8),
         experimentQueue,
@@ -387,4 +410,4 @@ function visitorView(tick, createAgents, stations) {
     };
 }
 
-module.exports = { LAST_TICK, visitorView };
+module.exports = { LAST_TICK, visitorView, benchView };

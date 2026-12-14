@@ -343,7 +343,7 @@ export function createScientist(model, room, id, index) {
         model.position.set(x, 0.003, z);
         const swing = robot ? 0 : setStride(model, joints, mark);
         const still = 1 - walk;
-        shadow.position.set(model.position.x, 0.013, model.position.z + 0.016);
+        shadow(model.position.x, model.position.z);
 
         // A turn is a question and reply. Gesture and lip envelopes close
         // between lines, leaving the listener time to nod before answering.

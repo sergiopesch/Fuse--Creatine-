@@ -295,6 +295,7 @@ function windows(scene, side, skyline, clock) {
         matrix.makeScale(0.17, 0.08, width).setPosition(x, lintel, start + width / 2)
     );
     bars.castShadow = bars.receiveShadow = true;
+    bars.userData.backdrop = true;
     group.add(bars);
     return group;
 }
@@ -418,6 +419,7 @@ function polishedFloor(scene, skyline) {
     floor.position.z = 0.25;
     // Most of the floor is obscured by the benches, island and team.
     floor.renderOrder = 11;
+    floor.userData.backdrop = true;
     floor.receiveShadow = true;
     scene.add(floor);
 }

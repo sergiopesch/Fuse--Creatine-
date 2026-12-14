@@ -18,7 +18,7 @@ Scroll in either direction to follow the block through coffee, study the three r
 | Path | What to expect |
 | --- | --- |
 | `/` | Scroll through the product concept, explore the research, ask the guide a question or sign up for updates |
-| `/research-lab` | Explore a simulated London lab, select one of seven fictional agents and read the lab notebook |
+| `/research-lab` | Follow the coffee trial at the bench, compare batches or explore the 3D room from the notebook |
 | `/privacy` and `/terms` | Data use, cookie settings and project terms |
 | `/admin` | Passkey sign-in, research signups, analytics and scheduled lab controls |
 | `/dashboard` | Owner sign-in, service status, synced agent totals and labelled sample data |
@@ -27,15 +27,20 @@ Scroll in either direction to follow the block through coffee, study the three r
 
 Scroll down the homepage to follow a single 3D block from a red-lit espresso wave to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
 
-Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. The **Director** camera follows the conversation from the team to the equipment they discuss. The two speakers’ names in the captions are shortcuts to their close-ups. Drag or zoom to take over the camera. Select **Sound off** to hear the team, the press, the stirrer and footsteps for this tab. Uncheck **Character voices** under **Lab notebook → Overview** to keep the room sounds alone.
+[Enter the lab](http://127.0.0.1:3000/research-lab) opens at the coffee bench. Follow the reference cup and six simulated trials. Watch the grip release the square and the pipette draw a sample for the flavour check. During playback, tap or click the coffee for ripples, or drag across it to stir. Pause at any point. Drag the timeline to preview a stage and release to jump there. With reduced motion, the bench starts paused and shows a still for each stage.
 
-The team is trying to make a square creatine capsule break up quickly without leaving grit in coffee. Start with the reference cup, then follow six trials. In the first, easing the press makes the square break up sooner. Watch what the reader finds in the swirl and how that changes the next square. The measurements and characters are fictional.
+The bench works without WebGL. The room backdrop with its stationary researchers, the glass and the grip are AI-generated images. Blender supplies the square. The browser animates the drop, swirl and steam using simplified physics. The readings come from a script. Open **Lab notebook → Results** or choose **Compare the trials** at the end to see how a faster break-up can leave more grit.
 
-Select **Walk** to explore at eye level. Use WASD or the on-screen stick to move, then drag to look around. The arrow keys also move and turn. Centre the dot on a researcher or the sample chamber and press **E** or tap the prompt. **Escape** returns to your spot on the floor, then exits Walk. You can explore while the simulation is paused.
+Select **Sound off** to hear the equipment and synthetic dialogue. Uncheck **Character voices** under **Lab notebook → Overview** for equipment sounds alone.
 
-Use **Follow** to stay with the experiment lead through a handover. **Inspect batch** lets you replay a simulated result or scrub through the release and dispersion. Open **Lab notebook → Results** and choose a batch to compare it to the cup the team tested it against. After the last exchange choose **Start over** to return to the reference cup. See [directing the lab](docs/lab-direction.md) for the animation references, voice process and review checklist.
+### Explore the 3D room
 
-Use **2D map** to pick a researcher while the room loads. Switch back with **3D lab**. With a camera control focused, the left and right arrows orbit, up and down zoom, and Home recentres the view.
+Choose **Lab notebook → Overview → Explore the lab floor** or open [the room directly](http://127.0.0.1:3000/research-lab?view=room). This loads the Three.js room and animated team. **Bench** returns to the same experiment. The **2D map** lets you select researchers while the room loads or if WebGL 2 is unavailable.
+
+- **Director** follows the conversation. Drag or zoom to take control. **Follow** stays with the current lead. **Inspect batch** replays a sample in the chamber without changing your progress.
+- **Walk** lets you move with WASD or the on-screen stick and drag to look around. Centre the dot on a researcher or chamber and press **E** or tap the prompt. **Escape** returns to your spot, then exits Walk. You can explore while paused.
+
+See [directing the lab](docs/lab-direction.md) for voice and animation references and [rendering the lab](docs/lab-rendering.md) for lighting, coffee and profiling guidance.
 
 ### Working on the graphics
 
@@ -43,17 +48,18 @@ Use **2D map** to pick a researcher while the room loads. Switch back with **3D 
 
 ### Regenerating the models
 
-The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. After changing the source coffee or lab images, run `npm run images` and commit the generated AVIFs alongside their sources. Normal builds use the checked-in images.
+The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. Run `npm run images` after editing artwork listed in [the image script](scripts/images.js). The separate bench images in `assets/lab/bench/` ship as checked in.
 
-Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to replace the product model, stills and lab character models, then rebuild the site.
+Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to regenerate the product and team, then rebuild the site.
 
 ```sh
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
 blender -b -t 3 --factory-startup --python-exit-code 1 -P graphics/blender/team.py
+blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/bench.py
 npm run build
 ```
 
-The first command renders square Cycles stills at 3840, 800 and 480 px. The second rebuilds the team, which references the portrait textures in the adjacent folder. Live rendering adapts to the screen. Scene artwork and fictional portraits are separate assets. See [graphics architecture and visual checks](docs/architecture.md#graphics) for loading behaviour, licences and QA.
+`block.py` exports the product mesh and Cycles stills. `team.py` rebuilds the team from the fictional portraits. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
 
 ## Configure services
 

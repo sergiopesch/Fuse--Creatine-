@@ -451,7 +451,7 @@ export function createLens(renderer) {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     return {
-        render(scene, camera, distance, shot) {
+        render(scene, camera, distance, shot, walking) {
             const { width, height } = renderer.domElement;
             // Supersampling the half-float surface would allocate hundreds
             // of MB at 4K. High-density displays already have finer pixels.
@@ -467,7 +467,9 @@ export function createLens(renderer) {
                 : 0.012;
             const focal =
                 halfGate / Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
-            const aperture = focal / (shot?.stop ?? 1.65);
+            // Keep the aisle and the next instrument in focus when walking.
+            // A deeper focal range also skips the bokeh kernel on most pixels.
+            const aperture = focal / (walking ? 8 : (shot?.stop ?? 1.65));
             const focus = distance + (shot?.focus ?? -0.06);
             uniforms.lens.value.set(
                 Math.min(0.03, (aperture * focal * distance) / (0.048 * (distance - focal))),

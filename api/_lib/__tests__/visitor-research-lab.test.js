@@ -8,29 +8,43 @@ jest.mock('../redis-client', () => ({ createRedisClient: () => mockRedis }));
 const handler = require('../../../lib/vercel/research-lab');
 const adminLab = require('../research-lab-state');
 
-async function visit(cookie, action, instance = handler) {
+async function request(req, instance = handler) {
     const headers = {};
+    let status;
     const response = {
         setHeader(name, value) {
             headers[name] = value;
         },
         status(code) {
-            expect(code).toBe(200);
+            status = code;
             return this;
         },
-        json({ data }) {
-            return { data, cookie: headers['Set-Cookie']?.split(';')[0] || cookie };
+        json(payload) {
+            return { ...payload, status, headers, cookie: headers['Set-Cookie']?.split(';')[0] };
         },
     };
     return instance(
         {
-            headers: { host: 'localhost', cookie },
-            method: action ? 'POST' : 'GET',
-            body: action ? { action } : undefined,
+            ...req,
+            headers: { host: 'localhost', ...req.headers },
             socket: { remoteAddress: '192.0.2.10' },
         },
         response
     );
+}
+
+async function visit(cookie, action, instance = handler, query = {}) {
+    const result = await request(
+        {
+            headers: { cookie },
+            query,
+            method: action ? 'POST' : 'GET',
+            body: action ? { action } : undefined,
+        },
+        instance
+    );
+    expect(result.status).toBe(200);
+    return result;
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -56,6 +70,94 @@ async function atStep(tick) {
     const { data } = await visit(`fuse_lab=${tick}.${Date.now()}`);
     return data;
 }
+
+test('the bench view matches the full experiment at every step and omits notebook data', async () => {
+    for (let tick = 0; tick <= 42; tick++) {
+        const { data, cookie } = await visit(`fuse_lab=${tick}.${Date.now()}`, undefined, handler, {
+            view: 'bench',
+        });
+        const { data: full } = await visit(cookie);
+        expect(data).toEqual({
+            labClock: tick,
+            complete: full.complete,
+            currentExperiment: full.currentExperiment,
+            batchResults: full.batchResults,
+            recording: full.recording,
+            conversations: [full.conversations[0]],
+            agents: full.agents.map(({ id, name, role }) => ({ id, name, role })),
+        });
+        const bytes = value => Buffer.byteLength(JSON.stringify(value));
+        expect(bytes(data)).toBeLessThan(bytes(full) / 4);
+    }
+});
+
+test('the public rewrite shares progress between compact writes and full notebook reads', async () => {
+    const route = require('../../orchestrator');
+    const query = { __fuseRoute: 'research-lab', view: 'bench' };
+    const first = await visit(undefined, 'tick', route, query);
+    expect(first.data.labClock).toBe(1);
+    expect(first.data).not.toHaveProperty('memories');
+    const notebook = await visit(first.cookie, undefined, route, { __fuseRoute: 'research-lab' });
+    expect(notebook.data.currentExperiment).toEqual(first.data.currentExperiment);
+    expect(notebook.data.memories[0].createdTick).toBe(1);
+    const reset = await visit(notebook.cookie, 'reset', route, query);
+    expect(reset.data.labClock).toBe(0);
+    expect(reset.data.agents[0]).not.toHaveProperty('intent');
+    const unknown = await visit(reset.cookie, undefined, route, { ...query, view: 'other' });
+    expect(unknown.data.labClock).toBe(0);
+    expect(unknown.data).toHaveProperty('memories');
+});
+
+function seek(tick, overrides = {}) {
+    return request({
+        method: 'POST',
+        query: { view: 'bench' },
+        body: { action: 'seek', tick },
+        ...overrides,
+    });
+}
+
+test('bench seeking moves both ways, persists the chosen step and allows normal playback', async () => {
+    const end = await seek(42);
+    expect(end.status).toBe(200);
+    expect(end.data).toMatchObject({ labClock: 42, complete: true });
+    expect(end.data).not.toHaveProperty('memories');
+    const back = await seek(17, { headers: { cookie: end.cookie } });
+    expect(back.data).toMatchObject({ labClock: 17, complete: false });
+    expect(back.data.currentExperiment.trial.stage).toBe('release');
+    const notebook = await visit(back.cookie);
+    expect(notebook.data.currentExperiment).toEqual(back.data.currentExperiment);
+    expect((await visit(back.cookie, 'tick')).data.labClock).toBe(18);
+    expect((await seek(0, { headers: { cookie: back.cookie } })).data.labClock).toBe(0);
+});
+
+test.each([-1, 43, 1.5, '2', true, null, undefined, [3]])(
+    'seek rejects invalid tick %j without updating the cookie',
+    async tick => {
+        const result = await seek(tick, { headers: { cookie: `fuse_lab=9.${Date.now()}` } });
+        expect(result).toMatchObject({ status: 400, code: 'INVALID_TICK' });
+        expect(result.headers).not.toHaveProperty('Set-Cookie');
+    }
+);
+
+test('seek requires an explicit bench POST body and shares the write and origin checks', async () => {
+    for (const overrides of [
+        { query: {} },
+        { query: { view: 'other' } },
+        { method: 'GET', query: { view: 'bench', action: 'seek' } },
+        { query: { view: 'bench', action: 'seek' }, body: { tick: 2 } },
+    ]) {
+        const result = await seek(2, overrides);
+        expect(result).toMatchObject({ status: 400, code: 'INVALID_ACTION' });
+        expect(result.cookie).toBeUndefined();
+    }
+    const foreign = await seek(2, { headers: { origin: 'https://outside.invalid' } });
+    expect(foreign).toMatchObject({ status: 403, code: 'CORS_ERROR' });
+    mockRedis.eval.mockResolvedValueOnce([41, 30000]);
+    const limited = await seek(2);
+    expect(limited).toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+    expect(limited.cookie).toBeUndefined();
+});
 
 test('each of six samples passes through seven stages without revealing later decisions', async () => {
     const roles = [

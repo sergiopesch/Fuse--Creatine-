@@ -43,7 +43,7 @@ function pool(ctx, x, y, rx, ry, colour) {
 // The racks and foliage in each InstancedMesh occupy several workstations.
 // Keep one draw per finish but send only the visible instances to the GPU.
 // The first frame uses every instance to bake the complete room shadow map.
-function visibilityBatch(mesh, instances) {
+function visibilityBatch(mesh, instances, thinRim) {
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const bounds = instances.map(([matrix]) =>
         mesh.geometry.boundingSphere.clone().applyMatrix4(matrix)
@@ -52,11 +52,19 @@ function visibilityBatch(mesh, instances) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.computeBoundingSphere();
-    return frustum => {
+    return (frustum, eye, focal) => {
         let changed = false;
         let count = 0;
         for (let i = 0; i < instances.length; i++) {
-            if (!frustum.intersectsSphere(bounds[i])) continue;
+            const sphere = bounds[i];
+            if (!frustum.intersectsSphere(sphere)) continue;
+            // A lip is 2.2% of its vessel's diameter. Once thinner than
+            // a third of a pixel it only contributes shimmering fragments.
+            if (
+                thinRim &&
+                eye.distanceToSquared(sphere.center) > ((sphere.radius * focal) / 8) ** 2
+            )
+                continue;
             const item = instances[i];
             if (slots[count] !== item) {
                 slots[count] = item;
@@ -75,7 +83,7 @@ function visibilityBatch(mesh, instances) {
     };
 }
 
-export function buildRoom(scene) {
+export function buildRoom(scene, compact = false, crewSize = 7) {
     const atmosphere = buildAtmosphere(scene);
     const groups = {};
     let section = 'room',
@@ -207,11 +215,13 @@ export function buildRoom(scene) {
         [0.448, 0.47],
         [0.452, 0.5],
     ].reverse();
+    // Keep full detail on the chamber. Smaller vessels need fewer
+    // radial segments at the lower resolution of a software renderer.
     const shapes = {
         box: new THREE.BoxGeometry(),
         soft: new RoundedBoxGeometry(1, 1, 1, 1, 0.06),
-        tube: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
-        vial: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
+        tube: new THREE.CylinderGeometry(0.5, 0.5, 1, compact ? 16 : 24),
+        vial: new THREE.CylinderGeometry(0.5, 0.5, 1, compact ? 8 : 12),
         cup: new THREE.LatheGeometry(
             [
                 [0, 0],
@@ -232,18 +242,18 @@ export function buildRoom(scene) {
                 [0.045, 0.023],
                 [0, 0.023],
             ].map(([x, y]) => new THREE.Vector2(x, y)),
-            32
+            compact ? 18 : 32
         ),
         handle: new THREE.TorusGeometry(0.032, 0.007, 8, 20),
-        lip: new THREE.TorusGeometry(0.5, 0.011, 4, 18),
+        lip: new THREE.TorusGeometry(0.5, 0.011, compact ? 3 : 4, compact ? 10 : 18),
         hopper: new THREE.CylinderGeometry(0.5, 0.192, 1, 28),
-        drum: new THREE.CylinderGeometry(0.5, 0.5, 1, 96),
-        rim: new THREE.TorusGeometry(0.5, 0.011, 6, 64),
+        drum: new THREE.CylinderGeometry(0.5, 0.5, 1, compact ? 64 : 96),
+        rim: new THREE.TorusGeometry(0.5, 0.011, 6, compact ? 40 : 64),
         band: new THREE.LatheGeometry(
             profile.map(([x, y]) => new THREE.Vector2(x, y)),
-            96
+            compact ? 64 : 96
         ),
-        ball: new THREE.SphereGeometry(0.5, 16, 9),
+        ball: new THREE.SphereGeometry(0.5, compact ? 9 : 16, compact ? 5 : 9),
         blade: blade(),
         stem: new THREE.CylinderGeometry(0.5, 0.5, 1, 4, 1, true),
         ribbon: new THREE.CylinderGeometry(0.5, 0.5, 1, 96, 1, true),
@@ -284,7 +294,13 @@ export function buildRoom(scene) {
 
     const plane = new THREE.PlaneGeometry();
     const signs = new Map();
+    const screen = painted(512, 290, ctx => ctx.fillRect(0, 0, 512, 290));
+    materials.display = new THREE.MeshBasicMaterial({ map: screen, toneMapped: false });
     function panel(texture, x, y, z, w, h, rx = 0, material) {
+        if (texture === screen) {
+            part('strip', x, y, z, w, h, 1, 0xffffff, 'display', rx);
+            return;
+        }
         if (!signs.has(texture))
             signs.set(
                 texture,
@@ -326,8 +342,6 @@ export function buildRoom(scene) {
         groups[section].add(light);
     }
     buildArchitecture(scene, { stage, at, part, box, tube, ring, random, glow });
-    const screen = painted(512, 290, ctx => ctx.fillRect(0, 0, 512, 290));
-
     const scanners = [];
     function monitor(x, y, z, w = 0.72) {
         stamp(x, y, z, 0.825, 0.511);
@@ -930,13 +944,17 @@ export function buildRoom(scene) {
             materials.lit,
             materials.glow,
             materials.shade,
+            materials.display,
         ].includes(material);
         mesh.matrixAutoUpdate = false;
+        mesh.userData.backdrop =
+            material.isMeshStandardMaterial && !material.transparent && material !== materials.leaf;
         // Fill the depth buffer with hardware and team silhouettes before
         // shading the broad concrete surfaces behind them.
         if (material === materials.cement) mesh.renderOrder = 10;
         if (geometry === shapes.lip) mesh.castShadow = false;
-        if (instances.length > 8) culls.push(visibilityBatch(mesh, instances));
+        if (instances.length > 8)
+            culls.push(visibilityBatch(mesh, instances, geometry === shapes.lip));
         group.add(mesh);
     }
 
@@ -957,7 +975,11 @@ export function buildRoom(scene) {
     });
     sun.shadow.bias = -0.00036;
     sun.shadow.normalBias = 0.009;
-    const shadowSize = window.matchMedia('(max-width: 640px)').matches ? 1024 : 1536;
+    const shadowSize = compact
+        ? 896
+        : window.matchMedia('(max-width: 640px)').matches
+          ? 1024
+          : 1536;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     scene.add(sun);
     const bounce = new THREE.DirectionalLight(0xe0edff, 0.481);
@@ -985,11 +1007,20 @@ export function buildRoom(scene) {
     glow(0, 1.17, 0.566, 1.61, 0.196, 0xffb165, 0.276);
     glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
 
+    const priorView = new THREE.Matrix4();
+    let priorHeight = 0;
     function update(time, camera, renderer, cue) {
         if (!renderer.shadowMap.needsUpdate) {
             projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-            frustum.setFromProjectionMatrix(projection);
-            for (const cull of culls) cull(frustum);
+            // The static rack instances only change when the eye moves.
+            const height = renderer.domElement.height;
+            if (!priorView.equals(projection) || height !== priorHeight) {
+                priorHeight = height;
+                priorView.copy(projection);
+                frustum.setFromProjectionMatrix(projection);
+                const focal = (height * camera.projectionMatrix.elements[5]) / 2;
+                for (const cull of culls) cull(frustum, camera.position, focal);
+            }
         }
         breeze.value = time;
         indicator.update(time, renderer, cue);
@@ -1028,12 +1059,20 @@ export function buildRoom(scene) {
         depthWrite: false,
         toneMapped: false,
     });
+    // All contact decals share both geometry and texture. Update just
+    // their translations without adding another draw per actor.
+    const decals = new THREE.InstancedMesh(plane, contact, crewSize);
+    decals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    decals.frustumCulled = false;
+    decals.count = 0;
+    scene.add(decals);
+    const foot = new THREE.Matrix4().makeRotationX(-pi / 2).scale(new THREE.Vector3(1.43, 0.91, 1));
     function shadow() {
-        const mesh = new THREE.Mesh(plane, contact);
-        mesh.rotation.x = -pi / 2;
-        mesh.scale.set(1.43, 0.91, 1);
-        scene.add(mesh);
-        return mesh;
+        const slot = decals.count++;
+        return (x, z) => {
+            decals.setMatrixAt(slot, foot.setPosition(x, 0.013, z + 0.016));
+            decals.instanceMatrix.needsUpdate = true;
+        };
     }
     return {
         sample,

@@ -8,21 +8,17 @@
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 
-One 3D block follows the homepage scroll from the espresso wave through the powder close-up and into coffee. The espresso surface and three macro scenes now connect the block to the lab. Keep the illustrated sequence usable with reduced motion or without WebGL 2. Use the wind icon to change the motion setting at any point. **Enter the lab** leads to `/research-lab`, where the full-screen scene, agent close-ups, 2D map and **Lab notebook** share one visitor simulation.
+The homepage follows one block from the espresso wave into coffee. Its scroll-driven 3D lab preview is independent of guest progress. Keep the illustrated route available for reduced motion and browsers without WebGL 2.
 
-The Director camera, 3D team, captions and chamber share an 8.5-second clock. Each simulated exchange has two speakers and one batch. The public lab follows one reference and six capsule trials with seven stages each. Keep the readings, dialogue and decisions in `api/_lib/visitor-research-script.js` together. Changes to lines require new voice files and jaw envelopes using [the authoring instructions](../../docs/lab-direction.md). The optional soundtrack follows the press, release, stirrer and optical reader. The team and block together use 425,539 bytes in the packed files.
+**Enter the lab** opens the Canvas 2D bench at `/research-lab`. Keep the first request compact with `view=bench` on the API. Opening the notebook requests full visitor data as needed. Load the Three.js room and team only on **Lab notebook → Overview → Explore the lab floor** or `/research-lab?view=room`. **Bench** returns to the same visit.
 
-**Walk** puts the visitor at eye level. Validate touch and keyboard movement, proximity captions, the chamber and agent prompts, and returning to the same position after inspection. Changes to bench geometry or team routes need matching checks in `graphics/lab-walk.js` and `graphics/lab-blocking.js`.
+[The bench](../../graphics/bench.js) layers the Blender square over AI-generated room, glass and grip images. The researchers in the backdrop stay still. The browser calculates the fall and coffee movement live using simplified physics. Check pointer ripples, timeline previews, the flavour sample and a paused round trip through the room. Keep the 2D map selectable while the room loads.
 
-The experiment monitor follows the current lead across steps. **Inspect batch** opens a local replay in the glass chamber. While it is open, the simulation timer stops. The time slider and batch menu read the latest results without changing them.
+The reference and six trials share an 8.5-second clock per exchange across views. Keep readings, dialogue and decisions together in `api/_lib/visitor-research-script.js`. Update the [optional voices and jaw envelopes](../../docs/lab-direction.md) when lines change. Room geometry and route changes need collision checks in `graphics/lab-walk.js` and `graphics/lab-blocking.js`.
 
-The homepage uses a scroll-driven room preview when resources permit. Keep it independent from guest experiments. The Director camera tours the 3D room unless reduced motion is enabled. Sound is opt-in.
+After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models), [rendering guidance](../../docs/lab-rendering.md) and [visual checks](../../docs/architecture.md#visual-checks). Check both pages when changing versioned production asset paths.
 
-Both scenes share a locally bundled Three.js runtime. After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset regeneration](../../README.md#regenerating-the-models) and [visual checks](../../docs/architecture.md#visual-checks) for Blender exports, mobile interactions and fallbacks.
-
-The team and map work during 3D startup. The map remains open if the room finishes loading in the background. Use the map control on the main screen or in the notebook. The live route starts the experiment, while the homepage may warm static interface files on focus or hover. Test both pages together when changing the content-versioned paths in the production build.
-
-The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 430 kB for both lab models combined. After changing source artwork, regenerate the delivery images with `npm run images`.
+The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 430 kB for both lab models combined. The bench checks allow 690 kB on desktop and 630 kB on a narrow viewport at 1× density. Regenerate indexed artwork with `npm run images` and follow the README for bench art.
 
 ## Active Work
 

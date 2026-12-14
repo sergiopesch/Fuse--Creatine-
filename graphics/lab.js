@@ -1,3 +1,4 @@
+import { useCompactLighting, createBackdrop } from './lab-lighting.js';
 import { createWalk } from './lab-walk.js';
 import * as THREE from 'three';
 import { loadBlock, loadTeam } from './models.js';
@@ -50,7 +51,9 @@ export async function mountLab(canvas, labels, onLoss) {
     const preview = !labels;
     let approach = 0;
     const context = canvas.getContext('webgl2', {
-        antialias: true,
+        // The cinematic target supplies its own multisampling. The final
+        // fullscreen composite never benefits from another MSAA resolve.
+        antialias: preview,
         alpha: false,
         powerPreference: 'low-power',
     });
@@ -73,14 +76,13 @@ export async function mountLab(canvas, labels, onLoss) {
         renderer.dispose();
         return null;
     }
-    const room = buildRoom(scene);
+    // Begin both network reads before the procedural room is assembled.
+    const actors = loadTeam();
+    const mineral = loadBlock().catch(() => null);
+    const room = buildRoom(scene, software, preview ? stationIds.length : labels.length);
     let gltf, block;
     try {
-        [gltf, block] = await Promise.all([
-            loadTeam(),
-            loadBlock().catch(() => null),
-            scene.userData.skylineReady,
-        ]);
+        [gltf, block] = await Promise.all([actors, mineral, scene.userData.skylineReady]);
     } catch (error) {
         renderer.dispose();
         throw error;
@@ -98,6 +100,14 @@ export async function mountLab(canvas, labels, onLoss) {
         return createScientist(model, room, ids[i], i);
     });
     if (renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
+    if (software) {
+        renderer.shadowMap.type = THREE.BasicShadowMap;
+        useCompactLighting(scene);
+    }
+    const backdrop =
+        software && context.getExtension('EXT_color_buffer_float')
+            ? createBackdrop(renderer, scene)
+            : null;
     const composition = preview
         ? []
         : team.map((agent, i) => ({
@@ -166,7 +176,7 @@ export async function mountLab(canvas, labels, onLoss) {
     // Give high-density displays the full 4K frame. If a GPU struggles during
     // continuous motion, reduce its pixel budget until the simulation pauses.
     const uhd = 3840 * 2160;
-    let motionBudget = preview ? 1650000 : software ? 480000 : uhd;
+    let motionBudget = preview ? 1650000 : software ? 418000 : uhd;
     let slowFrames = 0;
     let renderedTime;
     const pose = { x: 0, y: 0, z: 0, distance: 0, yaw, pitch, offset: 0, fov: 0 };
@@ -361,12 +371,16 @@ export async function mountLab(canvas, labels, onLoss) {
         const transitioning = moving && !motion.matches && now - moving.start < moving.duration;
         // Never count an idle interval as a slow frame. A struggling GPU
         // should recover during the opening shot, before the first dolly.
-        const minimum = preview ? 512000 : software ? 245000 : 960000;
+        const minimum = preview ? 512000 : software ? 225000 : 960000;
         const pixels = canvas.width * canvas.height;
-        if (elapsed > 0 && (animate || (travelling && elapsed < 0.18)) && pixels > 1.06 * minimum) {
+        if (
+            elapsed > 0 &&
+            (animate || ((walking || travelling || transitioning || drifting) && elapsed < 0.32)) &&
+            pixels > 1.06 * minimum
+        ) {
             const late = elapsed > (software ? 0.12 : 0.053);
             slowFrames = Math.max(0, slowFrames + (late ? 1 : -1));
-            if (slowFrames >= (software ? 3 : 6)) {
+            if (slowFrames >= (software || walking ? 3 : 6)) {
                 motionBudget = Math.max(minimum, Math.floor(pixels * 0.62));
                 slowFrames = 0;
             }
@@ -437,8 +451,10 @@ export async function mountLab(canvas, labels, onLoss) {
                 scene,
                 camera,
                 look.distanceTo(camera.position),
-                guiding ? director.shot : null
+                guiding ? director.shot : null,
+                walking
             );
+        else if (backdrop) backdrop.render(camera);
         else renderer.render(scene, camera);
         if (!preview) {
             positionLabels(width, height);
@@ -447,10 +463,15 @@ export async function mountLab(canvas, labels, onLoss) {
         if (animate || moving || takingStep) schedule();
     }
     function resize(w, h, dynamic) {
-        const pixels = dynamic ? motionBudget : software ? 1570000 : uhd;
+        // Keep a sharper still when paused, but avoid allocating 4K colour,
+        // depth and multisample buffers for the first step on high-DPI phones.
+        const pixels = dynamic
+            ? Math.min(motionBudget, mode === 'walk' ? 2350000 : uhd)
+            : software
+              ? 1570000
+              : uhd;
         const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h)));
         if (
-            started &&
             canvas.width === Math.round(w * dpr) &&
             canvas.height === Math.round(h * dpr) &&
             camera.aspect === w / h
@@ -749,6 +770,7 @@ export async function mountLab(canvas, labels, onLoss) {
             observer.disconnect();
             events.abort();
             lens?.dispose();
+            backdrop?.dispose();
             renderer.dispose();
             onLoss();
         },

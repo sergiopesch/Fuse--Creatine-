@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Open at the coffee bench
+
+Start `/research-lab` at the sample so visitors can follow the trial without waiting for the 3D room. Canvas 2D animates the Blender square and coffee over AI-generated imagery of the room, stationary researchers, glass and grip. Simplified motion and interactive ripples illustrate scripted trials. Only the trial script supplies results.
+
+Use a compact bench response until notebook details are needed. Keep one visitor timeline. Preview slider movement locally and save the step on a committed jump. Offer the animated Three.js team through **Lab notebook → Overview → Explore the lab floor** and `/research-lab?view=room`. Returning to the bench preserves progress. See [rendering guidance](../../docs/lab-rendering.md).
+
 ## 2026-12-14 | Follow the capsule through six trials
 
 The public lab starts with a reference and changes one variable per comparison before repeating the middle press. Display the settings until the corresponding readings arrive. Keep the chamber replay available as a preview. The final choice is a question for a physical test. The scripted visitor timeline and results stay separate from scheduled research.

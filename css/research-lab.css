@@ -2122,11 +2122,11 @@ body.inspecting .game-stage :is(.game-hud, .experiment, .agent-layer) {
 
 /* Let the camera use the entire display. Edge falloff keeps instruments and
    type legible without placing another opaque window over the experiment. */
-body:has(.has-scene) .world-shell {
+body:has(:where(#labViewport:not([hidden])) .has-scene) .world-shell {
     position: absolute;
     inset: 0;
 }
-body:has(.has-scene) .world-header {
+body:has(:where(#labViewport:not([hidden])) .has-scene) .world-header {
     z-index: 5;
     position: relative;
     background: linear-gradient(#0c0503e6, #10070484 70%, transparent);
@@ -2134,10 +2134,10 @@ body:has(.has-scene) .world-header {
     padding-bottom: 0.5em;
     text-shadow: 0 2px 8px #000;
 }
-body:has(.has-scene) .world-header button {
+body:has(:where(#labViewport:not([hidden])) .has-scene) .world-header button {
     text-shadow: 0 1px 6px #000;
 }
-body:has(.has-scene) #stepOnce {
+body:has(:where(#labViewport:not([hidden])) .has-scene) #stepOnce {
     background: #170e0b85;
 }
 .has-scene::after {
@@ -2472,7 +2472,7 @@ body:has(.has-scene) #stepOnce {
     }
 }
 @media (max-width: 620px) {
-    body:has(.has-scene) .world-header {
+    body:has(:where(#labViewport:not([hidden])) .has-scene) .world-header {
         min-height: 56px;
         padding-bottom: 0;
     }
@@ -2524,7 +2524,7 @@ body:has(.has-scene) #stepOnce {
     }
 }
 @media (max-height: 560px) and (orientation: landscape) {
-    body:has(.has-scene) .world-header {
+    body:has(:where(#labViewport:not([hidden])) .has-scene) .world-header {
         min-height: 44px;
         padding-bottom: 0;
     }
@@ -2853,4 +2853,475 @@ body:has(.has-scene) #stepOnce {
 }
 #revisit:hover {
     background: #63280e;
+}
+
+/* Bench view. Keep all instruments in the same coordinate space as the glass.
+   The falloff is on the perimeter, clear of the sample and the researchers. */
+body.at-bench {
+    --inset: clamp(24px, 4.1vw, 140px);
+    --rail: max(2.4dvh, env(safe-area-inset-bottom), 12px);
+    background: #24170e;
+}
+.at-bench .world-shell,
+#benchStage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+#benchStage {
+    isolation: isolate;
+    user-select: none;
+    touch-action: pan-y;
+}
+/* Keep the fixed lighting off the moving canvas and out of its paint loop. */
+#benchPhoto,
+#apparatus,
+#benchStage::after,
+#played {
+    will-change: transform;
+}
+#benchPhoto {
+    position: absolute;
+    inset: -3.5%;
+    background: center 64% / cover no-repeat url('../assets/lab/bench/room.webp');
+    background-image: image-set(
+        url('../assets/lab/bench/room.avif') type('image/avif'),
+        url('../assets/lab/bench/room.webp') type('image/webp')
+    );
+}
+#benchStage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        linear-gradient(180deg, #0b060485, transparent 19%, transparent 65%, #090402b8 100%),
+        linear-gradient(26deg, #0f0804cf 0%, #1009078a 18%, transparent 41%),
+        radial-gradient(ellipse 81% 88% at 54% 49%, transparent 40%, #0e040061 100%);
+}
+.at-bench .world-header {
+    position: absolute;
+    z-index: 5;
+    top: max(2.9dvh, env(safe-area-inset-top), 14px);
+    left: var(--inset);
+    right: var(--inset);
+    padding: 0;
+    min-height: 44px;
+    background: none;
+    pointer-events: none;
+}
+.at-bench .world-header > * {
+    pointer-events: auto;
+}
+.at-bench .world-header > :is(.back, #stepOnce, #fullscreenPlayback, .lab-day),
+.at-bench .world-header #sound span {
+    display: none;
+}
+.at-bench .world-header .world-logo svg {
+    width: clamp(82px, 7.2vw, 212px);
+    color: #ff4529;
+}
+.at-bench .world-header h1 {
+    color: var(--paper);
+    font-size: clamp(14px, 1.2vw, 36px);
+    letter-spacing: -0.043em;
+    font-weight: 540;
+    text-shadow: 0 1px 9px #2c100d;
+    margin-right: auto;
+}
+.at-bench .world-header h1::before {
+    height: 1.2em;
+    margin: 0 0.84em 0 1.05em;
+}
+.at-bench #sound,
+.at-bench #benchMenu,
+#benchPause {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    width: max(44px, 3.08vw);
+    height: max(44px, 3.08vw);
+    background: #150b0759;
+    color: white;
+    border: 1px solid #fff6;
+    border-radius: 50%;
+    transition:
+        background-color 0.2s,
+        border-color 0.2s;
+}
+.at-bench #sound {
+    margin: 0 clamp(7px, 0.82vw, 28px) 0 0;
+}
+.at-bench #sound svg {
+    width: 1.37em;
+    height: 1.26em;
+}
+.at-bench #benchMenu svg {
+    width: 1.32em;
+    height: 1.32em;
+}
+.at-bench :is(#sound, #benchPause, #benchMenu):enabled:hover {
+    background: #210c0599;
+    border-color: #ffb593;
+}
+#benchPause .pause {
+    stroke-width: 3.55;
+}
+#benchPause svg {
+    width: 1em;
+    height: 1em;
+}
+#benchPause .play {
+    fill: white;
+    stroke-width: 1.3;
+}
+#returnBench {
+    font-size: 0.93em;
+    gap: 5px;
+    padding-inline: 0.6em;
+    margin-right: 0.72em;
+}
+#returnBench svg {
+    width: 1.1em;
+}
+#exploreRoom {
+    display: inline-flex;
+    gap: 0.8em;
+    align-items: center;
+}
+#exploreRoom + p {
+    margin-top: 0.7em;
+}
+.at-bench .world-shell #labError {
+    top: 6em;
+    z-index: 6;
+}
+.at-bench #labNotebook .simulation-info #labClock {
+    display: none;
+}
+#apparatus {
+    width: min(47.5dvh, 33vw);
+    aspect-ratio: 1;
+    position: absolute;
+    top: 46.8%;
+    left: 60%;
+    transform-origin: 50% 8%;
+    translate: -50% 0;
+    pointer-events: none;
+}
+#benchGlass,
+.glass-shadow,
+#bench {
+    position: absolute;
+    display: block;
+}
+#benchGlass {
+    top: -35.74%;
+    left: -68.47%;
+    margin-left: 50%;
+    width: 140.27%;
+    height: 122.04%;
+}
+.glass-shadow {
+    width: 148%;
+    height: 30%;
+    top: 62.8%;
+    left: -20%;
+    background: radial-gradient(
+        ellipse 48% 42% at 47% 48%,
+        #130503fc 4%,
+        #080200de 51%,
+        #0c030093 76%,
+        transparent 100%
+    );
+    transform: rotate(-2deg);
+}
+.glass-shadow::after {
+    position: absolute;
+    content: '';
+    inset: 0;
+    background: radial-gradient(ellipse 27% 12% at 53% 69%, #ff7928f0, #c1420f8c 53%, transparent);
+}
+#bench {
+    left: -40%;
+    top: -135%;
+    width: 180%;
+    height: 225%;
+}
+.bench-scan {
+    position: absolute;
+    left: 1%;
+    width: 98%;
+    top: 26%;
+    height: 1px;
+    opacity: 0;
+    background: linear-gradient(90deg, #ff411e00, #ff6134 14%, #ffaf66 88%, transparent);
+    box-shadow: 0 0 10px 2px #ff3204aa;
+}
+.bench-copy {
+    position: absolute;
+    bottom: calc(var(--rail) + max(44px, 3.08vw) + 4dvh);
+    left: var(--inset);
+    z-index: 2;
+    max-width: 39vw;
+    text-shadow: 0 2px 15px #1c090777;
+}
+.bench-meta {
+    display: flex;
+    align-items: center;
+    gap: 1.02em;
+    font-weight: 595;
+    letter-spacing: 0.116em;
+    font-size: clamp(10.5px, 0.83vw, 26px);
+    text-transform: uppercase;
+    color: #fff8f2;
+}
+.bench-meta span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.74em;
+}
+.bench-meta span:first-child::before {
+    content: '';
+    width: 0.64em;
+    height: 0.64em;
+    background: #ff502d;
+    border-radius: 100%;
+    box-shadow: 0 0 10px #ee3e0a;
+}
+#batchName {
+    border-left: 1px solid #fff8;
+    padding-left: 1em;
+}
+#benchHeading {
+    letter-spacing: -0.06em;
+    font-size: clamp(40px, min(4.45vw, 8.3dvh), 144px);
+    font-weight: 550;
+    line-height: 1.03;
+    margin: 0.29em 0 0.24em;
+    text-wrap: balance;
+    color: #fffaf5;
+}
+#benchStory {
+    font-size: clamp(16px, 1.3vw, 42px);
+    letter-spacing: -0.017em;
+    font-weight: 435;
+    color: #fff7ed;
+    min-height: 2.85em;
+    line-height: 1.4;
+    max-width: 23.3em;
+    text-wrap: pretty;
+}
+#benchResults {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    color: #ffb299;
+    min-height: 44px;
+    font-weight: 580;
+}
+#benchResults:hover {
+    text-decoration: underline;
+}
+.bench-timeline {
+    display: flex;
+    align-items: center;
+    gap: max(15px, 1.52vw);
+    position: absolute;
+    z-index: 3;
+    bottom: var(--rail);
+    left: var(--inset);
+    right: var(--inset);
+}
+.time-track {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    align-items: center;
+}
+#benchTime {
+    font-size: clamp(13px, 1vw, 30px);
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+    font-weight: 520;
+}
+.trial-rail,
+.trial-rail div {
+    height: clamp(2px, 0.2vw, 5px);
+    border-radius: 4px;
+}
+.trial-rail {
+    position: absolute;
+    width: 100%;
+    background: #fff6;
+    pointer-events: none;
+}
+#played {
+    background: var(--ember);
+    width: 100%;
+    transform-origin: left;
+    transform: scaleX(0);
+}
+#played::before {
+    content: '';
+    position: absolute;
+    right: 0;
+}
+#benchProgress {
+    width: 100%;
+    position: relative;
+    height: max(44px, 3.08vw);
+    appearance: none;
+    border: none;
+    background: transparent;
+    margin: 0;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+#benchProgress::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ember);
+}
+#benchProgress::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ember);
+}
+#benchProgress:focus-visible {
+    outline-offset: -4px;
+}
+#seekCaption {
+    position: absolute;
+    bottom: 100%;
+    justify-self: center;
+    padding: 0.5em 0.82em;
+    color: white;
+    font-weight: 480;
+    background: #160906eb;
+    border-radius: 1.5em;
+    font-size: 0.91em;
+}
+@media (max-width: 900px) {
+    #returnBench span,
+    .world-header:has(#returnBench:not([hidden])) .back {
+        display: none;
+    }
+    #returnBench {
+        margin-right: 0.15em;
+        min-width: 34px;
+        padding: 0;
+        justify-content: center;
+    }
+}
+@media (max-width: 620px), (max-aspect-ratio: 4/5) {
+    body.at-bench {
+        --inset: clamp(18px, 5.6vw, 40px);
+    }
+    .at-bench .world-header {
+        top: max(env(safe-area-inset-top), 15px);
+    }
+    .at-bench .world-header .world-logo svg {
+        width: clamp(66px, 18vw, 96px);
+    }
+    .at-bench .world-header h1 {
+        display: flex;
+        font-size: clamp(13px, 3.5vw, 19px);
+    }
+    .at-bench .world-header h1::before {
+        margin: 0 0.45em 0 0.68em;
+    }
+    .at-bench :is(#sound, #benchMenu) {
+        background: #17090585;
+    }
+    #benchPhoto {
+        background-position: 26% center;
+    }
+    #apparatus {
+        width: min(65vw, 34dvh);
+        left: 51%;
+        top: 37.2%;
+    }
+    .bench-copy {
+        max-width: 100%;
+        right: var(--inset);
+        bottom: calc(var(--rail) + 44px + 2.2dvh);
+    }
+    #benchStage::after {
+        background: linear-gradient(
+            #0b0504a6,
+            transparent 23%,
+            transparent 44%,
+            #0d060440 57%,
+            #0d0604ba 70%,
+            #0d0604fa
+        );
+    }
+    #benchHeading {
+        font-size: clamp(31px, min(9.1vw, 5.15dvh), 64px);
+        margin-block: 0.36em 0.28em;
+    }
+    #benchStory {
+        font-size: clamp(14px, min(4vw, 2.09dvh), 24px);
+        max-width: 26em;
+    }
+    .bench-meta {
+        font-size: clamp(9.5px, 2.54vw, 16px);
+    }
+    .bench-timeline {
+        gap: 13px;
+    }
+}
+@media (max-width: 540px) {
+    #benchPhoto {
+        background-image: image-set(
+            url('../assets/lab/bench/room-small.avif') type('image/avif'),
+            url('../assets/lab/bench/room.webp') type('image/webp')
+        );
+    }
+}
+@media (max-height: 565px) and (orientation: landscape) {
+    .at-bench .world-header {
+        top: 7px;
+    }
+    #apparatus {
+        width: 48dvh;
+        left: 64%;
+        top: 48%;
+    }
+    #benchHeading {
+        font-size: 7.5dvh;
+    }
+    #benchStory {
+        font-size: clamp(12px, 3.7dvh, 17px);
+    }
+    .bench-copy {
+        max-width: 39vw;
+        bottom: calc(var(--rail) + 45px);
+    }
+}
+@media (max-width: 620px), (max-aspect-ratio: 4/5) {
+    #benchPhoto {
+        bottom: 19%;
+        mask-image: linear-gradient(black 80%, transparent 100%);
+    }
+}
+
+@media (max-width: 374px) {
+    .at-bench .world-header h1 {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .at-bench .world-logo {
+        margin-right: auto;
+    }
 }

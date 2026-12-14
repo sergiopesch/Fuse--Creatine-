@@ -73,7 +73,7 @@
     }
 
     function onMap() {
-        return !els.labWorld.matches('.has-cover, .has-scene');
+        return !atBench && !els.labWorld.matches('.has-cover, .has-scene');
     }
 
     function setView(threeD) {
@@ -119,7 +119,7 @@
     }
 
     function updateScene() {
-        if (!scene || !state.data || onMap()) return;
+        if (atBench || !scene || !state.data || onMap()) return;
         scene.update(
             state.data,
             state.selectedAgentId,
@@ -131,7 +131,7 @@
     // Fetch the module alongside the simulation. Mount only once both are ready,
     // using the real, stable label buttons shared by the cover, room and map.
     async function prepareScene() {
-        if (loadingScene || scene || onMap()) return;
+        if (atBench || loadingScene || scene || onMap()) return;
         loadingScene = true;
         function fallback() {
             scene = null;
@@ -144,10 +144,10 @@
         try {
             if (!window.WebGL2RenderingContext) return fallback();
             const { mountLab } = await import('/js/generated/lab.js');
-            if (!state.data || onMap()) return;
+            if (atBench || !state.data || onMap()) return;
             scene = await mountLab(els.labScene, Array.from(els.agentLayer.children), fallback);
             // A slow model download must never take the visitor out of the map.
-            if (onMap()) return scene.setActive(false);
+            if (atBench || onMap()) return scene.setActive(false);
             setView(true);
             if (state.isRunning && els.agentFocus.hidden && !reducedMotion.matches) {
                 scene.view('tour');
@@ -310,7 +310,7 @@
         replayFrame = requestAnimationFrame(animateReplay);
     }
     function inspect(requested) {
-        if (!scene || state.isBusy || benchOpen) return;
+        if (atBench || !scene || state.isBusy || benchOpen) return;
         const [current] = state.data.batchResults;
         if (!current) return;
         priorView = els.labScene.dataset.camera;
@@ -555,6 +555,8 @@
             activate(tab);
             notebook.querySelector('.notebook-tabs').after(els.labError);
             notebook.showModal();
+            if (atBench && !state.data?.stations) requestState();
+            else if (atBench) scheduleTick();
         }
         els.openNotebook.addEventListener('click', () => open($('tabOverview')));
         $('openAgent').addEventListener('click', () => open($('tabTeam')));
@@ -564,7 +566,10 @@
             if (event.target === notebook && event.clientX < notebook.getBoundingClientRect().left)
                 notebook.close();
         });
-        notebook.addEventListener('close', () => els.labViewport.before(els.labError));
+        notebook.addEventListener('close', () => {
+            els.labViewport.before(els.labError);
+            if (atBench) scheduleTick();
+        });
         function overview() {
             setFollowing(false);
             els.agentFocus.hidden = true;
@@ -702,6 +707,15 @@
             els.fullscreenPlayback.setAttribute('aria-label', playback);
             els.fullscreenPlayback.title = playback;
         }
+        $('benchPause').disabled = unavailable || seeking;
+        $('benchPause').setAttribute(
+            'aria-label',
+            action === 'Replay ending' ? 'Replay simulation' : playback
+        );
+        $('benchProgress').disabled = unavailable || state.isBusy;
+        $('benchMenu').disabled = $('benchResults').disabled =
+            state.isBusy || unavailable || seeking;
+        $('exploreRoom').disabled = state.isBusy || unavailable || !state.data?.stations;
         updateScene();
     }
 
@@ -752,6 +766,7 @@
         const visible = line && speaker && listener && !state.failed;
         $('dialogue').hidden = !visible;
         if (!visible) return;
+        if (atBench) tellStory();
         const first = agent => agent.name.replace(/^Dr[.] /, '').split(' ')[0];
         for (const [id, agent] of [
             ['speaker', speaker],
@@ -796,15 +811,17 @@
             state.failed ||
             state.isBusy ||
             document.hidden ||
-            els.labWorld.classList.contains('has-cover') ||
+            (atBench ? seeking : els.labWorld.classList.contains('has-cover')) ||
             benchOpen ||
             els.resetDialog.open
         ) {
             syncVoice(false);
+            updateBench();
             return;
         }
         startedAt = performance.now();
         syncVoice(true);
+        updateBench();
         const half = TICK_INTERVAL_MS / 2;
         if (elapsed < half) {
             state.timer = setTimeout(scheduleTick, Math.ceil(half - elapsed));
@@ -817,26 +834,38 @@
                     state.isRunning = false;
                     updateControls();
                     syncVoice(false);
+                    updateBench();
                 },
                 Math.ceil(TICK_INTERVAL_MS - elapsed)
             );
         }
     }
 
-    async function requestState(action = 'state') {
+    async function requestState(action = 'state', seek = null) {
         if (state.isBusy) return;
         freezeClock();
         state.isBusy = true;
+        updateBench();
         syncVoice(false);
         updateControls();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const read = action === 'state';
-            const response = await fetch(read ? API_URL + '?action=state' : API_URL, {
+            const compact = atBench && !els.labNotebook.open;
+            const url =
+                API_URL +
+                (read
+                    ? '?action=state' + (compact ? '&view=bench' : '')
+                    : compact
+                      ? '?view=bench'
+                      : '');
+            const response = await fetch(url, {
                 method: read ? 'GET' : 'POST',
                 headers: read ? {} : { 'Content-Type': 'application/json' },
-                body: read ? undefined : JSON.stringify({ action }),
+                body: read
+                    ? undefined
+                    : JSON.stringify(seek ? { action, tick: seek.tick } : { action }),
                 signal: controller.signal,
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -848,16 +877,19 @@
             ) {
                 throw new Error('Invalid lab response');
             }
+            const first = !cue;
             state.data = payload.data;
             prepareCue(state.data);
-            if (state.data.complete && read) state.isRunning = false;
+            if (seek) elapsed = seek.offset;
+            if (state.data.complete && ((read && first) || elapsed >= TICK_INTERVAL_MS))
+                state.isRunning = false;
             if (!getAgent(state.selectedAgentId)) state.selectedAgentId = state.data.agents[0].id;
-            render();
+            if (state.data.stations) render();
             prepareScene();
             if (state.failed) {
                 els.labError.hidden = true;
                 if (els.labNotebook.open) $('closeNotebook').focus();
-                else els.openNotebook.focus();
+                else (atBench ? $('benchMenu') : els.openNotebook).focus();
             }
             state.failed = false;
         } catch (error) {
@@ -877,8 +909,10 @@
                 setFollowing(false);
                 els.agentFocus.hidden = true;
                 if (els.labNotebook.open) {
-                    scene?.view('home');
+                    if (!atBench) scene?.view('home');
                     els.advanceWorld.focus();
+                } else if (atBench) {
+                    $('benchPause').focus();
                 } else {
                     scene?.view(reducedMotion.matches ? 'home' : 'tour');
                     els.fullscreenPlayback.focus();
@@ -1425,7 +1459,7 @@
     // without advancing the simulation keeps their contents and loaded portraits.
     const renderedPanels = new Set();
     function renderNotebook(panel) {
-        if (!state.data || renderedPanels.has(panel)) return;
+        if (!state.data?.stations || renderedPanels.has(panel)) return;
         switch (panel) {
             case 'overview':
                 renderOverview();
@@ -1589,7 +1623,7 @@
                 ) {
                     $('openAgent').focus();
                 }
-                if (els.labWorld.classList.contains('has-scene')) {
+                if (!atBench && els.labWorld.classList.contains('has-scene')) {
                     scene.view('focus', state.selectedAgentId);
                     if (returnToWalk) $('closeAgent').focus({ preventScroll: true });
                 }
@@ -1609,12 +1643,272 @@
         });
     }
 
+    // Both views consume the same cue. The larger room and its portraits
+    // are mounted only after a visitor chooses to explore the floor.
+    let atBench = new URLSearchParams(location.search).get('view') !== 'room';
+    let bench;
+    let benchImport;
+    let seeking = false;
+    let seekTimer;
+    const stepSeconds = TICK_INTERVAL_MS / 1000;
+    const minutes = secs =>
+        Math.floor(secs / 60) + ':' + String(Math.floor(secs % 60)).padStart(2, '0');
+
+    function updateBench() {
+        if (!atBench || !cue) return;
+        const paused = startedAt === null || seeking;
+        bench?.update(cue, !paused);
+        writeTime(cue.phase);
+    }
+    function writeTime(phase) {
+        if (!cue || seeking) return;
+        const seconds = (cue.tick + phase) * stepSeconds;
+        const slider = $('benchProgress');
+        const time = minutes(seconds);
+        if (
+            $('benchTime').textContent !== time ||
+            Math.abs(slider.valueAsNumber - seconds) >= 0.5
+        ) {
+            setText($('benchTime'), time);
+            slider.value = seconds;
+            slider.setAttribute(
+                'aria-valuetext',
+                time + ' · ' + state.data.currentExperiment.title
+            );
+        }
+        $('played').style.transform = 'scaleX(' + seconds / slider.max + ')';
+    }
+    function tellStory() {
+        const { trial, batch, tick } = cue;
+        const title = $('benchHeading');
+        const { number, stage, name, decision, question } = trial;
+        const label = number ? 'Trial ' + number + ' / 6' : 'Reference cup';
+        const setting = settingChange(trial, batch);
+        const headings = {
+            brief: 'The capsule test.',
+            brew: 'Brew the coffee.',
+            press: 'Press the square.',
+            release: 'The drop.',
+            mix: 'Watch the swirl.',
+            analyse: 'Check for grit.',
+            taste: 'Compare flavour.',
+            decide: state.data.complete ? 'The next test.' : 'The verdict.',
+        };
+        setText($('batchName'), label);
+        if (title.dataset.tick !== String(tick)) {
+            title.dataset.tick = tick;
+            title.textContent = headings[stage];
+            if (!reducedMotion.matches)
+                title.animate?.(
+                    [
+                        { opacity: 0.65, transform: 'translateY(4px)' },
+                        { opacity: 1, transform: 'none' },
+                    ],
+                    { duration: 370, easing: 'ease-out' }
+                );
+        }
+        const secondHalf = cue.phase >= 0.5;
+        const reference = referenceFor(batch) || batch;
+        const mixChange = trial.variable === 'stirRateRpm';
+        const note = {
+            brief: secondHalf
+                ? 'Our reference takes ' +
+                  batch.seconds +
+                  ' seconds and scores ' +
+                  batch.grit +
+                  '/100 for grit. Can we lower both?'
+                : question,
+            brew: question,
+            press:
+                trial.variable === 'compressionKpa'
+                    ? name + ' · ' + setting + '. The amount of creatine stays the same.'
+                    : 'Keep the press at ' +
+                      batch.compressionKpa +
+                      ' kPa. ' +
+                      (trial.variable === 'repeat'
+                          ? 'Repeat trial two, down to the stirring speed.'
+                          : 'Only the ' +
+                            (mixChange ? 'stirring speed' : 'coffee temperature') +
+                            ' changes.'),
+            release:
+                'The clock starts when the square touches the ' + batch.temperatureC + '°C coffee.',
+            mix: mixChange
+                ? 'Stirring speed ' + setting + '. Watch what happens to the edges.'
+                : 'The stirrer runs at ' +
+                  batch.stirRateRpm +
+                  ' rpm. Watch for flecks in the swirl.',
+            analyse: secondHalf
+                ? 'Grit ' +
+                  reference.grit +
+                  ' → ' +
+                  batch.grit +
+                  ' out of 100. Lower means a smoother cup.'
+                : 'The square broke up in ' +
+                  batch.seconds +
+                  ' seconds. The comparison cup took ' +
+                  reference.seconds +
+                  ' seconds.',
+            taste: secondHalf
+                ? 'Flavour ' +
+                  reference.taste +
+                  ' → ' +
+                  batch.taste +
+                  ' out of 100. Higher means closer to plain coffee.'
+                : 'Draw a sample to see how much the square changed the flavour of the coffee.',
+            decide: decision,
+        };
+        const line = state.data.conversations[0].lines.find(item => item.speakerId === cue.speaker);
+        const spoken =
+            $('sound').getAttribute('aria-pressed') === 'true' && $('voices').checked && line;
+        const speaker = getAgent(cue.speaker)
+            ?.name.replace(/^Dr[.] /, '')
+            .split(' ')[0];
+        const text = spoken ? speaker + ' — ' + line.text : note[stage];
+        setText($('benchStory'), text);
+        $('benchResults').hidden = !state.data.complete;
+    }
+
+    function setSpace(useBench) {
+        atBench = useBench;
+        document.body.classList.toggle('at-bench', atBench);
+        $('benchStage').hidden = $('benchMenu').hidden = $('roomEntry').hidden = !atBench;
+        els.labViewport.hidden = $('roomViews').hidden = $('returnBench').hidden = atBench;
+        if (atBench) {
+            setFollowing(false);
+            els.agentFocus.hidden = true;
+            setWalking(false);
+            if (benchOpen) exitReplay();
+            scene?.setActive(false);
+            benchImport ??= import('/js/generated/bench.js')
+                .then(({ mountBench }) => {
+                    bench = mountBench($('benchStage'), writeTime);
+                    updateBench();
+                })
+                .catch(() => {
+                    $('benchStage').classList.add('static-bench');
+                    $('benchGlass').src = '/assets/lab/bench/glass-small.webp';
+                });
+        } else {
+            bench?.suspend();
+            setView(true);
+            if (scene && !reducedMotion.matches && state.isRunning) scene.view('tour');
+        }
+    }
+    function bindBench() {
+        const slider = $('benchProgress');
+        const caption = $('seekCaption');
+        const describe = () => {
+            const value = slider.valueAsNumber;
+            const tick = Math.min(42, Math.floor(value / stepSeconds));
+            const stage = tick ? steps[(tick - 1) % 7] : 'Reference cup';
+            const label = (tick ? 'Trial ' + Math.ceil(tick / 7) + ' · ' : '') + stage;
+            caption.hidden = false;
+            caption.textContent = label;
+            slider.setAttribute('aria-valuetext', minutes(value) + ' · ' + label);
+            setText($('benchTime'), minutes(value));
+            $('played').style.transform = 'scaleX(' + value / slider.max + ')';
+        };
+        function preview() {
+            if (!seeking) {
+                freezeClock();
+                syncVoice(false);
+                seeking = true;
+                updateBench();
+            }
+            describe();
+            const position = slider.valueAsNumber / stepSeconds;
+            const tick = Math.min(42, Math.floor(position));
+            const stage = tick ? steps[(tick - 1) % 7].toLowerCase() : 'brief';
+            // Scrub the physical pose locally. Read the new trial and its
+            // exact measurements only when the gesture finishes.
+            const batch = state.data.batchResults.find(
+                item => item.batchId === 'B-' + (400 + Math.ceil(tick / 7))
+            );
+            bench?.update(
+                {
+                    tick,
+                    trial: { stage },
+                    phase: position - tick,
+                    duration: stepSeconds,
+                    batch: batch || cue.batch,
+                },
+                false
+            );
+        }
+        function commit() {
+            if (!seeking) return;
+            clearTimeout(seekTimer);
+            caption.hidden = true;
+            const value = slider.valueAsNumber;
+            const tick = Math.min(42, Math.floor(value / stepSeconds));
+            seeking = false;
+            if (tick === cue.tick) {
+                elapsed = (value - tick * stepSeconds) * 1000;
+                updateControls();
+                scheduleTick();
+                return;
+            }
+            requestState('seek', { tick, offset: (value - tick * stepSeconds) * 1000 });
+        }
+        slider.addEventListener('input', preview);
+        slider.addEventListener('change', () => {
+            // Holding an arrow key should make at most one request per gesture.
+            clearTimeout(seekTimer);
+            seekTimer = setTimeout(commit, 140);
+        });
+        slider.addEventListener('pointerup', () => {
+            // A round trip to the original value can omit the change event.
+            if (seeking) {
+                clearTimeout(seekTimer);
+                seekTimer = setTimeout(commit, 140);
+            }
+        });
+        slider.addEventListener('pointercancel', () => {
+            clearTimeout(seekTimer);
+            seeking = false;
+            caption.hidden = true;
+            scheduleTick();
+        });
+        $('benchPause').onclick = () => {
+            if (state.data.complete && elapsed >= TICK_INTERVAL_MS && !state.isRunning) {
+                state.isRunning = true;
+                requestState('seek', { tick: 0, offset: 0 });
+            } else els.toggleWorld.click();
+        };
+        $('benchMenu').onclick = () => els.openNotebook.click();
+        $('benchResults').onclick = () => els.reviewResults.click();
+        $('exploreRoom').onclick = () => {
+            if (state.isBusy || !state.data?.stations) return;
+            els.labNotebook.close();
+            setSpace(false);
+            render();
+            updateControls();
+            prepareScene();
+            scheduleTick();
+            $('returnBench').focus({ preventScroll: true });
+        };
+        $('returnBench').onclick = () => {
+            setSpace(true);
+            tellStory();
+            updateControls();
+            scheduleTick();
+            $('benchMenu').focus({ preventScroll: true });
+        };
+        new MutationObserver(() => {
+            if (atBench && cue) tellStory();
+        }).observe($('sound'), { attributes: true, attributeFilter: ['aria-pressed'] });
+        $('voices').addEventListener('change', () => {
+            if (atBench && cue) tellStory();
+        });
+    }
+
     function init() {
         cacheElements();
         bindEvents();
         bindView();
         bindNotebook();
-        setView(true);
+        bindBench();
+        setSpace(atBench);
         requestState();
         prepareScene();
     }

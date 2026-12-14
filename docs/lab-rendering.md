@@ -1,0 +1,58 @@
+# Rendering coffee and the FUSE lab
+
+Use this as a shot plan and profiling guide. Judge the wide shot by the room's natural light, the close-up by the instant the square meets the coffee, and a camera move by how quickly it follows the visitor's hand.
+
+## Start with a Blender reference
+
+Render three Cycles stills of the same cup. Look across the rim, straight down and through the vessel wall. Match the browser camera, scale and exposure. Use a broad window as the key light, a dark card opposite it to shape the reflection, and a narrow warm pendant to trace the curved edge of the liquid. Keep the richest reds on the FUSE mark and let them appear as small reflections on nearby metal.
+
+Use [Principled BSDF](https://github.com/blender/blender/blob/main/source/blender/nodes/shader/nodes/node_shader_bsdf_principled.cc) to tune roughness and refraction separately. Inspect the exported GLB. The [Blender glTF exporter](https://github.com/KhronosGroup/glTF-Blender-IO/blob/main/addons/io_scene_gltf2/blender/exp/material/extensions/ior.py) skips a linked index of refraction (IOR) input and only exports the extension alongside transmission, volume or specular. Set critical values explicitly in the browser when needed.
+
+## Give the surface depth and motion
+
+| Cue    | Practical treatment                                                                                                                                                                                                                                                                                                                                            |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gloss  | Start with water as an optical approximation. [Khronos lists an index of refraction of 1.33](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_ior/README.md), giving about 2% reflection straight on in air. Increase reflection at grazing angles. Broaden the highlight over crema and keep breaks of dark liquid glossy. |
+| Depth  | Darken long paths through coffee and leave a thin amber edge against the glass. Approximate transmission per colour channel with `exp(-absorption * distance)` in linear light. [Volume attenuation](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_volume/README.md) accounts for absorption. Model foam separately.     |
+| Impact | Use one contact time for the depression, outward ripple, droplets and sound. Let the ripple decay while the larger swirl persists. Deform the silhouette with vertices and derive the reflection normal from the displaced surface.                                                                                                                            |
+| Flow   | Follow the [Three.js Water2 example](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/objects/Water2.js) for two normal samples half a cycle apart. Crossfade as each wraps. Vary angular speed with radius so flecks stretch into arcs. For a small cup, test a cached environment in place of Water2's extra reflection and refraction renders.     |
+
+Filter the environment once with [PMREM](https://github.com/mrdoob/three.js/blob/r187/src/extras/PMREMGenerator.js) so rough steel and smooth coffee reflect the same room at different sharpness. Keep lighting calculations linear. Use `SRGBColorSpace` for ordinary colour photographs and `NoColorSpace` for roughness and normal maps. Apply tone mapping and display conversion once at [final output](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/postprocessing/OutputPass.js).
+
+## Get the first useful frame on screen
+
+1. Show a still matched to the opening pose and keep controls usable. For below-fold scenes, use an [intersection observer](https://github.com/mdn/content/blob/main/files/en-us/web/api/intersection_observer_api/index.md) with a positive margin to start loading before entry. Prioritise the visible shot over distant props.
+2. Overlap model loading and image decoding. Set the lighting and environment before calling [`renderer.compileAsync`](https://github.com/mrdoob/three.js/blob/r187/src/renderers/WebGLRenderer.js). [Parallel shader compilation](https://github.com/KhronosGroup/WebGL/blob/main/extensions/KHR_parallel_shader_compile/extension.xml) permits non-blocking status checks where supported. Texture uploads are separate. Use `renderer.initTexture` for first-shot maps if profiling shows a hitch.
+3. Render the current scroll position behind the still before revealing the canvas. Keep a still and controls available if WebGL fails. On [context restoration](https://github.com/mdn/content/blob/main/files/en-us/web/api/htmlcanvaselement/webglcontextrestored_event/index.md), rebuild invalid resources and redraw the same pose.
+
+## Spend the frame budget where it shows
+
+- **Repeated props.** Group identical jars, lids and leaves by geometry and material with [InstancedMesh](https://github.com/mrdoob/three.js/blob/r187/src/objects/InstancedMesh.js). Split groups by bench so off-camera shelves can disappear together. Recompute bounds after moving instances. For different geometries sharing a material, benchmark `BatchedMesh` on devices with and without `WEBGL_multi_draw`. Three.js falls back to separate draws without it.
+- **Light and glass.** Cache [static shadows](https://github.com/mrdoob/three.js/blob/r187/src/lights/LightShadow.js) until the light or casters change. Give hands and vessels small moving contact shadows. Reserve [physical transmission](https://github.com/mrdoob/three.js/blob/r187/src/materials/MeshPhysicalMaterial.js) for the nearest glass. Test the cost of overlapping transparent surfaces and full-screen blur independently.
+- **Input.** Store the latest pointer or scroll position. Sample it once per [animation frame](https://github.com/mdn/content/blob/main/files/en-us/web/api/window/requestanimationframe/index.md). Derive the main pose from progress so reversing retraces the shot. Use elapsed time for steam and other ambient movement. Pause hidden scenes and honour reduced motion with a steady composition.
+- **Pixels.** Keep the CSS size fixed. Cap the drawing buffer during movement. For a pixel budget of `P`, limit the device pixel ratio to `sqrt(P / (cssWidth * cssHeight))`. Restore detail after settling. Halving both dimensions shades one quarter as many pixels per full-screen pass. For [Canvas 2D](https://github.com/mdn/content/blob/main/files/en-us/web/api/canvas_api/tutorial/optimizing_canvas/index.md), cache dial markings offscreen and redraw changing values only when they change.
+
+## Compare before and after
+
+Record a cold load, a fast reverse scroll, a walk past the benches and a close-up of the drop on a phone and a laptop. Log time to first visible 3D frame, input-to-visible response, median and 95th-percentile frame intervals, draw calls and triangles. At 60 Hz the browser has about 16.7 ms per frame.
+
+Set `renderer.info.autoReset = false`, read counters after all passes and call `renderer.info.reset()` once per frame. Follow [MDN's WebGL guidance](https://github.com/mdn/content/blob/main/files/en-us/web/api/webgl_api/webgl_best_practices/index.md) and avoid synchronous pixel reads in the render loop. Change one variable per run. If reducing resolution helps more than removing distant props, investigate pixel shading and overdraw first.
+
+## How the bench performed
+
+The earlier landing view at `78ae61a` waited for a Three.js room. The new entry point puts the animated coffee and capsule on screen first. The room and animated researchers load when requested. A lighting cache also helps the room on software renderers.
+
+These are median cold starts across three fresh browser sessions per version. Each run used a local production build and a warm API in Chromium 156 on Linux with SwiftShader. The phone column uses emulation. Times measure the first visible drawing of the animated subject with the pause control enabled. One desktop room run still had no moving subject at the 18-second cutoff. That run ranks last. The timings precede the final CSS compositing and caption refinements.
+
+| Measure                   | Earlier room | New bench |
+| ------------------------- | -----------: | --------: |
+| Desktop at 1440 × 900, 1× |      15.50 s |    0.61 s |
+| Phone at 390 × 844, 3×    |      10.85 s |    0.75 s |
+| Desktop initial resources |      1.96 MB |   0.54 MB |
+| Phone initial resources   |      1.96 MB |   0.73 MB |
+
+Initial resources count HTTP body bytes for requests started in the first five seconds, with identity encoding. To repeat, use a fresh browser context for each run with motion enabled and sound off. Capture navigation and resource timing, then observe the first animation frame after `bench-ready` with the canvas and controls visible. For the earlier room, observe the first WebGL draw visible through the cover.
+
+There is a trade-off on software rendering. The moving scene kept the CPU busy throughout the sample. The earlier version spent much of the same window waiting for a frame. Separate time to first motion from steady-state energy use. Check performance again on physical devices and mobile networks before making device-specific claims.
+
+The desktop composition supports a 3840 × 2160 viewport. Its room source is 1672 × 941 and the glass and instrument are separate images. The foreground canvas uses a per-frame cost limit so it can give up pixels during sustained slow frames. The trial script controls the reported outcomes. Gravity, drag, displaced liquid and ripples are visual approximations.

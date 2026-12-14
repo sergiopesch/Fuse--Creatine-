@@ -1,5 +1,93 @@
 const { test, expect } = require('./site-fixture');
 
+const roomURL = '/research-lab?view=room';
+
+test('the live bench animates without loading the 3D room', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const requests = [];
+    page.on('request', request => requests.push(new URL(request.url()).pathname));
+    await page.goto('/research-lab');
+    const bench = page.locator('canvas#bench');
+    await expect(bench).toBeVisible();
+    const pause = page.locator('#benchPause');
+    await expect(pause).toHaveAccessibleName('Pause simulation');
+    const progress = page.locator('#benchProgress');
+    const start = Number(await progress.inputValue());
+    await expect.poll(async () => Number(await progress.inputValue())).toBeGreaterThan(start + 0.4);
+
+    // Downsample the live layer only, so movement in a CSS overlay cannot pass this check.
+    const frame = () =>
+        bench.evaluate(canvas => {
+            const sample = document.createElement('canvas');
+            sample.width = sample.height = 64;
+            sample.getContext('2d').drawImage(canvas, 0, 0, 64, 64);
+            return sample.toDataURL();
+        });
+    const initialFrame = await frame();
+    await expect.poll(frame).not.toBe(initialFrame);
+    await pause.click();
+    await expect(pause).toHaveAccessibleName('Resume simulation');
+
+    const bytes = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return [
+            ...performance.getEntriesByType('navigation'),
+            ...performance.getEntriesByType('resource'),
+        ].reduce((sum, file) => sum + file.encodedBodySize, 0);
+    });
+    expect(bytes).toBeGreaterThan(0);
+    // Both projects use 1× pixels. The phone loads the smaller room photograph.
+    expect(bytes).toBeLessThan(page.viewportSize().width < 600 ? 630000 : 690000);
+    expect(
+        requests.filter(path =>
+            /\.(bin|glb)$|\/(studio\.avif|lab\.js|shared-[\w-]+\.js)$/.test(path)
+        )
+    ).toEqual([]);
+});
+
+test('seek the paused bench, explore the lab from the notebook and return', async ({ page }) => {
+    await page.goto('/research-lab');
+    const bench = page.locator('#benchStage');
+    const room = page.locator('#labViewport');
+    const pause = page.locator('#benchPause');
+    const progress = page.locator('#benchProgress');
+    await expect(bench).toBeVisible();
+    await expect(room).toBeHidden();
+    await expect(pause).toHaveAccessibleName('Resume simulation');
+    await expect(progress).toHaveValue('0');
+
+    const seeks = [];
+    page.on('request', request => {
+        if (request.method() === 'POST' && request.url().includes('/api/research-lab?view=bench')) {
+            seeks.push(request.postDataJSON());
+        }
+    });
+    await progress.press('End');
+    await expect(page.locator('#benchResults')).toBeVisible();
+    await expect(progress).toHaveValue('365.5');
+    await progress.press('Home');
+    await expect(page.locator('#benchResults')).toBeHidden();
+    await expect(progress).toHaveValue('0');
+    expect(seeks).toEqual([
+        { action: 'seek', tick: 42 },
+        { action: 'seek', tick: 0 },
+    ]);
+    await expect(pause).toHaveAccessibleName('Resume simulation');
+
+    await page.locator('#benchMenu').click();
+    const notebook = page.locator('#labNotebook');
+    await expect(notebook.getByRole('tabpanel', { name: 'Overview' })).toBeVisible();
+    await expect(notebook.locator('#labClock')).toHaveText('Tick 000');
+    await notebook.locator('#exploreRoom').click();
+    await expect(notebook).toBeHidden();
+    await expect(room).toBeVisible();
+    await expect(bench).toBeHidden();
+    await page.locator('#returnBench').click();
+    await expect(room).toBeHidden();
+    await expect(bench).toBeVisible();
+    await expect(pause).toHaveAccessibleName('Resume simulation');
+});
+
 async function openMap(page) {
     // Exercise the same fallback as a device that cannot create a GPU context.
     await page.addInitScript(() => {
@@ -9,7 +97,7 @@ async function openMap(page) {
             return getContext.call(this, type, ...args);
         };
     });
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     await expect(page.locator('.lab-world-map')).toBeVisible();
     await expect(page.locator('#agentLayer [data-agent]')).toHaveCount(7);
 }
@@ -30,7 +118,7 @@ test('the team and map work while the 3D module is still loading', async ({ page
                 export function mountLab() { throw new Error('Unexpected mount in map view'); }`,
         });
     });
-    await page.goto('/research-lab', { waitUntil: 'domcontentloaded' });
+    await page.goto(roomURL, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#sceneStatus')).toBeVisible();
     await page.locator('#follow').click();
     await expect(page.locator('#agentFocus')).toBeVisible();
@@ -131,7 +219,7 @@ test('focus on a researcher, control the camera and switch to the map and back',
     page,
 }) => {
     test.setTimeout(60000);
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     const world = page.locator('#labWorld');
     const canvas = page.locator('#labScene');
     const ava = page.locator('#agentRoster [data-agent="ava"]');
@@ -192,13 +280,17 @@ test('focus on a researcher, control the camera and switch to the map and back',
     await page.locator('#closeNotebook').click();
     await expect(page.locator('#openNotebook')).toBeFocused();
     await expect(ava).toHaveAttribute('aria-pressed', 'true');
+
+    // A mounted room must not push the bench header off small screens.
+    await page.locator('#returnBench').click();
+    await expect(page.locator('#benchMenu')).toBeInViewport({ ratio: 0.99 });
 });
 
 test('follow the lead through a handover and replay either batch without advancing', async ({
     page,
 }) => {
     test.setTimeout(90000);
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     await expect(page.locator('#inspect')).toBeVisible({ timeout: 30000 });
     await page.locator('#follow').click();
     await expect(page.locator('#labScene')).toHaveAttribute('data-focus-agent', 'theo');
@@ -226,7 +318,7 @@ test('follow the lead through a handover and replay either batch without advanci
 test('the guided camera yields to manual control and reduced motion', async ({ page }) => {
     test.setTimeout(90000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     const camera = page.locator('#labScene');
     const director = page.getByRole('button', { name: 'Director camera' });
     await expect(camera).toHaveAttribute('data-camera', 'tour', { timeout: 35000 });
@@ -248,7 +340,7 @@ test('walk to the chamber, inspect it and return to the floor with the clock pau
     page,
 }) => {
     test.setTimeout(90000);
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     const camera = page.locator('#labScene');
     const walk = page.getByRole('button', { name: 'Walk through the lab' });
     await expect(walk).toBeVisible({ timeout: 35000 });
@@ -294,7 +386,7 @@ test('pausing holds both halves of an exchange and only its end advances the sim
         })
     );
     await page.clock.install();
-    await page.goto('/research-lab');
+    await page.goto(roomURL);
     await expect(page.locator('#speaker')).toHaveText('Theo');
     const playback = page.locator('#fullscreenPlayback');
     await playback.click();

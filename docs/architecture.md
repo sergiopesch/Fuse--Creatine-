@@ -15,7 +15,7 @@ The dashboard fetches API data. It does not read or mutate the local CLI queue. 
 
 ## Graphics
 
-[The graphics build](../scripts/graphics.js) uses esbuild to bundle `graphics/studio.js` and `graphics/lab.js` as ES modules with a shared, hashed Three.js chunk. Both local startup and the static build generate `js/generated/`. Serve the entries, shared chunk and licence notices together. Three.js and its glTF loader are [MIT licensed](../assets/vendor/three-LICENSE.txt). WebGL 2 is the browser rendering API.
+[The graphics build](../scripts/graphics.js) emits three ES modules in `js/generated/` for local development and production. `bench.js` uses Canvas 2D. The homepage block in `studio.js` and the optional room in `lab.js` share a hashed Three.js chunk and require WebGL 2. Serve the entries, shared chunk and [licence notices](../assets/vendor/three-LICENSE.txt) together.
 
 The build runs gltfpack on both GLBs with named meshes and materials retained, then gzips each packed model into a `.bin` file. The tablet keeps floating-point positions for the procedural mineral shader. [The loader](../graphics/models.js) uses `DecompressionStream`, the [MIT-licensed meshoptimizer decoder](../assets/vendor/meshoptimizer-LICENSE.md) and a relative texture base. If decoding fails or the browser lacks stream support, it tries the original GLB.
 
@@ -43,37 +43,42 @@ The **Inside the lab** section requests the room as the visitor approaches it. T
 
 ### Research lab
 
-`graphics/lab-room.js` combines the architecture and atmosphere modules to build a full-viewport room overlooking London at sunset. `graphics/lab.js` animates the seven fictional agents from [the team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the separate AI portraits in `assets/lab/portraits/`.
+`/research-lab` opens at the coffee bench. [The page controller](../js/research-lab.js) shares one visitor clock across the bench, notebook, optional Three.js room and 2D map. Each exchange lasts 8.5 seconds. The speaker changes halfway through and the next step requires an API request. The clock stops when paused, while the tab is hidden, during requests and during chamber replays. At the bench, scrubbing or opening the notebook also suspends playback.
 
-The Blender export embeds the fictional face textures, seven facial shapes per person and two finger poses per free hand. Keep the separate portraits for the roster. The complexion shader in `graphics/lab.js` adds a warm diffuse wrap near the light boundary on the face. The hair, eyes and clothes use separate materials. `graphics/lab-blocking.js` defines paths in world metres for the scientists and Pipette. `graphics/lab-motion.js` uses those paths to turn, lean, gesture and react to a partner. The arm solver and expression controls in `graphics/lab-performance.js` use the shared pose and the instrument locations. The active speaker's jaw follows speech energy. Listeners glance at their partner and the working area.
+#### Bench and timeline
 
-Each public step has two lines from `api/_lib/visitor-research-script.js`. The visitor projection in `api/_lib/visitor-research-lab.js` reconstructs the team, batch log, experiment and next decision for the selected step. The reference is B-400. B-401 and B-402 change the press. The next two trials change the stirrer relative to B-402, then B-405 changes temperature. The repeat B-406 uses all three settings from B-402.
+[The bench](../graphics/bench.js) composites a live Canvas 2D layer with AI-generated room, glass and grip imagery from `assets/lab/bench/`. The background researchers are part of the still. [Blender](../graphics/blender/bench.py) renders the square and its rotation frames from the homepage block design. The browser calculates a gravity-driven drop, slowed contact and damped rebound. [The fluid renderer](../graphics/bench-fluid.js) moves the crema texture around the glass and adds ripples and droplets. The flavour stage draws a pipette taking a sample. These simplified effects illustrate the script. Tapping the coffee cannot change a score.
 
-The apparatus follows the same sample across brewing, pressing, release, mixing, analysis, tasting and review. `graphics/lab-instruments.js` draws the scanner and sample hardware. On the monitor, time, grit and taste replace the procedure settings as they become available. The **Results** comparison uses the trial’s explicit comparison batch. Visitors can still preview motion before a result is reviewed.
+The page requests `/api/research-lab?action=state&view=bench` for the current experiment, batches so far, one exchange, recording metadata and a short roster. Opening the notebook fetches full visitor data if needed. [The API handler](../lib/vercel/research-lab.js) caches the compact and full responses separately by step. Both derive from [one script](../api/_lib/visitor-research-script.js) through [the visitor views](../api/_lib/visitor-research-lab.js).
 
-Each dubbed exchange has a local MP3 and a text-checked entry in `api/_lib/visitor-voice.json`. A mismatch suppresses the recording. Web Audio decodes the current exchange after opt-in and prepares its successor. On resume the source starts at the current caption time. See [direction and offline voice production](lab-direction.md).
+Dragging previews the pose locally using available batch settings. Releasing on a different step requests its exact readings. For example, a jump to step 7 posts `{"action":"seek","tick":7}` to `/api/research-lab?view=bench`. The handler accepts whole steps from 0 through 42. The browser keeps the offset within the selected exchange. The cookie saves only the step and last activity. With reduced motion the bench starts paused and shows a representative pose per stage.
 
-Each exchange lasts 8.5 seconds. The API supplies the simulated readings and speaker IDs. The page advances the exchange at 4.25 seconds, then requests the next step at 8.5 seconds. The clock stops while the tab is hidden, during inspection, while paused and while awaiting a request. The **Director** camera in `graphics/lab-director.js` composes two-person shots, reactions and equipment close-ups using this clock. Manual camera input exits the tour. Reduced motion disables it. A depth texture drives lens blur on compatible GPUs. Software devices bypass that pass.
+#### Optional room
 
-**Walk** uses a separate first-person camera pose in `graphics/lab-walk.js`. It handles joystick and keyboard input, bench and actor collision checks, proximity captions and the centre prompt. Closing a person or batch view returns to that pose. The camera can move while simulation time is frozen. The Web Audio mix reads chamber position in camera space and follows the same fluid animation as the visible apparatus.
+**Lab notebook → Overview → Explore the lab floor** loads the room. `/research-lab?view=room` opens it directly. **Bench** suspends the room and returns to the experiment. Visitors can use the map during 3D loading or without WebGL 2. A late load leaves the chosen view intact.
 
-The renderer checks groups of lab props against the camera view and skips individual objects outside it. Devices supporting WebGL multi-draw can render joints with the same material together while retaining the individual rigs for animation and picking. The room renders up to 3840 × 2160 pixels on hardware graphics. Sustained frame rates under 20 fps reduce the pixel budget during playback. Pausing restores the full budget for inspection. Software rendering uses lower limits throughout.
+`graphics/lab-room.js` builds the London room. `graphics/lab.js` animates the six researchers and Pipette from [the Blender team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the AI portraits in `assets/lab/portraits/`. The blocking and motion modules coordinate routes and gestures. `graphics/lab-performance.js` handles facial expressions and hand contact. The renderer culls off-camera props, batches compatible geometry and adapts resolution to the device. See [rendering guidance](lab-rendering.md).
 
-`js/research-lab.js` connects the scene, 2D map and **Lab notebook** drawer to the same visitor simulation. The module request runs alongside the initial data request. A visitor can choose the map before 3D is ready. The map image loads on demand and the room stays inactive until the visitor selects it again. Only the visible notebook tab is populated on each update. Selecting an agent in the room or from the portrait strip brings them into focus. The notebook groups controls under **Overview**, agent details under **Team**, the event history under **Activity** and simulated data under **Results**.
+**Director** frames the speakers and instruments. Manual input takes over and reduced motion disables the tour. **Walk** uses `graphics/lab-walk.js` for movement, collisions and nearby prompts. **Follow** selects the current lead. **Inspect batch** uses `graphics/lab-apparatus.js` to replay the chamber locally. Scrubbing this replay sends no requests and leaves the visitor step intact.
 
-**Follow** selects the lead specified by the simulation on each handover. **Inspect batch** uses the same Blender block as the homepage in a close-up of the chamber. The replay reads the selected batch duration, divides elapsed time by that duration and passes the fraction to `sampleAt`. The apparatus in `graphics/lab-apparatus.js` uses that fraction to replay the chamber release, fluid surface, particles and screens. The animation illustrates a simulated result. Only the simulation supplies results, and scrubbing sends no requests. The map and notebook remain available without WebGL 2.
+#### Trials and sound
+
+B-400 is the reference. B-401 and B-402 change the press. B-403 and B-404 vary stirring relative to B-402. B-405 changes temperature and B-406 repeats B-402. Each trial covers brewing, pressing, release, mixing, analysis, tasting and review. **Lab notebook → Results** compares each batch with its assigned reference.
+
+Each exchange has a local MP3 and a text-checked entry in `api/_lib/visitor-voice.json`. A mismatch suppresses the recording. Web Audio decodes the exchange after opt-in and prepares its successor. Playback resumes at the caption time. In the room, speech energy drives the speaker's jaw. See [direction and offline voice production](lab-direction.md).
 
 ### Visual checks
 
 Run [the browser suite](../README.md#check-a-change), then check these interactions on a phone and with a keyboard.
 
 1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**.
-2. Pause the simulation, focus an agent and open the notebook. Move between tabs, close with Escape and check that focus returns to the opener. Check that the selected agent and paused step survive switching views.
-3. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
-4. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
-5. Delay the lab module, open the map and follow a researcher, then let the module finish. The view and selection should hold. Verify the network log for one packed block and one team model on a fresh 3D visit. Confirm the original GLBs work with stream decompression disabled.
-6. Enter Walk. Test the joystick and WASD, turn towards the chamber and inspect it with E. Return to Walk, approach a pair and select a researcher. Check that closing their detail view restores the previous position.
-7. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
+2. On a fresh bench visit, check that the room module and models stay unloaded. Tap the coffee, drag through the drop and flavour sample, and try Home and End on the timeline. Check that a gesture saves at most one step.
+3. Pause the bench. Open **Lab notebook → Overview → Explore the lab floor**, return with **Bench** and check the step and pause state. Try the room link directly. Check notebook tabs and focus after Escape.
+4. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
+5. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
+6. Delay the lab module, open the map and follow a researcher, then let the module finish. The view and selection should hold. Verify the network log for one packed block and one team model on a fresh 3D visit. Confirm the original GLBs work with stream decompression disabled.
+7. Enter Walk. Test the joystick and WASD, turn towards the chamber and inspect it with E. Return to Walk, approach a pair and select a researcher. Check that closing their detail view restores the previous position.
+8. Repeat with reduced motion, then with WebGL 2 disabled or the generated modules blocked. Check the illustrated story, lab link, 2D map, agent selection and notebook controls.
 
 ## Data boundaries
 
@@ -126,7 +131,7 @@ Vercel Serverless Functions:
 
 - `index.html` — Scrolling product concept, research sources, guide and signup
 - `dashboard.html` — Company dashboard (biometric-protected)
-- `research-lab.html` — Interactive research simulation with agent close-ups and a lab notebook
+- `research-lab.html` — Coffee bench, lab notebook and optional 3D room
 - `admin.html` — Admin analytics
 - `terms.html` and `privacy.html` — Project terms, data use and consent controls
 

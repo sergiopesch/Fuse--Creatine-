@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta
             name="description"
-            content="FUSE Research Lab World is a living agent simulation where scientist agents investigate coffee-compatible creatine formulation routes."
+            content="Follow a square creatine capsule from the press to the coffee cup in six simulated trials at the FUSE research lab."
         />
         <meta name="robots" content="noindex, nofollow" />
         <meta name="theme-color" content="#050505" />
@@ -16,7 +16,7 @@
         <title>Research Lab | FUSE Creatine</title>
         <link rel="canonical" href="https://fusecreatine.com/research-lab" />
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="preload" as="image" type="image/avif" href="/assets/lab/studio.avif" />
+        <link rel="modulepreload" href="/js/generated/bench.js" />
         <link rel="stylesheet" href="css/fonts.css" />
         <link rel="stylesheet" href="css/research-lab.css" />
         <script defer src="js/research-lab.js"></script>
@@ -49,6 +49,25 @@
                 >
                     <path d="M2 10v4m4-7v10m4-13v16m4-18v20m4-16v12m4-14v16m4-12v8m4-6v4" /></svg
                 ><span>Sound off</span>
+            </button>
+            <button
+                id="benchMenu"
+                type="button"
+                title="Lab notebook"
+                aria-label="Open lab notebook"
+                aria-haspopup="dialog"
+                hidden
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18" /></svg>
+            </button>
+            <button
+                type="button"
+                id="returnBench"
+                aria-label="Back to the bench"
+                title="Back to the bench"
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M4 12h17" /></svg>
+                <span>Bench</span>
             </button>
             <button type="button" id="fullscreenPlayback" disabled aria-label="Pause simulation">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -86,7 +105,55 @@
                 <span role="alert" id="errorMessage"></span>
                 <button class="control-button" type="button" id="retryWorld">Reconnect</button>
             </div>
-            <section class="game-stage" aria-label="Research simulation" id="labViewport">
+            <section id="benchStage" aria-label="Capsule simulation" hidden>
+                <div id="benchPhoto" aria-hidden="true"></div>
+                <div id="apparatus" aria-hidden="true">
+                    <div class="glass-shadow"></div>
+                    <img id="benchGlass" alt="" draggable="false" fetchpriority="high" />
+                    <canvas id="bench"></canvas>
+                    <div class="bench-scan"></div>
+                </div>
+                <div class="bench-copy">
+                    <div class="bench-meta">
+                        <span>Simulation</span>
+                        <span id="batchName">Reference cup</span>
+                    </div>
+                    <h2 id="benchHeading">The capsule test.</h2>
+                    <p id="benchStory">
+                        Can a square of creatine break up in coffee without leaving grit?
+                    </p>
+                    <button type="button" hidden id="benchResults" aria-haspopup="dialog">
+                        Compare the trials
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 12h16m-6-6 6 6-6 6" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="bench-timeline">
+                    <button type="button" id="benchPause" aria-label="Pause simulation" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path class="pause" d="M8 5v14M16 5v14" />
+                            <path class="play" d="M6 4l13 8-13 8z" />
+                        </svg>
+                    </button>
+                    <div class="time-track">
+                        <div class="trial-rail" aria-hidden="true"><div id="played"></div></div>
+                        <input
+                            type="range"
+                            min="0"
+                            max="365.5"
+                            step="0.5"
+                            value="0"
+                            id="benchProgress"
+                            aria-label="Experiment timeline"
+                            disabled
+                        />
+                        <output id="seekCaption" for="benchProgress" hidden></output>
+                    </div>
+                    <span id="benchTime">0:00</span>
+                </div>
+            </section>
+            <section hidden class="game-stage" aria-label="Research simulation" id="labViewport">
                 <div class="lab-world has-cover" id="labWorld">
                     <canvas id="labScene" aria-hidden="true"></canvas>
                     <img
@@ -439,6 +506,18 @@
                         Reset
                     </button>
                 </div>
+                <section id="roomEntry" class="lower-panel" hidden>
+                    <button id="exploreRoom" type="button" class="control-button">
+                        Explore the lab floor
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 19 19 5M6 5h13v13" />
+                        </svg>
+                    </button>
+                    <p>
+                        Walk between the instruments or follow a researcher. The interactive room
+                        loads when you enter.
+                    </p>
+                </section>
                 <p id="missionText"></p>
                 <section id="trialSheet" aria-label="Current trial"></section>
                 <p>
@@ -446,7 +525,7 @@
                     are simulated.
                 </p>
                 <strong id="evidenceGate">Awaiting data</strong>
-                <section class="lower-panel" aria-label="Lab views">
+                <section id="roomViews" class="lower-panel" aria-label="Lab views">
                     <div class="panel-title">
                         <span>Camera</span><strong id="viewStatus">Connecting</strong>
                     </div>
