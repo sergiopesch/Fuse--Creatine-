@@ -1,9 +1,27 @@
 const { AxeBuilder } = require('@axe-core/playwright');
-const { test, expect } = require('./site-fixture');
+const { test, expect, assetPath } = require('./site-fixture');
+
+test('homepage and lab serve the expected assets and cache policy', async ({ request }) => {
+    const built = process.env.FUSE_TEST_BUILD === '1';
+    for (const route of ['/', '/research-lab']) {
+        const page = await request.get(route);
+        expect(page.status()).toBe(200);
+        const script = (await page.text()).match(/<script[^>]+src="([^"]+)"/)?.[1];
+        const url = new URL(script, page.url());
+        expect(url.origin).toBe(new URL(page.url()).origin);
+        expect(url.pathname).toMatch(built ? /^\/static\/[a-f0-9]{20}\/js\// : /^\/js\//);
+        const response = await request.get(url.href);
+        expect(response.status()).toBe(200);
+        expect(response.headers()['cache-control']).toBe(
+            built ? 'public, max-age=31536000, immutable' : 'no-store'
+        );
+    }
+    expect((await request.get('/teams/developers/context.md')).status()).toBe(404);
+});
 
 test('first visit stays within 380 kB and defers the model and chat', async ({ page }) => {
     const requests = [];
-    page.on('request', request => requests.push(new URL(request.url()).pathname));
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const bytes = await page.evaluate(() =>
@@ -142,7 +160,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
             .map(file => [new URL(file.name).pathname, file.encodedBodySize])
     );
     expect(downloads).toHaveLength(1);
-    expect(downloads[0][0]).toBe('/assets/models/fuse.bin');
+    expect(assetPath(downloads[0][0])).toBe('/assets/models/fuse.bin');
     expect(downloads[0][1]).toBeGreaterThan(0);
     expect(downloads[0][1]).toBeLessThan(30000);
     const initial = await model.boundingBox();

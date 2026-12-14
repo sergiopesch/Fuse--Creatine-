@@ -21,4 +21,9 @@ test.afterEach(async ({ page }) => {
     expect(failuresByPage.get(page)).toEqual([]);
 });
 
-module.exports = { test, expect };
+// Compare resource budgets and lazy loading across development and hashed builds.
+function assetPath(pathname) {
+    return pathname.replace(/^\/static\/[a-f0-9]{20}\//, '/');
+}
+
+module.exports = { test, expect, assetPath };

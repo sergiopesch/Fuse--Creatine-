@@ -8,6 +8,10 @@ on:
         branches:
             - main
 
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
 permissions:
     contents: read
 
@@ -15,6 +19,7 @@ jobs:
     test:
         name: Lint, API, CLI and browser checks
         runs-on: ubuntu-latest
+        timeout-minutes: 15
 
         steps:
             - name: Checkout
@@ -35,5 +40,7 @@ jobs:
             - name: Install Chromium
               run: npx playwright install --with-deps chromium
 
-            - name: Check browser workflows
+            - name: Check browser workflows against the production build
+              env:
+                  FUSE_TEST_BUILD: '1'
               run: npm run test:browser

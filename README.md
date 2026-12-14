@@ -92,11 +92,11 @@ Optional analytics and saved dashboard preferences start off. Visitors can chang
 ```sh
 npm run ci
 npx playwright install chromium
-npm run test:browser
+FUSE_TEST_BUILD=1 npm run test:browser
 ```
 
 - `npm run ci` lints JavaScript, builds the six-page site, runs Jest, compiles TypeScript and tests CLI operations in temporary workspaces.
-- Browser checks start a separate server on port 3199. They cover desktop and mobile Chromium, keyboard interactions, signup retry, consent, lab state, sign-in gates, page width and automated axe checks. To reuse installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. CI uses one worker to avoid concurrent software rendering and annotates failed assertions on GitHub.
+- Browser checks start a separate server on port 3199. With `FUSE_TEST_BUILD=1` they serve the current `dist/site` from the build above, including versioned URLs and cache headers. Run `npm run test:browser` without that setting to check development files. They cover desktop and mobile Chromium, keyboard interactions, signup retry, consent, lab state, sign-in gates, page width and automated axe checks. To reuse installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. CI uses one worker to avoid concurrent software rendering and annotates failed assertions on GitHub.
 - `npm run test:integration` writes a persistent synthetic signup. Run it only against an isolated test store with `RUN_SIGNUP_INTEGRATION=1` and a matching test `ADMIN_TOKEN` of at least 32 characters. The default target is loopback on port 3000. Remote staging requires an HTTPS `BASE_URL` and explicit `--allow-remote`.
 
 ## Team CLI
@@ -115,6 +115,6 @@ Review `git status` before syncing. `sync --no-push` stages and commits all chan
 
 `npm run build` recreates `dist/site` from [the public file list](scripts/public-files.js). The same list controls local static serving. Team documents, task data, local environment files and server code stay outside this directory. Vercel bundles [API handlers](api/) separately and applies [routing, headers and schedules](vercel.json). The local Express adapter does not run scheduled jobs or reproduce serverless instance lifetimes.
 
-The homepage and lab share versioned graphics, fonts and controllers under `/static/`. Deploy the full build output together. Only these content-addressed URLs receive a year of browser caching. Verify the generated pages on a static server as well as the development server when editing URL handling.
+The homepage and lab share versioned graphics, fonts and controllers under `/static/`. Deploy the full build output together. Only these content-addressed URLs receive a year of browser caching. Use `node scripts/dev.js --built` after building to inspect the generated pages with the local API adapter. The production browser checks verify asset URLs and caching for the homepage and lab.
 
 The opening exchange and 42 steps cover six trials of seven stages each. A session cookie remembers the step across instances. Progress resets after 30 idle minutes or when the cookie is cleared. Visitor actions have no access to the scheduled research state. See [architecture](docs/architecture.md) for storage boundaries and [technical decisions](teams/developers/decisions.md) for the rationale.

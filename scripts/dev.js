@@ -5,8 +5,14 @@ const path = require('node:path');
 const config = require('../vercel.json');
 const { pages, directories, files } = require('./public-files');
 
-require('./graphics')();
-const root = path.resolve(__dirname, '..');
+const built = process.argv.includes('--built');
+const project = path.resolve(__dirname, '..');
+const root = built ? path.join(project, config.outputDirectory) : project;
+if (built) {
+    if (!fs.existsSync(path.join(root, 'static'))) throw new Error('Run npm run build first');
+} else {
+    require('./graphics')();
+}
 const app = express();
 const port = Number(process.env.PORT || 3000);
 app.disable('x-powered-by');
@@ -21,7 +27,7 @@ app.use((req, res, next) => {
             for (const { key, value } of rule.headers) res.set(key, value);
         }
     }
-    res.set('Cache-Control', 'no-store');
+    if (!built) res.set('Cache-Control', 'no-store');
     next();
 });
 
@@ -35,7 +41,7 @@ for (const page of pages) {
         res.sendFile(page + '.html', { root });
     });
 }
-for (const dir of directories) {
+for (const dir of built ? [...directories, 'static'] : directories) {
     app.use('/' + dir, express.static(path.join(root, dir), { index: false, redirect: false }));
 }
 for (const file of files) {
@@ -45,9 +51,9 @@ for (const file of files) {
 app.use('/api', express.json({ limit: '1mb' }), express.urlencoded({ extended: false }));
 const handlers = new Map(
     fs
-        .readdirSync(path.join(root, 'api'))
+        .readdirSync(path.join(project, 'api'))
         .filter(file => /^[a-z0-9-]+\.js$/.test(file))
-        .map(file => ['/api/' + file.slice(0, -3), path.join(root, 'api', file)])
+        .map(file => ['/api/' + file.slice(0, -3), path.join(project, 'api', file)])
 );
 const routes = new Map([...handlers.keys()].map(url => [url, url]));
 for (const { source, destination } of config.rewrites) routes.set(source, destination);

@@ -22,6 +22,8 @@ The browser checks budget 380 kB for initial reduced-motion homepage resources, 
 
 On a 390 × 844 screen at 3× density, use the medium glass, grip and square. Keep the three under 205 kB combined. Rebuild them with `npm run images -- --bench`. Check the full textures at desktop width and 3× density as well.
 
+CI tests the built site on port 3199. Reproduce with `npm run ci` followed by `FUSE_TEST_BUILD=1 npm run test:browser`. The default development server on port 3000 still serves source files with caching disabled.
+
 ## Active Work
 
 - [ ] Verify private Blob, Redis, provider responses, Resend delivery and passkey recovery in isolated staging

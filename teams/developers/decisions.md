@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Check the production site before release
+
+Run browser checks against the six pages built in the verification step. Load static files from the configured Vercel output directory and keep API handlers in the repository. Assert versioned script URLs and immutable cache headers, and check that private team files stay outside the public routes. Cancel superseded CI runs on the same ref and limit the job to 15 minutes.
+
 ## 2026-12-14 | Size the bench for high-density phones
 
 A 390 px wide screen at 3× density projects the glass across about 970 physical pixels. Use an intermediate 976 px glass, a matching grip and a 384 px Blender square. These three downloads fall from 427 kB to 195 kB. At 2× density and above, skip the extra 22% supersampling on each canvas axis. Keep the desktop originals for larger projected sizes.

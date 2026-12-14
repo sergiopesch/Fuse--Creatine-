@@ -1,11 +1,11 @@
-const { test, expect } = require('./site-fixture');
+const { test, expect, assetPath } = require('./site-fixture');
 
 const roomURL = '/research-lab?view=room';
 
 test('the live bench animates without loading the 3D room', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const requests = [];
-    page.on('request', request => requests.push(new URL(request.url()).pathname));
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
     await page.goto('/research-lab');
     const bench = page.locator('canvas#bench');
     await expect(bench).toBeVisible();
@@ -261,7 +261,7 @@ test('focus on a researcher, control the camera and switch to the map and back',
             .filter(file => /\.(bin|glb)$/.test(file.name))
             .map(file => [new URL(file.name).pathname, file.encodedBodySize])
     );
-    expect(loaded.map(([url]) => url).sort()).toEqual([
+    expect(loaded.map(([url]) => assetPath(url)).sort()).toEqual([
         '/assets/lab/team.bin',
         '/assets/models/fuse.bin',
     ]);
@@ -476,7 +476,7 @@ test('one sample carries through the seven stages and can be compared to its ref
 test('voices only load on demand and resume from the paused line', async ({ page }) => {
     const files = [];
     page.on('request', request => {
-        if (request.url().endsWith('.mp3')) files.push(new URL(request.url()).pathname);
+        if (request.url().endsWith('.mp3')) files.push(assetPath(new URL(request.url()).pathname));
     });
     await page.addInitScript(() => {
         window.voiceEvents = [];

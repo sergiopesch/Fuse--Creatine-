@@ -22,7 +22,10 @@ module.exports = defineConfig({
         { name: 'mobile', use: { viewport: { width: 390, height: 844 } } },
     ],
     webServer: {
-        command: 'node scripts/dev.js',
+        command:
+            process.env.FUSE_TEST_BUILD === '1'
+                ? 'node scripts/dev.js --built'
+                : 'node scripts/dev.js',
         url: baseURL,
         env: {
             PORT: '3199',
