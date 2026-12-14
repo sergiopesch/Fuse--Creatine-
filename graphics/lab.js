@@ -11,14 +11,38 @@ const { sin, cos } = Math;
 const HOME_YAW = 0.452;
 const HOME_PITCH = 0.081;
 const focusYaw = {
-    theo: 0.78,
-    mira: 0.72,
-    pipette: 0.32,
-    ava: -1.19,
-    nina: -1.06,
-    jules: 0.53,
-    max: 0.54,
+    theo: 0.46,
+    mira: 0.67,
+    pipette: 0.34,
+    ava: -0.72,
+    nina: 0.4,
+    jules: -0.78,
+    max: -0.52,
 };
+
+// A warm terminator around cheekbones, ears and the jaw. Approximate diffuse
+// wrap from the window in the existing material pass. Keep eye glints,
+// hair and lab coats on their own, unmodified BRDFs.
+function lightFaces(root) {
+    root.traverse(node => {
+        const material = node.material;
+        if (!material?.isMeshStandardMaterial || !material.name.endsWith(' complexion')) return;
+        material.customProgramCacheKey = () => 'fuse-complexion-1';
+        material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+                '#include <opaque_fragment>',
+                `#if NUM_DIR_LIGHTS > 0
+                    float sun = dot(normal, directionalLights[0].direction);
+                    float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+                    float wrap = 1.0 - smoothstep(0.0, 0.65, abs(sun + 0.07));
+                    vec3 bounce = diffuseColor.rgb * vec3(0.85, 0.36, 0.24);
+                    outgoingLight += bounce * (0.07 + 0.23 * wrap + 0.18 * edge * edge);
+                #endif
+                #include <opaque_fragment>`
+            );
+        };
+    });
+}
 
 export async function mountLab(canvas, labels, onLoss) {
     // A label-free mount is the homepage establishing shot. It never starts a
@@ -62,6 +86,7 @@ export async function mountLab(canvas, labels, onLoss) {
         throw error;
     }
     if (block) room.setBlock(block.scene);
+    lightFaces(gltf.scene);
     const ids = preview ? stationIds : labels.map(label => label.dataset.agent);
     const models = ids.map(id => gltf.scene.getObjectByName(id));
     if (models.some(node => !node)) {
@@ -92,12 +117,28 @@ export async function mountLab(canvas, labels, onLoss) {
     function mix(now) {
         if (now - lastMix < 75 || soundButton?.getAttribute('aria-pressed') !== 'true') return;
         lastMix = now;
-        source.set(0, 1.42, 0).applyMatrix4(camera.matrixWorldInverse);
+        source
+            .set(room.sound.x ?? 0, 1.42, room.sound.z ?? 0)
+            .applyMatrix4(camera.matrixWorldInverse);
         const distance = Math.max(0.01, source.length());
         const pan = clamp(source.x / distance, -0.92, 0.92);
         const level =
             room.sound.manual || (running && !motion.matches) ? Math.min(1, 1.86 / distance) : 0;
-        canvas.dispatchEvent(new CustomEvent('labmix', { detail: { pan, level, ...room.sound } }));
+        // Keep speech prominent in cuts. In Walk, attenuate and turn with the speaker.
+        const talker = team.find(agent => agent.id === frameCue?.speaker);
+        let voicePan = 0,
+            presence = 1;
+        if (talker) {
+            source.copy(talker.model.position);
+            source.y += talker.height - 0.14;
+            source.applyMatrix4(camera.matrixWorldInverse);
+            const d = Math.max(0.01, source.length());
+            voicePan = clamp(source.x / d, -0.93, 0.93) * (mode === 'walk' ? 0.8 : 0.28);
+            if (mode === 'walk') presence = clamp(2.25 / d, 0.22, 1);
+        }
+        canvas.dispatchEvent(
+            new CustomEvent('labmix', { detail: { pan, level, voicePan, presence, ...room.sound } })
+        );
     }
     let captured = null;
     const look = new THREE.Vector3();
@@ -167,8 +208,12 @@ export async function mountLab(canvas, labels, onLoss) {
         // Keep the lens on the aisle side of the worktop. At higher angles,
         // allow a wider sweep once the lens has cleared the instruments.
         const span = target ? 1.49 : lerp(0.918, 1.49, high);
-        const leftBench = target?.id === 'max' || target?.id === 'jules';
-        goal.yaw = clamp(yaw, leftBench ? lerp(-0.08, -span, high) : -span, span);
+        const nearWall = lerp(0.08, span, high);
+        goal.yaw = clamp(
+            yaw,
+            centered?.x < -3.6 ? -nearWall : -span,
+            centered?.x > 3.6 ? nearWall : span
+        );
         goal.pitch = pitch;
         goal.distance = centered ? detailSize : distance;
         goal.offset = centered ? lerp(0.079, 0.1, portrait) * (1 - 0.47 * close) : 0;
@@ -335,6 +380,15 @@ export async function mountLab(canvas, labels, onLoss) {
         if (cue) {
             const phase = cue.phase;
             frameCue.phase = phase;
+            if (cue.jaw) {
+                // The voice envelope is sampled at 25 Hz. Read it on the same
+                // clock as the shot, even on mute and when frames are dropped.
+                const pos = Math.min(cue.jaw.length - 1, phase * cue.duration * 25);
+                const i = Math.floor(pos);
+                frameCue.vocal =
+                    lerp(parseInt(cue.jaw[i], 16), parseInt(cue.jaw[i + 1] || '0', 16), pos - i) /
+                    15;
+            }
             frameCue.speaker = phase < 0.5 ? cue.from : cue.to;
             frameCue.listener = phase < 0.5 ? cue.to : cue.from;
             time = (cue.tick + (motion.matches ? 0 : phase)) * cue.duration;

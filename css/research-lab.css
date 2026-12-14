@@ -2164,7 +2164,7 @@ body:has(.has-scene) #stepOnce {
     background: radial-gradient(
         ellipse 92% 78% at 7% 42%,
         #0c0503ef 7%,
-        #100604a8 57%,
+        #100604bb 58%,
         transparent 100%
     );
 }
@@ -2634,4 +2634,217 @@ body:has(.has-scene) #stepOnce {
     #walk svg {
         display: none;
     }
+}
+
+/* One trial stays in view while the camera follows the capsule. */
+.trial-line,
+#trialNote {
+    grid-column: 1/-1;
+    line-height: 1.36;
+    margin: 0 0 0.76em;
+}
+.trial-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55em;
+    font-size: 0.92em;
+}
+#trialName {
+    font-weight: 550;
+    letter-spacing: -0.012em;
+    color: #ffb08d;
+}
+#change {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+#trialNote {
+    text-wrap: pretty;
+    font-size: 0.92em;
+    font-weight: 480;
+    color: #fff0e9;
+}
+.metrics strong {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.metrics div.highlight {
+    color: #ffb596;
+}
+.has-scene ~ .experiment .metrics div + div {
+    padding-left: 0.8em;
+}
+#sampleProtocol {
+    letter-spacing: -0.012em;
+    color: #ffbd9e;
+    font-variant-numeric: tabular-nums;
+}
+#trialSheet,
+#comparePanel {
+    background: #fff1dd09;
+    padding: 1em;
+    border-left: 2px solid var(--ember);
+    margin-top: 1.2em;
+}
+#trialSheet + p {
+    margin-top: 1em;
+    color: #decfc6;
+}
+#comparePanel .panel-title,
+#trialSheet .panel-title {
+    margin: 0 0 0.65em;
+}
+#comparePanel p,
+#trialSheet p {
+    margin: 0.7em 0 0;
+    line-height: 1.45;
+}
+#trialSheet p strong {
+    color: #ffa888;
+    margin-right: 0.2em;
+}
+.trial-path {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    list-style: none;
+    gap: 0.24em;
+    padding: 0;
+    margin: 1.35em 0;
+}
+.trial-path li {
+    border-top: 0.23em solid #fff3;
+    text-align: center;
+    padding-top: 0.62em;
+    font-size: 0.76em;
+    color: #efdfd5;
+}
+.trial-path .done {
+    border-color: var(--ember);
+}
+.trial-path .current {
+    border-color: #ff9b67;
+    color: #ffae89;
+    font-weight: 650;
+}
+.trial-comparison {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.35em;
+    margin: 1em 0;
+}
+.trial-comparison div {
+    border-top: 1px solid var(--line);
+    padding: 0.56em 0;
+}
+.trial-comparison span,
+.trial-comparison strong {
+    display: block;
+}
+.trial-comparison span {
+    font-size: 0.85em;
+}
+.trial-comparison span:last-child {
+    color: #ffb18b;
+}
+.trial-comparison strong {
+    font-size: 1.14em;
+    letter-spacing: -0.025em;
+}
+#dailyDiscoveryDetail button {
+    min-height: 36px;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+}
+#dailyDiscoveryDetail [aria-pressed='true'] {
+    color: #ffad83;
+}
+#dailyDiscoveryDetail tr:has([aria-pressed='true']) {
+    background: #ff682013;
+}
+#previewBatch {
+    margin-top: 1.1em;
+}
+.voice-pref {
+    display: flex;
+    align-items: center;
+    gap: 0.65em;
+    cursor: pointer;
+}
+.voice-pref input {
+    width: 1.1em;
+    height: 1.1em;
+    accent-color: var(--ember);
+}
+@media (max-width: 900px) {
+    .game-stage:has(.agent-focus:not([hidden])) :is(#trialNote, #trialLine) {
+        display: none;
+    }
+    #trialNote {
+        max-width: 24em;
+        font-size: 0.89em;
+    }
+}
+@media (max-width: 620px) {
+    .has-scene ~ .experiment .metrics div + div {
+        padding-left: 0.65em;
+    }
+    .has-scene ~ .experiment .metrics strong {
+        font-size: 1.38em;
+    }
+    #trialNote {
+        margin-bottom: 0.53em;
+    }
+    #inspect {
+        flex-wrap: wrap;
+        align-content: center;
+        justify-content: center;
+        gap: 0.12em;
+    }
+    .trial-path li {
+        font-size: clamp(9px, 2.48vw, 12px);
+    }
+    #trialSheet,
+    #comparePanel {
+        padding: 0.74em;
+    }
+}
+@media (max-height: 735px) and (orientation: portrait) {
+    .game-stage:not(:has(.agent-focus:not([hidden]))) .has-scene ~ .experiment .leader {
+        position: absolute;
+        right: 0;
+        top: 1.4em;
+        padding: 0;
+    }
+    .has-scene ~ .experiment .leader :is(span, img) {
+        display: none;
+    }
+    .has-scene ~ .experiment h2 {
+        max-width: 70%;
+    }
+    .has-scene ~ .experiment .metrics {
+        border-top: none;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    #trialNote {
+        display: none;
+    }
+}
+
+#closingActions {
+    display: flex;
+    align-items: center;
+    grid-column: 1 / -1;
+    gap: 1.4em;
+}
+#revisit {
+    padding: 0.66em 0.95em;
+    border-radius: 2em;
+    font-size: 0.9em;
+    color: #ffc9b5;
+    border: 1px solid #ff845d8c;
+    background: #190d07a8;
+}
+#revisit:hover {
+    background: #63280e;
 }

@@ -5,25 +5,16 @@
     const TICK_INTERVAL_MS = 8500;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    const metricLabels = {
-        dissolve: 'Dissolve',
-        taste: 'Taste',
-        mouthfeel: 'Texture',
-        dose: 'Dose',
-        heat: 'Heat',
-        make: 'Make',
-        claims: 'Claims',
-    };
-
-    const metricColors = {
-        dissolve: '#44d7b6',
-        taste: '#f5b56b',
-        mouthfeel: '#ffb1c5',
-        dose: '#ff3b30',
-        heat: '#d7ed69',
-        make: '#b890ff',
-        claims: '#8fb8ff',
-    };
+    const metricLabels = { dissolve: 'Speed', taste: 'Flavour', mouthfeel: 'Smoothness' };
+    const metricColors = { dissolve: '#44d7b6', taste: '#f5b56b', mouthfeel: '#b890ff' };
+    const steps = ['Brew', 'Press', 'Release', 'Mix', 'Analyse', 'Taste', 'Decide'];
+    const variables = { temperatureC: '°C', compressionKpa: ' kPa', stirRateRpm: ' rpm' };
+    const readings = [
+        ['seconds', 'Time', ' s', 4],
+        ['grit', 'Grit', '/100', 5],
+        ['taste', 'Taste', '/100', 6],
+    ];
+    let comparisonSelection = null;
 
     let scene;
     let loadingScene = false;
@@ -86,6 +77,8 @@
     }
 
     function setView(threeD) {
+        // The chamber action is only available with a loaded 3D scene.
+        renderedPanels.delete('results');
         const loading = threeD && !scene;
         const active = threeD && !loading;
         els.labWorld.classList.toggle('has-cover', loading);
@@ -168,15 +161,6 @@
         }
     }
 
-    const experiments = {
-        'Hot coffee disappearance run': 'Coffee dispersion',
-        'Tongue-cleanliness panel': 'Mouthfeel test',
-        'Carrier ratio screen': 'Mixing ratios',
-        'Dose integrity audit': 'Portion consistency',
-        'Claims boundary review': 'Evidence review',
-        'Pilot cube feasibility check': 'Block strength',
-        'FTO constrained taste screen': 'Flavour test',
-    };
     let following = false;
     let replayFrame = 0;
     let replayStart = 0;
@@ -205,6 +189,27 @@
         updateSelection();
         if (els.labWorld.classList.contains('has-scene')) scene.view('focus', lead.id);
     }
+    function referenceFor(batch) {
+        return state.data.batchResults.find(item => item.batchId === batch.comparisonBatchId);
+    }
+
+    function settingChange(trial, batch) {
+        const ref = referenceFor(batch);
+        if (trial.variable === 'repeat') return 'Repeat ' + ref.batchId;
+        if (!ref || !variables[trial.variable]) return 'B-400';
+        const key = trial.variable;
+        return ref[key] + ' → ' + batch[key] + variables[key];
+    }
+
+    function comparison(value, reference) {
+        const diff = Math.round((value - reference) * 10) / 10;
+        return diff > 0 ? '+' + diff : diff < 0 ? '−' + Math.abs(diff) : 'No change';
+    }
+
+    function showResult(batch, beat) {
+        return !!batch.decision || state.data.currentExperiment.trial.beat >= beat;
+    }
+
     function renderMonitor() {
         const { currentExperiment: test, batchResults, labClock, complete } = state.data;
         const batch = batchResults[0];
@@ -227,10 +232,39 @@
         );
         $('metrics').hidden = !batch;
         if (!batch) return;
-        $('readTime').textContent = batch.seconds + ' s';
-        $('readGrit').textContent = batch.grit + '/100';
-        $('readTaste').textContent = batch.taste + '/100';
-        $('batchId').textContent = batch.batchId;
+        const trial = test.trial;
+        $('trialLine').hidden = !trial.number;
+        setText($('trialName'), trial.name);
+        setText($('change'), settingChange(trial, batch));
+        const note =
+            trial.stage === 'brief' || trial.stage === 'brew' ? trial.question : trial.decision;
+        $('trialNote').hidden = !note;
+        setText($('trialNote'), note || '');
+        const settings = [
+            ['temperatureC', 'Brew'],
+            ['compressionKpa', 'Press'],
+            ['stirRateRpm', 'Stir'],
+        ];
+        readings.forEach(([field, label, unit, beat], i) => {
+            const [input, setting] = settings[i];
+            const ready = showResult(batch, beat);
+            const display = $('read' + label);
+            const target = display.parentElement;
+            target.classList.toggle(
+                'highlight',
+                trial.beat === beat || (!ready && trial.variable === input)
+            );
+            const before = referenceFor(batch);
+            const ref = ready && before ? comparison(batch[field], before[field]) : '';
+            target.title = ref ? ref + ' vs ' + before.batchId : '';
+            setText(
+                $(field === 'seconds' ? 'timeLabel' : field + 'Label'),
+                ready ? label : setting
+            );
+            setText(display, ready ? batch[field] + unit : batch[input] + variables[input]);
+        });
+        setText($('batchId'), batch.batchId);
+        setText($('inspectText'), trial.beat && trial.beat < 4 ? 'Preview' : 'Inspect batch');
         if (complete) fold(false);
     }
 
@@ -275,7 +309,7 @@
         $('replay').textContent = 'Pause';
         replayFrame = requestAnimationFrame(animateReplay);
     }
-    function inspect() {
+    function inspect(requested) {
         if (!scene || state.isBusy || benchOpen) return;
         const [current] = state.data.batchResults;
         if (!current) return;
@@ -294,25 +328,33 @@
             ...state.data.batchResults.map((batch, i) => new Option(batch.batchId, String(i)))
         );
         scene.view('sample');
-        chooseBatch(0);
+        const index = state.data.batchResults.findIndex(batch => batch.batchId === requested);
+        selector.selectedIndex = Math.max(0, index);
+        chooseBatch(selector.selectedIndex);
         $('replay').focus();
     }
     function chooseBatch(index) {
         stopReplay();
         const current = state.data.batchResults[index];
-        const previous = state.data.batchResults[index + 1];
+        const previous = referenceFor(current);
         $('sampleTime').max = current.seconds;
+        $('sampleProtocol').textContent = [
+            current.name,
+            current.temperatureC + '°C',
+            current.compressionKpa + ' kPa',
+            current.stirRateRpm + ' rpm',
+        ].join(' · ');
         const delta = previous ? Math.round(10 * (current.seconds - previous.seconds)) / 10 : 0;
-        $('comparisonText').textContent = previous
+        const change = previous
             ? (delta === 0
                   ? 'Same time as '
                   : Math.abs(delta) + ' s ' + (delta > 0 ? 'slower' : 'faster') + ' than ') +
-              previous.batchId +
-              ' · Grit ' +
-              current.grit +
-              ' · Taste ' +
-              current.taste
-            : 'Oldest batch · Grit ' + current.grit + ' · Taste ' + current.taste;
+              previous.batchId
+            : 'Reference cup';
+        $('comparisonText').textContent =
+            change +
+            (showResult(current, 5) ? ' · Grit ' + current.grit : '') +
+            (showResult(current, 6) ? ' · Taste ' + current.taste : '');
         seek(0);
         if (state.isRunning && !reducedMotion.matches) replay();
     }
@@ -346,7 +388,7 @@
             }
         };
         $('batchSelect').onchange = event => chooseBatch(Number(event.target.value));
-        $('inspect').onclick = inspect;
+        $('inspect').onclick = () => inspect();
         $('leaveBench').onclick = exitReplay;
         $('replay').onclick = replay;
         $('sampleTime').oninput = event => {
@@ -472,6 +514,15 @@
     }
 
     function bindNotebook() {
+        els.dailyDiscoveryDetail.addEventListener('click', event => {
+            const row = event.target.closest('button[data-row]');
+            if (!row) return;
+            const batch = state.data.batchResults[Number(row.dataset.row)];
+            comparisonSelection = batch.batchId;
+            for (const item of els.dailyDiscoveryDetail.querySelectorAll('button'))
+                item.setAttribute('aria-pressed', String(item === row));
+            renderComparison(batch);
+        });
         const notebook = els.labNotebook;
         const tabs = Array.from(notebook.querySelectorAll('[role="tab"]'));
         function activate(tab) {
@@ -624,9 +675,12 @@
         els.advanceWorld.disabled = els.resetWorld.disabled = state.isBusy || unavailable;
         if (complete) els.advanceWorld.disabled = true;
         els.retryWorld.disabled = state.isBusy;
-        els.fullscreenPlayback.disabled = els.toggleWorld.disabled =
-            benchOpen || unavailable || complete;
-        const action = complete ? 'Finished' : state.isRunning ? 'Pause' : 'Resume';
+        els.fullscreenPlayback.disabled = els.toggleWorld.disabled = benchOpen || unavailable;
+        const action = state.isRunning
+            ? 'Pause'
+            : complete && elapsed >= TICK_INTERVAL_MS
+              ? 'Replay ending'
+              : 'Resume';
         setText(els.toggleWorld, action);
         const mode = state.failed
             ? 'Disconnected'
@@ -639,10 +693,10 @@
                   : 'Running';
         setText(els.worldMode, mode);
         setText($('playbackText'), benchOpen ? 'Paused' : action);
-        const playback = complete
-            ? 'Simulation finished'
-            : benchOpen
-              ? 'Paused for batch replay'
+        const playback = benchOpen
+            ? 'Paused for batch replay'
+            : action === 'Replay ending'
+              ? 'Replay the ending'
               : action + ' simulation';
         if (els.fullscreenPlayback.title !== playback) {
             els.fullscreenPlayback.setAttribute('aria-label', playback);
@@ -675,7 +729,9 @@
             to,
             lead: test.leadAgentId,
             tick: data.labClock,
-            batch: test.batchId,
+            trial: test.trial,
+            batch: data.batchResults[0],
+            jaw: data.recording?.jaw,
             duration: TICK_INTERVAL_MS / 1000,
             get phase() {
                 return elapsedMs() / TICK_INTERVAL_MS;
@@ -693,7 +749,7 @@
         const line = conversation?.lines?.find(item => item.speakerId === cue.speaker);
         const speaker = cue && getAgent(cue.speaker);
         const listener = cue && getAgent(cue.listener);
-        const visible = line && speaker && listener && !state.data.complete && !state.failed;
+        const visible = line && speaker && listener && !state.failed;
         $('dialogue').hidden = !visible;
         if (!visible) return;
         const first = agent => agent.name.replace(/^Dr[.] /, '').split(' ')[0];
@@ -719,6 +775,18 @@
             );
         }
     }
+    function syncVoice(playing) {
+        els.labScene.dispatchEvent(
+            new CustomEvent('labvoice', {
+                detail: {
+                    id: state.data?.recording?.id,
+                    playing,
+                    position: () => elapsedMs() / 1000,
+                },
+            })
+        );
+    }
+
     function scheduleTick() {
         freezeClock();
         displayExchange();
@@ -731,15 +799,25 @@
             els.labWorld.classList.contains('has-cover') ||
             benchOpen ||
             els.resetDialog.open
-        )
+        ) {
+            syncVoice(false);
             return;
+        }
         startedAt = performance.now();
+        syncVoice(true);
         const half = TICK_INTERVAL_MS / 2;
         if (elapsed < half) {
             state.timer = setTimeout(scheduleTick, Math.ceil(half - elapsed));
         } else {
             state.timer = setTimeout(
-                () => requestState('tick'),
+                () => {
+                    if (!state.data.complete) return requestState('tick');
+                    freezeClock();
+                    elapsed = TICK_INTERVAL_MS;
+                    state.isRunning = false;
+                    updateControls();
+                    syncVoice(false);
+                },
                 Math.ceil(TICK_INTERVAL_MS - elapsed)
             );
         }
@@ -749,6 +827,7 @@
         if (state.isBusy) return;
         freezeClock();
         state.isBusy = true;
+        syncVoice(false);
         updateControls();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
@@ -771,7 +850,7 @@
             }
             state.data = payload.data;
             prepareCue(state.data);
-            if (state.data.complete) state.isRunning = false;
+            if (state.data.complete && read) state.isRunning = false;
             if (!getAgent(state.selectedAgentId)) state.selectedAgentId = state.data.agents[0].id;
             render();
             prepareScene();
@@ -797,8 +876,13 @@
             if (action === 'reset' && !state.failed) {
                 setFollowing(false);
                 els.agentFocus.hidden = true;
-                scene?.view('home');
-                if (els.labNotebook.open) els.advanceWorld.focus();
+                if (els.labNotebook.open) {
+                    scene?.view('home');
+                    els.advanceWorld.focus();
+                } else {
+                    scene?.view(reducedMotion.matches ? 'home' : 'tour');
+                    els.fullscreenPlayback.focus();
+                }
             }
             scheduleTick();
         }
@@ -959,6 +1043,7 @@
         els.hypothesisList.innerHTML = hypotheses
             .map((hypothesis, index) => {
                 const rows = Object.entries(metricLabels)
+                    .filter(([key]) => Number.isFinite(hypothesis.scores[key]))
                     .map(([key, label]) => {
                         const value = clamp(hypothesis.scores[key], 0, 100);
                         return `
@@ -1009,9 +1094,7 @@
                 jump.dataset.partner = other.id;
                 jump.textContent = 'View ' + other.name.replace(/^Dr[.] /, '').split(' ')[0];
             }
-            els.focusIntent.textContent = line
-                ? '“' + line.text + '”'
-                : experiments[agent.intent] || agent.intent;
+            els.focusIntent.textContent = line ? '“' + line.text + '”' : agent.intent;
             return;
         }
 
@@ -1099,7 +1182,7 @@
                             <div class="conversation-meta">
                                 <span>${escapeHtml(formatClock(conversation.createdTick))}</span>
                                 <span>${escapeHtml(from?.name || conversation.from)} → ${escapeHtml(to?.name || conversation.to)}</span>
-                                <span>${escapeHtml(hypothesis?.id || 'LAB')}</span>
+                                <span>${escapeHtml(hypothesis?.id || conversation.batchId || 'Lab')}</span>
                             </div>
                             <div class="conversation-lines">${lines}</div>
                         </article>
@@ -1241,19 +1324,74 @@
         `;
     }
 
+    function renderComparison(batch) {
+        const ref = referenceFor(batch);
+        const rows = readings
+            .map(([key, label, unit, beat]) => {
+                const ready = showResult(batch, beat);
+                const delta = ref && ready ? comparison(batch[key], ref[key]) : '';
+                return `<div><span>${label}</span>
+                <strong>${ready ? escapeHtml(batch[key]) + unit : 'Pending'}</strong>
+                <span>${delta}</span></div>`;
+            })
+            .join('');
+        $('comparePanel').innerHTML =
+            `<div class="panel-title"><strong>${escapeHtml(batch.name)}</strong>
+            <span>${escapeHtml(batch.batchId)}${ref ? ' vs ' + escapeHtml(ref.batchId) : ''}</span></div>
+            <p>${escapeHtml(batch.temperatureC)}°C · ${escapeHtml(batch.compressionKpa)} kPa · ${escapeHtml(batch.stirRateRpm)} rpm</p>
+            <div class="trial-comparison">${rows}</div>
+            <p>${escapeHtml(batch.decision || state.data.currentExperiment.trial.question)}</p>
+            ${onMap() || !scene ? '' : '<button id="previewBatch" type="button" class="control-button">Watch ' + escapeHtml(batch.batchId) + ' in the chamber</button>'}`;
+        $('previewBatch')?.addEventListener('click', () => {
+            if (state.isBusy) return;
+            els.labNotebook.close();
+            inspect(batch.batchId);
+        });
+    }
+
     function renderBatches() {
-        els.dailyDiscoveryDetail.innerHTML = (state.data.batchResults || [])
+        const batches = state.data.batchResults;
+        const selected = batches.find(b => b.batchId === comparisonSelection) || batches[0];
+        // A live trial can add a row while the visitor is using the keyboard.
+        const focused = document.activeElement;
+        const restoreBatch = els.dailyDiscoveryDetail.contains(focused)
+            ? focused.textContent
+            : null;
+        const restorePreview = focused?.id === 'previewBatch';
+        els.dailyDiscoveryDetail.innerHTML = batches
             .map(
-                batch => `
-                <tr>
-                    <th scope="row">${escapeHtml(batch.batchId)}</th>
-                    <td>${escapeHtml(batch.seconds)} s</td>
-                    <td>${escapeHtml(batch.grit)}</td>
-                    <td>${escapeHtml(batch.taste)}</td>
-                </tr>
-            `
+                (batch, i) => `
+            <tr><th scope="row"><button type="button" data-row="${i}" aria-pressed="${selected === batch}">${escapeHtml(batch.batchId)}</button></th>
+            ${readings.map(([key, , unit, beat]) => `<td>${showResult(batch, beat) ? escapeHtml(batch[key]) + (key === 'seconds' ? unit : '') : '—'}</td>`).join('')}</tr>
+        `
             )
             .join('');
+        renderComparison(selected);
+        const restore = restorePreview
+            ? $('previewBatch')
+            : restoreBatch &&
+              Array.from(els.dailyDiscoveryDetail.querySelectorAll('button')).find(
+                  button => button.textContent === restoreBatch
+              );
+        restore?.focus({ preventScroll: true });
+    }
+
+    function renderTrialSheet() {
+        const { trial } = state.data.currentExperiment;
+        const batch = state.data.batchResults[0];
+        const path = steps
+            .map(
+                (label, i) =>
+                    `<li class="${i + 1 === trial.beat ? 'current' : i < trial.beat ? 'done' : ''}">${label}</li>`
+            )
+            .join('');
+        $('trialSheet').innerHTML =
+            `<div class="panel-title"><strong>${escapeHtml(trial.name)} · ${escapeHtml(batch.batchId)}</strong>
+            <span>${trial.number ? 'Trial ' + trial.number + ' of 6' : 'Starting point'}</span></div>
+            <ol class="trial-path">${path}</ol>
+            <p>${escapeHtml(trial.question)}</p>
+            <p>${escapeHtml(trial.observation)}</p>
+            <p><strong>Next</strong> ${escapeHtml(trial.nextStep)}</p>`;
     }
 
     function leadingScore() {
@@ -1269,8 +1407,9 @@
         els.leadScore.textContent = leadingScore();
         els.labClock.textContent = formatClock(state.data.labClock);
         els.missionText.textContent = state.data.complete
-            ? 'Two simulated weeks complete. Review the results or reset to replay.'
-            : 'Compare simulated batches to find which blocks disperse quickly without changing the taste or texture of coffee.';
+            ? 'Compare the repeat with B-402, then check what still needs a physical test.'
+            : state.data.mission;
+        renderTrialSheet();
         els.experimentTitle.textContent = els.activeExperiment.textContent;
         els.progressText.textContent = progress + '%';
         els.experimentMeta.textContent = [station?.name, batch, 'Test progress ' + progress + '%']
@@ -1314,17 +1453,21 @@
 
     function render() {
         const current = state.data.currentExperiment || {};
-        setText(els.labDay, 'Day ' + (state.data.labDay ?? '—'));
+        const trial = current.trial;
+        setText(els.labDay, trial?.number ? 'Trial ' + trial.number + ' of 6' : 'Six trials');
         setText(
             els.activeExperiment,
             state.data.complete
-                ? 'Study complete'
-                : experiments[current.title] || current.title || 'No current experiment'
+                ? 'What we learned'
+                : current.trial?.stage === 'brief'
+                  ? 'The capsule test'
+                  : current.title || 'No current experiment'
         );
-        els.experimentLabel.hidden = !!state.data.complete;
+        els.experimentLabel.hidden = false;
         els.experimentReading.hidden = !!state.data.complete;
         els.completionLabel.hidden = !state.data.complete;
-        els.reviewResults.hidden = !state.data.complete;
+        $('closingActions').hidden = !state.data.complete;
+        if (!state.data.labClock) comparisonSelection = null;
         renderedPanels.clear();
         renderMonitor();
         renderRoster(els.agentRoster);
@@ -1409,10 +1552,12 @@
         els.advanceWorld.addEventListener('click', () => requestState('tick'));
         els.retryWorld.addEventListener('click', () => requestState());
         els.toggleWorld.addEventListener('click', () => {
+            if (state.data?.complete && elapsed >= TICK_INTERVAL_MS) elapsed = 0;
             state.isRunning = !state.isRunning;
             updateControls();
             scheduleTick();
         });
+        $('revisit').addEventListener('click', () => els.resetWorld.click());
         els.resetWorld.addEventListener('click', () => {
             els.resetDialog.returnValue = '';
             els.resetDialog.showModal();
@@ -1421,7 +1566,7 @@
         });
         els.resetDialog.addEventListener('close', () => {
             if (els.resetDialog.returnValue === 'reset') {
-                state.isRunning = false;
+                state.isRunning = !els.labNotebook.open && !reducedMotion.matches;
                 requestState('reset');
             } else {
                 updateControls();

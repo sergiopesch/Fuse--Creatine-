@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Follow the capsule through six trials
+
+The public lab starts with a reference and changes one variable per comparison before repeating the middle press. Display the settings until the corresponding readings arrive. Keep the chamber replay available as a preview. The final choice is a question for a physical test. The scripted visitor timeline and results stay separate from scheduled research.
+
+Seven facial controls per researcher and two per free glove increased the packed model total from 254,063 to 425,539 bytes. The browser test now caps both models at 430 kB. Cast dialogue is opt-in. The visitor downloads only the current and next exchange as audio. The recording envelope runs the mouth even without sound. Render the voices offline and review the generated files with the script. See [direction and sources](../../docs/lab-direction.md).
+
 ## 2026-12-14 | Synchronise the team, camera and apparatus
 
 Keep one clock per visitor and read its phase once per rendered frame. One server step still takes 8.5 seconds of active viewing. A local half-step changes speakers without writing progress. Pausing, inspecting a batch, hiding the tab or waiting for an update holds the clock. Derive actor routes, gestures, Director shots and the live chamber from that phase so they remain aligned when the rendering rate drops.

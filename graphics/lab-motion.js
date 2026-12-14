@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { angleDelta, envelope, positionAt } from './lab-blocking.js';
+import { createExpression, createContacts, pressing, reactionTo } from './lab-performance.js';
+import { angleDelta, cycleTime, envelope, positionAt } from './lab-blocking.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const { sin, cos, PI } = Math;
@@ -131,26 +132,62 @@ function makeTablet(robot) {
     badge.position.z = -0.0096;
     badge.rotation.y = PI;
     group.add(badge);
+    // Draw the actual procedure and batch settings on the instrument. Only
+    // the playhead moves between steps, keeping texture uploads off the loop.
+    const panel = document.createElement('canvas');
+    panel.width = 448;
+    panel.height = 240;
+    const readout = panel.getContext('2d');
+    const texture = new THREE.CanvasTexture(panel);
+    texture.colorSpace = THREE.SRGBColorSpace;
     const display = new THREE.Mesh(
         new THREE.PlaneGeometry(width - 0.025, height - 0.025),
-        new THREE.MeshBasicMaterial({ color: 0x28405a })
+        new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
     );
     display.position.z = 0.0103;
     group.add(display);
-    const bars = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.016, 1, 0.002),
-        new THREE.MeshBasicMaterial({ color: 0x82e2dd }),
-        9
+    const progress = new THREE.Mesh(
+        new THREE.PlaneGeometry(width - 0.07, 0.008),
+        new THREE.MeshBasicMaterial({ color: 0xff6541, toneMapped: false })
     );
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < 9; i++) {
-        const h = 0.022 + 0.048 * sin(i * 0.7) ** 2 + i * 0.005;
-        bars.setMatrixAt(
-            i,
-            m.makeScale(1, h, 1).setPosition((i - 4) * 0.028, -0.062 + h / 2, 0.012)
-        );
-    }
-    group.add(bars);
+    progress.position.set(0, -height * 0.34, 0.0109);
+    group.add(progress);
+    let previous;
+    group.userData.update = cue => {
+        const stage = cue?.trial?.stage ?? 'brief';
+        const batch = cue?.batch;
+        const value = batch?.batchId ?? 'FUSE';
+        const key = value + stage;
+        const amount = cue?.phase ?? 0;
+        progress.scale.x = Math.max(0.001, amount);
+        progress.position.x = ((width - 0.07) * (amount - 1)) / 2;
+        if (key === previous) return;
+        previous = key;
+        readout.fillStyle = '#15171b';
+        readout.fillRect(0, 0, 448, 240);
+        readout.fillStyle = '#ff7548';
+        readout.font = 'bold 28px monospace';
+        readout.fillText(value + '   /   ' + (robot ? 'RAIL' : 'FORMULATION'), 32, 52);
+        readout.fillStyle = '#fff9ea';
+        readout.font = 'bold 67px sans-serif';
+        readout.fillText(stage.toUpperCase(), 30, 127);
+        readout.font = 'bold 25px monospace';
+        readout.fillStyle = '#bba79a';
+        const label =
+            batch?.grit !== undefined && (stage === 'brief' || stage === 'decide')
+                ? `${batch.seconds} s   GRIT ${batch.grit}   TASTE ${batch.taste}`
+                : batch?.temperatureC !== undefined
+                  ? batch.temperatureC +
+                    '°C   ' +
+                    batch.stirRateRpm +
+                    ' RPM   ' +
+                    batch.compressionKpa +
+                    ' kPa'
+                  : 'SIMULATION';
+        readout.fillText(label, 32, 176, 380);
+        texture.needsUpdate = true;
+    };
+    group.userData.update();
     return group;
 }
 
@@ -259,10 +296,7 @@ export function createScientist(model, room, id, index) {
             spine.add(part);
         }
     }
-    let jaw;
-    joints.head.traverse(part => {
-        if (part.morphTargetInfluences?.length) jaw = part.morphTargetInfluences;
-    });
+    const expression = createExpression(id, joints);
     model.traverse(part => {
         if (part.isMesh) part.receiveShadow = true;
     });
@@ -271,6 +305,7 @@ export function createScientist(model, room, id, index) {
     if (vessel) model.add(vessel);
     const tablet = holding ? makeTablet(robot) : null;
     if (tablet) model.add(tablet);
+    const contacts = createContacts(model, id, spine, joints, vessel);
     const palmLocal = new THREE.Vector3();
     const forearms = [joints.forearmL, joints.forearmR];
 
@@ -279,7 +314,31 @@ export function createScientist(model, room, id, index) {
         courier = {};
     function pose(time, speaking, active, attention, viewer, cue, visitor) {
         const t = time + phase;
-        const breath = sin(time * 1.53 + phase);
+        const breath = sin(time * (1.32 + 0.053 * index) + phase);
+        const cycle = cycleTime(time);
+        const stage = cue?.trial?.stage;
+        const beatTime = cue?.phase ?? 0;
+        const trigger = pressing(id, stage, beatTime);
+        const taste = stage === 'taste';
+        const sip = taste && id === 'ava' ? envelope(beatTime, 0.51, 0.675, 0.774, 0.935) : 0;
+        const collect =
+            id === 'ava'
+                ? envelope(cycle, 4.52, 4.61, 4.72, 4.76) + envelope(cycle, 6.39, 6.46, 6.54, 6.65)
+                : 0;
+        const examining =
+            stage === 'analyse' && (id === 'max' || id === 'jules')
+                ? envelope(beatTime, 0.51, 0.64, 0.86, 0.98)
+                : 0;
+        const delivering =
+            (stage === 'release' || stage === 'mix') && robot
+                ? envelope(beatTime, 0.05, 0.21, 0.67, 0.94)
+                : 0;
+        const deciding =
+            stage === 'decide' && (id === 'mira' || id === 'nina')
+                ? envelope(beatTime, 0.27, 0.4, 0.715, 0.8)
+                : 0;
+        const operating = Math.max(trigger, collect, sip, examining, delivering, deciding);
+
         const { x, z, yaw, partner, walk, meeting } = positionAt(id, time, mark);
         model.position.set(x, 0.003, z);
         const swing = robot ? 0 : setStride(model, joints, mark);
@@ -302,21 +361,32 @@ export function createScientist(model, room, id, index) {
         // the object rise before the second worker points to the reading.
         const sampleTime = time + inspectionOffset;
         const show = smoothstep(cos(0.98 * sampleTime - 1.06), -0.59, 0.8);
-        const inspect = meeting * (1 - remote) * show;
+        const reading =
+            id === 'mira' && (stage === 'mix' || stage === 'press')
+                ? envelope(beatTime, 0, 0.19, 0.56, 0.83)
+                : 0;
+        const inspect = Math.max(
+            meeting * (1 - remote) * show * (1 - operating),
+            examining,
+            reading,
+            deciding
+        );
+
         const check = smoothstep(cos(t * 0.82), -0.12, 0.84);
         const gesture = envelope(line, 0.08, 0.25, 0.46, 0.73);
         const present =
-            still * (0.25 * check + 0.4 * reply + 0.35 * inspect + (active ? 0.06 * sentence : 0));
-        const glance = attention * still;
+            still *
+            (0.25 * check +
+                0.4 * reply +
+                0.35 * inspect +
+                0.55 * delivering +
+                (active ? 0.06 * sentence : 0));
+        const glance = attention * still * (1 - operating);
         const lift = sampling
-            ? still * Math.max(0.88 * inspect, 0.76 * reply, 0.52 * check) * (1 - 0.66 * glance)
+            ? still *
+              Math.max(0.88 * inspect, 0.76 * reply, 0.52 * check, examining, taste ? 0.68 : 0) *
+              (1 - 0.66 * glance)
             : 0;
-        if (jaw) {
-            // A few short open vowels with intervening closed consonants.
-            const vowels =
-                0.4 + 0.32 * sin(23 * t) + 0.16 * cos(36 * t + phase) + 0.11 * sin(t * 13);
-            jaw[0] = reply * clamp(vowels, 0, 1) * smoothstep(sin(8.9 * t), -1.05, -0.48);
-        }
         const beat = (t + 0.31 * sin(0.6 * t)) % (3.8 + index * 0.13);
         const blink = smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23));
         if (robot) {
@@ -349,7 +419,7 @@ export function createScientist(model, room, id, index) {
         }
         // Acknowledge a visitor in front of the bench between tasks. Taper
         // attention at the edge of the field of view to avoid abrupt turns.
-        if (visitor && !inPair) {
+        if (visitor && !inPair && !operating) {
             const range = Math.hypot(visitor.x - x, visitor.z - z);
             const angle = angleDelta(Math.atan2(visitor.x - x, visitor.z - z), mark.facing);
             const notice =
@@ -360,13 +430,41 @@ export function createScientist(model, room, id, index) {
             turn = lerp(turn, angle, notice);
             focus = Math.max(focus, notice);
         }
-        const orient = still * (1 - 0.86 * inspect * (1 - delivery)) * (1 - glance);
+        const orient =
+            still *
+            (1 - 0.86 * inspect * (1 - delivery)) *
+            (1 - glance) *
+            (1 - Math.max(trigger, collect, delivering));
+        // Keep the eyes on the speaker between short looks at the equipment.
+        const vocal = cue?.vocal === undefined ? undefined : speaker ? cue.vocal : 0;
+        expression.speak(
+            t,
+            reply,
+            vocal,
+            listen,
+            blink,
+            turn,
+            Math.max(inspect, trigger, collect),
+            sip,
+            glance,
+            inPair ? reactionTo(cue) : 0
+        );
         const pivot = clamp(turn * (robot ? 0.26 : 0.64), -1.52, 1.52) * orient;
         const toward = lookOffset(viewer, mark.facing + pivot);
         model.rotation.y = yaw + pivot + 0.58 * toward * glance + 0.016 * breath * still;
-        spine.rotation.x = still * (0.033 + 0.102 * inspect + 0.05 * delivery + 0.009 * breath);
+        spine.rotation.x =
+            still *
+            (0.033 +
+                0.102 * inspect +
+                0.05 * delivery +
+                0.009 * breath +
+                0.11 * trigger +
+                0.086 * collect -
+                0.037 * sip);
         spine.rotation.y = turn * 0.105 * orient + 0.042 * sin(t * 0.82) * still + 0.22 * swing;
-        spine.rotation.z = 0.016 * sin(t * 0.6) + still * 0.022 * reply;
+        spine.rotation.z =
+            0.016 * sin(t * 0.6) + still * (0.022 * reply + 0.05 * sip - 0.04 * trigger);
+        const working = Math.max(trigger, collect, delivering);
         const nod =
             Math.max(0, sin(t * 2.76)) ** 5 * (0.025 + 0.058 * reply) +
             listen * 0.14 * envelope(line, 0.55, 0.65, 0.675, 0.805);
@@ -377,8 +475,14 @@ export function createScientist(model, room, id, index) {
               0.5 * delivery;
         const head = clamp(turn * 0.42 + 0.15 * sin(0.74 * t) * (1 - focus), -0.84, 0.84);
         joints.head.rotation.set(
-            lerp(still * tilt, 0.02, glance) + nod + 0.018 * breath,
-            lerp(still * head * (1 - 0.72 * inspect), clamp(0.37 * toward, -0.75, 0.75), glance),
+            lerp(lerp(still * tilt, robot ? -0.19 : 0.36, working), -0.11, sip) * (1 - glance) +
+                0.02 * glance +
+                (1 - sip) * (nod + 0.018 * breath),
+            lerp(
+                lerp(still * head * (1 - 0.72 * inspect), 0.078, working) * (1 - 0.9 * sip),
+                clamp(0.37 * toward, -0.75, 0.75),
+                glance
+            ),
             0.035 * sin(0.96 * t) + 0.032 * listen
         );
         for (let sign = -1; sign <= 1; sign += 2) {
@@ -390,20 +494,26 @@ export function createScientist(model, room, id, index) {
                 shoulder = (robot ? -0.58 : -0.29) + 0.035 * breath - 0.13 * present;
                 elbow = (robot ? -0.63 : -1.1) + 0.044 * sin(0.61 * t) - 0.21 * present;
                 yaw = -sign * (robot ? 0.22 : 0.186);
-            } else if (sampling && sign < 0) {
+            } else if (id === 'jules' && sign < 0) {
                 shoulder = -0.28 - 0.19 * lift;
                 elbow = -1.06 - 0.84 * lift;
                 yaw = 0.24 + 0.35 * lift;
             } else {
                 const discuss = Math.max(meeting, conversation);
                 const tap = still * Math.max(0, sin(t * 2.1 + sign)) ** 8;
-                const explain = reply * gesture * (sign > 0 ? 0.52 : 1);
-                const point =
+                const explain = reply * gesture * (sign > 0 ? 0.52 : 1 - 0.81 * inspect);
+                const indicating =
                     sign > 0 && !sampling
                         ? inspect *
                           smoothstep(sin(sampleTime * 1.65 - 0.48), -0.25, 0.74) *
                           (1 - glance)
                         : 0;
+                const point = Math.max(indicating, sign === 1 ? deciding : 0);
+                expression.grip(
+                    sign,
+                    Math.max(point, sign === 1 ? trigger : 0, 0.6 * explain),
+                    0.26 + 0.21 * work + 0.19 * walk
+                );
                 shoulder = lerp(-0.24 - 0.36 * work - 0.13 * tap, -0.063 - 0.39 * explain, discuss);
                 elbow = lerp(
                     -0.77 - 0.22 * check + 0.1 * sin(t * 2.64 + sign),
@@ -411,22 +521,46 @@ export function createScientist(model, room, id, index) {
                     discuss
                 );
                 yaw = -sign * (0.095 + 0.21 * work);
-                shoulder = lerp(shoulder, pair ? -0.87 : -0.64, point);
-                elbow = lerp(elbow, pair ? -0.65 : -1.05, point);
+                // Keep the pointing hand on the near side of the tablet
+                // between briefings. Only the cue below crosses that gap.
+                shoulder = lerp(shoulder, pair ? -0.52 : -0.64, point);
+                elbow = lerp(elbow, pair ? -0.96 : -1.05, point);
                 yaw = lerp(yaw, -0.13 + 0.064 * sin(sampleTime * 4.2), point);
+                // Tuck the opposite arm while lifting the cup.
+                if (id === 'ava' && sign > 0) {
+                    const clear =
+                        envelope(cycle, 4.42, 4.59, 4.77, 4.87) +
+                        envelope(cycle, 6.28, 6.39, 6.64, 6.83);
+                    shoulder = lerp(shoulder, -0.12, clear);
+                    elbow = lerp(elbow, -0.67, clear);
+                }
+                if (id === 'ava' && sign < 0) {
+                    shoulder = -0.086 + 0.042 * breath;
+                    elbow = -0.27 - 1.07 * envelope(cycle, 4.45, 4.56, 6.66, 6.76);
+                    yaw = 0.13;
+                }
             }
             const free = !holding && (!sampling || sign > 0);
             const blend = free ? walk + glance * 0.45 : 0;
-            upper.rotation.x = lerp(shoulder, sign * 0.74 * swing, blend);
-            lower.rotation.order = 'YXZ';
-            lower.rotation.set(lerp(elbow, -0.18, blend), yaw * (1 - blend), 0);
+            // Solve contact from the neutral roll, even after a reverse seek.
+            upper.rotation.set(lerp(shoulder, sign * 0.74 * swing, blend), 0, 0);
+            lower.rotation.set(lerp(elbow, -0.18, blend), yaw * (1 - blend), 0, 'YXZ');
         }
-        if (vessel) {
-            const grip = palmLocal.set(id === 'ava' ? 0.05 : 0.017, -0.353, 0.12);
+        contacts.trigger(trigger, beatTime);
+        if (id === 'theo' && stage === 'brief') {
+            contacts.indicate(
+                beatTime,
+                envelope(beatTime, 0.045, 0.114, 0.195, 0.262) * (1 - glance)
+            );
+        }
+        if (id === 'ava') contacts.cup(cycle, sip, lift);
+        if (id === 'jules') {
+            const grip = palmLocal.set(0.017, -0.353, 0.13);
             vessel.position.copy(model.worldToLocal(joints.forearmR.localToWorld(grip)));
-            if (id === 'jules') vessel.rotation.z = 0.31 * lift * sin(2.3 * t);
+            vessel.rotation.z = 0.31 * lift * sin(2.3 * t);
         }
         if (tablet) {
+            tablet.userData.update(cue);
             // Centre the device between the moving hand joints.
             tablet.position.set(0, 0, 0);
             for (const arm of forearms) {

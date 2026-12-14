@@ -11,6 +11,9 @@
     const counter = document.getElementById('stepCount');
     const key = 'fuse.sound';
     let audio, master, reflection, current, suspendTimer;
+    let dialogue, voiceLevel, track, speaking, voicePan;
+    let voiceEnabled = true;
+    const recordings = new Map();
     let enabled = false;
     let noise, water, flow, placement;
     let frame = 0;
@@ -30,7 +33,10 @@
     // the chord on small phone speakers. Everything shares the same fade.
     function build() {
         audio = new AudioContext({ latencyHint: 'playback' });
-        audio.onstatechange = indicate;
+        audio.onstatechange = () => {
+            indicate();
+            syncVoice();
+        };
         master = audio.createGain();
         master.gain.value = 0;
         master.connect(audio.destination);
@@ -74,6 +80,13 @@
         level.gain.value = 0.16;
         air.connect(current).connect(level).connect(master);
         if (counter) {
+            voiceLevel = audio.createGain();
+            voiceLevel.gain.value = 1.72;
+            voicePan = audio.createStereoPanner();
+            voiceLevel.connect(voicePan).connect(master);
+            const room = audio.createGain();
+            room.gain.value = 0.29;
+            voicePan.connect(room).connect(reflection);
             noise = air.buffer;
             placement = audio.createStereoPanner();
             flow = audio.createGain();
@@ -141,19 +154,108 @@
         }
     }
 
+    // Only the active scene and its successor need decoding. The screenplay
+    // and all performances are local. A delayed file never delays a step.
+    function loadRecording(id) {
+        if (!recordings.has(id)) {
+            const file = fetch('/assets/lab/voices/' + id + '.mp3')
+                .then(response => {
+                    if (!response.ok) throw new Error('Voice unavailable');
+                    return response.arrayBuffer();
+                })
+                .then(bytes => audio.decodeAudioData(bytes))
+                .catch(() => {
+                    recordings.delete(id);
+                    return null;
+                });
+            recordings.set(id, file);
+        }
+        return recordings.get(id);
+    }
+    function silence() {
+        if (!speaking) return;
+        const now = audio.currentTime;
+        speaking.volume.gain.setTargetAtTime(0, now, 0.009);
+        speaking.source.stop(now + 0.045);
+        speaking = null;
+    }
+    async function syncVoice() {
+        if (!counter) return;
+        const id = dialogue?.id;
+        if (
+            !enabled ||
+            !voiceEnabled ||
+            audio?.state !== 'running' ||
+            document.hidden ||
+            !dialogue?.playing ||
+            !Number.isInteger(id) ||
+            id < 0 ||
+            id > 42
+        ) {
+            track = null;
+            silence();
+            return;
+        }
+        if (track === id) return;
+        silence();
+        track = id;
+        for (const key of recordings.keys()) {
+            if (key !== id && key !== id + 1) recordings.delete(key);
+        }
+        const buffer = await loadRecording(id);
+        if (track !== id || !buffer || speaking) return;
+        const offset = dialogue.position();
+        if (offset >= buffer.duration) return;
+        const source = audio.createBufferSource();
+        source.buffer = buffer;
+        const volume = audio.createGain();
+        volume.gain.value = 0;
+        volume.gain.setTargetAtTime(1, audio.currentTime, 0.022);
+        source.connect(volume).connect(voiceLevel);
+        source.start(0, offset);
+        speaking = { source, volume };
+        if (id < 42) loadRecording(id + 1);
+    }
     if (counter) {
         const canvas = document.getElementById('labScene');
         const audible = () => enabled && !document.hidden && audio?.state === 'running';
-        let immersed = false;
+        canvas.addEventListener('labvoice', e => {
+            dialogue = e.detail;
+            syncVoice();
+        });
+        const voices = document.getElementById('voices');
+        voices.addEventListener('change', () => {
+            voiceEnabled = voices.checked;
+            syncVoice();
+        });
+        let immersed = false,
+            latched = false,
+            reading = false;
         canvas.addEventListener('labmix', ({ detail }) => {
             if (!audible()) return;
-            const { pan, level, inlet, stir, impact } = detail;
+            const {
+                pan,
+                level,
+                inlet,
+                stir,
+                impact,
+                press = 0,
+                scan = 0,
+                presence,
+                voicePan: facing,
+            } = detail;
+            voicePan.pan.setTargetAtTime(facing, audio.currentTime, 0.103);
+            voiceLevel.gain.setTargetAtTime(1.72 * presence, audio.currentTime, 0.145);
+            if (level && press > 0.72 && !latched) strike(129, false, pan, level * 1.55);
+            if (level && scan > 0.55 && !reading) strike(812, false, pan, level * 0.64);
+            latched = press > 0.72;
+            reading = scan > 0.55;
             const now = audio.currentTime;
             placement.pan.setTargetAtTime(pan, now, 0.06);
             water.frequency.setTargetAtTime(420 + 1170 * inlet + 570 * impact, now, 0.06);
             flow.gain.cancelScheduledValues(now);
             flow.gain.setTargetAtTime(
-                level * (0.27 * inlet + 0.135 * stir + 0.2 * impact),
+                level * (0.22 * inlet + 0.11 * stir + 0.16 * impact + 0.09 * press),
                 now,
                 0.05
             );
@@ -211,6 +313,7 @@
             else suspendTimer = setTimeout(() => audio.suspend(), 120);
         }
         indicate();
+        syncVoice();
     }
     button.addEventListener('click', () => {
         enabled = button.getAttribute('aria-pressed') !== 'true';

@@ -27,11 +27,13 @@ Scroll in either direction to follow the block through coffee, study the three r
 
 Scroll down the homepage to follow a single 3D block from a red-lit espresso wave to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
 
-Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. The **Director** camera follows the conversation from the team to the equipment they discuss. The two speakers’ names in the captions are shortcuts to their close-ups. Drag or zoom to take over the camera. Select **Sound off** to enable the ambient soundtrack, directional coffee sounds and footsteps for this tab.
+Choose [Enter the lab](http://127.0.0.1:3000/research-lab) in the lab section. On capable devices the scroll already moves the camera through the room. The room fills the screen, with London at sunset beyond the windows. The **Director** camera follows the conversation from the team to the equipment they discuss. The two speakers’ names in the captions are shortcuts to their close-ups. Drag or zoom to take over the camera. Select **Sound off** to hear the team, the press, the stirrer and footsteps for this tab. Uncheck **Character voices** under **Lab notebook → Overview** to keep the room sounds alone.
+
+The team is trying to make a square creatine capsule break up quickly without leaving grit in coffee. Start with the reference cup, then follow six trials. In the first, easing the press makes the square break up sooner. Watch what the reader finds in the swirl and how that changes the next square. The measurements and characters are fictional.
 
 Select **Walk** to explore at eye level. Use WASD or the on-screen stick to move, then drag to look around. The arrow keys also move and turn. Centre the dot on a researcher or the sample chamber and press **E** or tap the prompt. **Escape** returns to your spot on the floor, then exits Walk. You can explore while the simulation is paused.
 
-Use **Follow** to stay with the experiment lead through a handover. **Inspect batch** lets you replay a simulated result or scrub through the release and dispersion. Open **Lab notebook** for the full exchanges and results.
+Use **Follow** to stay with the experiment lead through a handover. **Inspect batch** lets you replay a simulated result or scrub through the release and dispersion. Open **Lab notebook → Results** and choose a batch to compare it to the cup the team tested it against. After the last exchange choose **Start over** to return to the reference cup. See [directing the lab](docs/lab-direction.md) for the animation references, voice process and review checklist.
 
 Use **2D map** to pick a researcher while the room loads. Switch back with **3D lab**. With a camera control focused, the left and right arrows orbit, up and down zoom, and Home recentres the view.
 
@@ -98,4 +100,4 @@ Review `git status` before syncing. `sync --no-push` stages and commits all chan
 
 The homepage and lab share versioned graphics, fonts and controllers under `/static/`. Deploy the full build output together. Only these content-addressed URLs receive a year of browser caching. Verify the generated pages on a static server as well as the development server when editing URL handling.
 
-Each simulation covers 42 steps over two virtual weeks. A session cookie remembers the step across instances. Progress resets after 30 idle minutes or when the cookie is cleared. Visitor actions have no access to the scheduled research state. See [architecture](docs/architecture.md) for storage boundaries and [technical decisions](teams/developers/decisions.md) for the rationale.
+The opening exchange and 42 steps cover six trials of seven stages each. A session cookie remembers the step across instances. Progress resets after 30 idle minutes or when the cookie is cleared. Visitor actions have no access to the scheduled research state. See [architecture](docs/architecture.md) for storage boundaries and [technical decisions](teams/developers/decisions.md) for the rationale.

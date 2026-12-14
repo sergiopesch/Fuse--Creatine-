@@ -10,7 +10,7 @@ The local Node 24 build includes the research website, a public simulation and p
 
 One 3D block follows the homepage scroll from the espresso wave through the powder close-up and into coffee. The espresso surface and three macro scenes now connect the block to the lab. Keep the illustrated sequence usable with reduced motion or without WebGL 2. Use the wind icon to change the motion setting at any point. **Enter the lab** leads to `/research-lab`, where the full-screen scene, agent close-ups, 2D map and **Lab notebook** share one visitor simulation.
 
-The Director camera, 3D team, captions and chamber share an 8.5-second clock. Each simulated exchange has two speakers and one batch. Keep the dialogue in `api/_lib/research-lab-dialogue.js` tied to the simulation’s readings. The optional soundtrack uses the same valve, impact and stirring values as the chamber. The team and block together use 254,063 bytes in the packed files.
+The Director camera, 3D team, captions and chamber share an 8.5-second clock. Each simulated exchange has two speakers and one batch. The public lab follows one reference and six capsule trials with seven stages each. Keep the readings, dialogue and decisions in `api/_lib/visitor-research-script.js` together. Changes to lines require new voice files and jaw envelopes using [the authoring instructions](../../docs/lab-direction.md). The optional soundtrack follows the press, release, stirrer and optical reader. The team and block together use 425,539 bytes in the packed files.
 
 **Walk** puts the visitor at eye level. Validate touch and keyboard movement, proximity captions, the chamber and agent prompts, and returning to the same position after inspection. Changes to bench geometry or team routes need matching checks in `graphics/lab-walk.js` and `graphics/lab-blocking.js`.
 
@@ -22,7 +22,7 @@ Both scenes share a locally bundled Three.js runtime. After editing `graphics/*.
 
 The team and map work during 3D startup. The map remains open if the room finishes loading in the background. Use the map control on the main screen or in the notebook. The live route starts the experiment, while the homepage may warm static interface files on focus or hover. Test both pages together when changing the content-versioned paths in the production build.
 
-The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 260 kB for both lab models combined. After changing source artwork, regenerate the delivery images with `npm run images`.
+The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 430 kB for both lab models combined. After changing source artwork, regenerate the delivery images with `npm run images`.
 
 ## Active Work
 

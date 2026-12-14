@@ -1,0 +1,336 @@
+// One reference and six scripted trials for the public lab. The readings are
+// fictional, never measurements or inputs to the private research workspace.
+// Each scene contains the lead's line, the reply and a note for the notebook.
+const trials = [
+    {
+        name: 'Reference',
+        variable: 'reference',
+        comparisonBatchId: null,
+        temperatureC: 78,
+        stirRateRpm: 580,
+        compressionKpa: 22,
+        seconds: 7.6,
+        grit: 39,
+        taste: 78,
+        question: 'Can our square creatine capsule break up in coffee without leaving grit?',
+        decision: 'Keep this cup as the reference. Change only the pressure on the block.',
+        nextStep: 'Try a lighter press with the same coffee and stirring speed.',
+        scenes: [
+            [
+                'The model says 7.6 seconds. Is the block too dense?',
+                'Could be. I’ll ease the press. Watch for a dry centre.',
+                'The reference block takes 7.6 seconds in the model. Grit scores 39 and taste scores 78.',
+            ],
+        ],
+    },
+    {
+        name: 'Light press',
+        variable: 'compressionKpa',
+        comparisonBatchId: 'B-400',
+        temperatureC: 78,
+        stirRateRpm: 580,
+        compressionKpa: 18,
+        seconds: 6.4,
+        grit: 46,
+        taste: 78,
+        question: 'Will a lighter press let coffee reach the centre sooner?',
+        decision: 'The lighter block breaks up sooner but leaves more grit. Try a middle setting.',
+        nextStep: 'Press the next square at 20 kPa. Leave the coffee and stirrer alone.',
+        scenes: [
+            [
+                'Theo, can you match the reference cup?',
+                'Same black coffee, 78 degrees. I’ll keep the stirrer at 580.',
+                'The cup matches the reference. Only the press setting will change.',
+            ],
+            [
+                'Jules, take the press down from 22 to 18.',
+                'Same amount of creatine, same square mould. Here goes.',
+                'The press forms one square block at 18 kPa with the original fill.',
+            ],
+            [
+                'Pipette, lower that block right over the centre.',
+                'B-401 in position. Starting the clock on contact.',
+                'The whole block enters the centre of the cup. Timing starts at the surface.',
+            ],
+            [
+                'Look at that edge flaking off. What’s the time?',
+                '6.4 seconds. I can still see flecks in the swirl.',
+                'The outline disappears in 6.4 seconds, 1.2 seconds before the reference.',
+            ],
+            [
+                'Jules, can you check those flecks against the reference?',
+                'Grit went from 39 to 46. We traded texture for speed.',
+                'The model scores grit at 46. Smaller fragments still count as residue.',
+            ],
+            [
+                'Nina, the taste score held at 78. What about texture?',
+                'Keep it separate. The grit score tells another story.',
+                'The taste score matches the reference at 78 despite the extra grit.',
+            ],
+            [
+                'Mira, can we keep some speed without all those crumbs?',
+                'Let’s split the difference. Try 20 on the press.',
+                'The lightest press leaves too much grit to take forward.',
+            ],
+        ],
+    },
+    {
+        name: 'Middle press',
+        variable: 'compressionKpa',
+        comparisonBatchId: 'B-401',
+        temperatureC: 78,
+        stirRateRpm: 580,
+        compressionKpa: 20,
+        seconds: 6.9,
+        grit: 30,
+        taste: 79,
+        question: 'Will the middle pressure hold the edges together for longer?',
+        decision: 'Less grit than either earlier cup. Keep this block for the stirring trials.',
+        nextStep: 'Hold the press at 20 kPa and increase the stirring speed.',
+        scenes: [
+            [
+                'I want to isolate the press. Is the coffee ready?',
+                'Back at 78 degrees, Ava. Same roast as the light block.',
+                'The brew and stirring speed match the first trial.',
+            ],
+            [
+                'Can we give the corners a little more support?',
+                'I’ve set the press halfway between the first two blocks.',
+                'Pressure rises to 20 kPa, halfway between the light block and the reference.',
+            ],
+            [
+                'Hold B-402 steady, Pipette. I’m watching the corners.',
+                'Level and centred. Releasing the whole square now.',
+                'The block enters flat so the four corners touch the coffee together.',
+            ],
+            [
+                'The edges are holding a little longer this time.',
+                'Clock stopped at 6.9 seconds. Let’s check the bottom.',
+                'The block takes 6.9 seconds to break up, half a second longer than the light block.',
+            ],
+            [
+                'The grit score dropped to 30. Did we change the fill?',
+                'Same fill, Max. Only the press moved.',
+                'Grit falls from 46 to 30. The original reference scored 39.',
+            ],
+            [
+                'Taste is 79, just a point above the first cup.',
+                'Too close to call, Ava. Log the difference as a question.',
+                'One point separates the modelled taste scores. A blind tasting would be needed.',
+            ],
+            [
+                'That middle setting looks worth another round.',
+                'I’ll keep this shape. Let’s see what a faster stir does.',
+                'The middle setting becomes the comparison cup for the next trials.',
+            ],
+        ],
+    },
+    {
+        name: 'Fast stir',
+        variable: 'stirRateRpm',
+        comparisonBatchId: 'B-402',
+        temperatureC: 78,
+        stirRateRpm: 760,
+        compressionKpa: 20,
+        seconds: 6.1,
+        grit: 27,
+        taste: 66,
+        question: 'Can faster stirring shorten the wait without changing the coffee?',
+        decision: 'The fastest swirl costs 13 taste points. Try a gentler stir.',
+        nextStep: 'Slow the stirrer below the middle cup’s speed. Keep the block unchanged.',
+        scenes: [
+            [
+                'Theo, what if we give the coffee a faster swirl?',
+                'Up to 760 rpm. I’ll keep the heat where it was.',
+                'Stirring rises from 580 to 760 rpm. The coffee stays at 78°C.',
+            ],
+            [
+                'I need a twin of the middle block for the fast cup.',
+                'Same mould and pressure, Mira. I’ve labelled it B-403.',
+                'The press repeats the 20 kPa setting from B-402.',
+            ],
+            [
+                'That swirl could pull the block off centre.',
+                'I’ve lined it up with the shaft. Dropping straight down.',
+                'Pipette centres the drop over the faster swirl.',
+            ],
+            [
+                'It’s hard to see the last edge through those bubbles.',
+                'I’ll slow the replay down. There, 6.1 seconds.',
+                'The fast stir cuts the modelled time from 6.9 to 6.1 seconds.',
+            ],
+            [
+                'Is all that extra stirring shifting much grit?',
+                'Only three points, Max. Down from 30 to 27.',
+                'The grit score improves by three points against the middle cup.',
+            ],
+            [
+                'Taste dropped to 66. Could the foam be a factor?',
+                'Maybe. We’d need a blind comparison to find out.',
+                'Taste falls from 79 to 66. The model cannot explain the difference.',
+            ],
+            [
+                'That’s a steep price for less than a second.',
+                'Agreed. Let’s take the stirrer below our usual speed.',
+                'The faster swirl loses too much of the modelled coffee character.',
+            ],
+        ],
+    },
+    {
+        name: 'Gentle stir',
+        variable: 'stirRateRpm',
+        comparisonBatchId: 'B-402',
+        temperatureC: 78,
+        stirRateRpm: 400,
+        compressionKpa: 20,
+        seconds: 7.8,
+        grit: 41,
+        taste: 79,
+        question: 'Can a gentler swirl keep the flavour and still lift the fragments?',
+        decision: 'The gentle stir keeps the taste score but leaves more grit. Restore 580 rpm.',
+        nextStep: 'Go back to the middle cup settings and change only the temperature.',
+        scenes: [
+            [
+                'Could we get closer to a quiet cup this time?',
+                'I’ll dial it down to 400 rpm. Compare it with B-402.',
+                'This cup turns at 400 rpm. The middle cup remains the comparison.',
+            ],
+            [
+                'Jules, leave that dial right where it is.',
+                'Still at 20. This square goes in the slow cup.',
+                'The pressure stays at 20 kPa for the third block in a row.',
+            ],
+            [
+                'Pipette, can you keep the rim in view as it drops?',
+                'Rim and centre in frame. B-404 is in the coffee.',
+                'The same drop height lets the team follow fragments towards the rim.',
+            ],
+            [
+                'See that last corner drifting towards the wall?',
+                'There it goes. 7.8 seconds on the clock.',
+                'A corner lingers until 7.8 seconds, 0.9 seconds longer than the middle cup.',
+            ],
+            [
+                'I’m looking at a grit score of 41. How far off are we?',
+                'Eleven points above the middle cup. Check the rim too.',
+                'At 41, the gentle stir leaves more modelled grit than the middle cup’s 30.',
+            ],
+            [
+                'The taste score is back to 79. Is that enough?',
+                'Only if we can explain away those extra grains.',
+                'Taste matches the middle cup. The grit scores still differ.',
+            ],
+            [
+                'The middle stir still has the better balance.',
+                'Back to 580, then. What happens when the coffee cools?',
+                'The next comparison will keep the middle press and stirrer settings.',
+            ],
+        ],
+    },
+    {
+        name: 'Cooler coffee',
+        variable: 'temperatureC',
+        comparisonBatchId: 'B-402',
+        temperatureC: 66,
+        stirRateRpm: 580,
+        compressionKpa: 20,
+        seconds: 8.2,
+        grit: 45,
+        taste: 77,
+        question: 'What if the cup cools before the block goes in?',
+        decision: 'The cooler model cup takes longer and leaves more grit. Check heat sensitivity.',
+        nextStep:
+            'Repeat the middle cup at its original temperature before choosing a physical test.',
+        scenes: [
+            [
+                'Imagine the phone rings just as you pour your coffee.',
+                'Let’s wait until it cools to 66 degrees before the drop.',
+                'The cup cools to 66°C. Stirring returns to the middle cup’s 580 rpm.',
+            ],
+            [
+                'Could you double-check the press before we blame heat?',
+                'It matches B-402. Only the coffee temperature changed.',
+                'The block matches the 20 kPa middle press.',
+            ],
+            [
+                'Wait for my signal, Pipette. The cup’s still cooling.',
+                'Temperature reached. Releasing B-405 now.',
+                'The clock starts at contact, excluding the time spent cooling.',
+            ],
+            [
+                'That centre is hanging on. Are we past seven seconds?',
+                'Yes, 8.2 seconds before the outline goes.',
+                'The cooler cup takes 8.2 seconds, 1.3 seconds longer than the middle cup.',
+            ],
+            [
+                'What’s left once the square disappears, Jules?',
+                'The model puts grit at 45. That’s up 15 points.',
+                'The grit score rises from 30 to 45 in cooler coffee.',
+            ],
+            [
+                'Taste is 77. Can we separate cooling from the block?',
+                'We’ll need plain coffee at both temperatures too.',
+                'A two-point dip in taste needs a comparison with plain coffee.',
+            ],
+            [
+                'We should flag the cooler cup for a real test.',
+                'First, let’s repeat the middle cup exactly.',
+                'Temperature remains an open question. A repeat can check the original comparison.',
+            ],
+        ],
+    },
+    {
+        name: 'Repeat',
+        variable: 'repeat',
+        comparisonBatchId: 'B-402',
+        temperatureC: 78,
+        stirRateRpm: 580,
+        compressionKpa: 20,
+        seconds: 7,
+        grit: 31,
+        taste: 78,
+        question: 'Does a second run at the middle settings tell the same story?',
+        decision:
+            'Take the middle press to a physical comparison. The simulation cannot verify it.',
+        nextStep: 'Time real cups at both temperatures, check residue and run a blind taste panel.',
+        scenes: [
+            [
+                'Theo, can we recreate the middle cup from your notes?',
+                '78 degrees and 580 rpm. I’ve got B-402 beside me.',
+                'The repeat uses the recorded temperature and stirring speed from B-402.',
+            ],
+            [
+                'One last square. Can you read the pressure back to me?',
+                '20 kPa. Same fill, same mould, fresh block.',
+                'All three settings now match B-402. This is a repeat with a new block.',
+            ],
+            [
+                'Start the replay beside the original as this one drops.',
+                'Both clocks lined up at first contact. B-406 is away.',
+                'The repeat is aligned with the middle cup at the moment of release.',
+            ],
+            [
+                'They’re almost together. Which outline goes first?',
+                'The original at 6.9 seconds. This one at 7.',
+                'The repeat takes 7 seconds, a tenth of a second longer than the middle cup.',
+            ],
+            [
+                'Does the grit score land near 30 again?',
+                'It’s 31. I’ll log both readings so we can see the spread.',
+                'Grit scores 31 on the repeat and 30 on the original middle cup.',
+            ],
+            [
+                'Taste is 78 this time. Would a panel notice a point?',
+                'Only one way to tell. Code the cups and shuffle the order.',
+                'The repeat scores one point lower on taste. No one has tasted a physical sample.',
+            ],
+            [
+                'Which block would you take to the bench, Mira?',
+                'The middle press. Time real cups, check grit, taste blind.',
+                'The two middle runs suggest a physical comparison at both temperatures.',
+            ],
+        ],
+    },
+];
+
+module.exports = trials;

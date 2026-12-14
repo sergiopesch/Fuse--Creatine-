@@ -1479,9 +1479,9 @@ async function advanceLabState(source = 'world-loop') {
 
 // Visitor simulations never load or persist the scheduled research workspace.
 function simulateVisitorStep(previous) {
-    return previous
-        ? enrichResearchState(nextExperimentState(previous, 'visitor'))
-        : createInitialState();
+    const { visitorView, LAST_TICK } = require('./visitor-research-lab');
+    const tick = previous ? Math.min(previous.labClock + 1, LAST_TICK) : 0;
+    return visitorView(tick, createAgents, stations);
 }
 
 function nextExperimentState(previous, source) {

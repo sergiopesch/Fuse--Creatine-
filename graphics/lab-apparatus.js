@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instruments } from './lab-instruments.js';
 
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 const { sin, cos, PI } = Math;
@@ -15,6 +16,9 @@ const waterline = `
                    + .0025*sin(p.y*42. + p.x*11. + seconds*6.);
         wave += .011*impact*sin(52.*r - progress*94.);
         wave += .012*inlet*exp(-jet*10.)*sin(94.*jet-seconds*19.);
+        // A travelling crown forms at the contact line before breaking up.
+        float crest = r-.117-.134*progress;
+        wave += impact*exp(-crest*1850.*crest)*(.047+.018*sin(82.*p.x)*cos(91.*p.y));
         float roll = .081*shear/(1. + 82.*r*r);
         return level - roll + wave + .013*smoothstep(.43,.449,r);
     }
@@ -54,7 +58,7 @@ function brew(uniforms) {
             }`,
             fragmentShader: `
             uniform sampler2D foam;
-            uniform float loaded, seconds, shear, progress, milk, size;
+            uniform float loaded, seconds, shear, progress, milk, size, turn;
             varying vec3 pos;
             varying float depth;
             varying vec3 slope;
@@ -62,7 +66,7 @@ function brew(uniforms) {
                 float r = length(pos.xz);
                 // Advect the inner folds faster than the perimeter. A second
                 // current folds crema back into the darker body at the rim.
-                float angle = .63*seconds + .39*sin(seconds*1.8 - 14.*r)
+                float angle = .23*seconds + turn + .39*sin(seconds*1.8 - 14.*r)
                              + shear*(1.-r)*3.7;
                 vec2 dir = vec2(sin(angle),cos(angle));
                 vec2 uv = mat2(dir.y,dir.x,-dir.x,dir.y) * pos.xz;
@@ -81,6 +85,10 @@ function brew(uniforms) {
                 body += vec3(.13,.066,.018)*smoothstep(.69,.97,streak)*glow;
                 vec3 cap = cream*vec3(1.05,1.17,1.16)+vec3(.16,.08,.021)*grains;
                 cap += (milk*.21 + .32*smoothstep(.388,.448,r)) * vec3(1.,.65,.25)*grains;
+                // Light filaments freed at the centre stretch into curved wakes.
+                float wake = sin(32.*r-turn*1.4+atan(uv.y,uv.x)*3.);
+                float tracer = smoothstep(.4,1.,wake + .38*grains)*shear*milk;
+                cap += vec3(.91,.68,.32)*tracer*(1.-smoothstep(.12,.42,r));
                 cap *= 1.-.57*size*exp(-44.*r*r);
                 vec3 color = mix(body,cap,froth);
                 // The reflections travel with the eye as it orbits the glass.
@@ -99,31 +107,44 @@ function brew(uniforms) {
 
 // The two tethers of espresso neck down as they accelerate. Disturbances
 // born at each nozzle travel down with the liquid rather than the camera.
-function streams(uniforms) {
+function streams(uniforms, bar) {
     const geometry = new THREE.InstancedBufferGeometry().copy(
         new THREE.CylinderGeometry(1, 1, 1, 10, 30, true)
     );
-    geometry.instanceCount = 2;
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.55, 0), 0.48);
-    return new THREE.Mesh(
+    geometry.instanceCount = bar ? 3 : 2;
+    geometry.boundingSphere = bar
+        ? new THREE.Sphere(new THREE.Vector3(0, 1.29, 0.23), 0.65)
+        : new THREE.Sphere(new THREE.Vector3(0, 1.55, 0), 0.48);
+    const jets = new THREE.Mesh(
         geometry,
         new THREE.ShaderMaterial({
             uniforms,
             vertexShader: `
             uniform float level,inlet,seconds;
+            uniform vec3 pour, cup;
             varying vec3 pos;
             varying float flow;
             void main(){
-                float signX = gl_InstanceID == 0 ? -1. : 1.;
+                ${
+                    bar
+                        ? `
+                float signX = float(gl_InstanceID)-1.;
+                float inlet = pour[gl_InstanceID];
+                `
+                        : 'float signX = gl_InstanceID == 0 ? -1. : 1.;'
+                }
+
                 float drop = (.5-position.y)*smoothstep(0.,.46,inlet);
                 float t = seconds*14. + signX*8. - 13.*sqrt(drop+.14);
                 flow = .65*sin(3.*t) + .35*sin(4.7*t);
-                vec2 axis = vec2(signX*.31,-.09);
-                axis += .0035*drop*vec2(sin(t),cos(1.7*t));
-                float radius = .016*inlet*(1.+.12*flow)/sqrt(1.+2.8*drop);
+                vec2 axis = ${bar ? 'vec2(signX*.55,.23)' : 'vec2(signX*.31,-.09)'};
+                axis += ${bar ? '.00083' : '.0035'}*drop*vec2(sin(t),cos(1.7*t));
+                float radius = ${bar ? '.0058' : '.016'}*inlet*(1.+.12*flow)/sqrt(1.+2.8*drop);
                 vec2 xz = axis + position.xz*radius;
-                pos = vec3(xz.x,mix(1.747,level-.035,drop),xz.y);
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+                pos = vec3(xz.x,mix(${bar ? '1.392,1.163+.094*cup[gl_InstanceID]' : '1.747,level-.035'},drop),xz.y);
+                vec4 world = modelMatrix*vec4(pos,1.);
+                pos = world.xyz;
+                gl_Position=projectionMatrix*viewMatrix*world;
             }`,
             fragmentShader: `
             varying vec3 pos;
@@ -139,6 +160,65 @@ function streams(uniforms) {
             }`,
         })
     );
+    if (bar) jets.applyMatrix4(bar);
+    return jets;
+}
+
+// The three extraction cups rise along the curved profile of the ceramic.
+// The point of contact depresses the centre and sends ripples to the rim.
+function cups(uniforms, bar) {
+    const geometry = new THREE.InstancedBufferGeometry().copy(
+        new THREE.RingGeometry(0.0001, 1, 40, 12).rotateX(-PI / 2)
+    );
+    geometry.instanceCount = 3;
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.23, 0.23), 0.67);
+    const surface = new THREE.Mesh(
+        geometry,
+        new THREE.ShaderMaterial({
+            uniforms,
+            vertexShader: `
+            uniform vec3 pour,cup;
+            uniform float seconds;
+            varying vec3 samplePoint;
+            varying vec2 coords;
+            varying float current;
+            void main(){
+                int i=gl_InstanceID;
+                float fill=cup[i];
+                float r=length(position.xz);
+                vec2 axis=vec2(float(i-1)*.55,.23);
+                float radius=.049+.025*pow(fill,.44);
+                current=pour[i];
+                float h=1.172+.093*fill+.002*smoothstep(.85,1.,r)
+                    + current*(.0016*sin(r*21.-seconds*16.)-.009*exp(-r*13.));
+                float a=seconds*.53+float(i)*2.12-r*current;
+                coords=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xz;
+                vec2 p=axis+position.xz*radius;
+                samplePoint=(modelMatrix*vec4(p.x,h,p.y,1.)).xyz;
+                gl_Position=projectionMatrix*viewMatrix*vec4(samplePoint,1.);
+            }`,
+            fragmentShader: `
+            uniform sampler2D foam;
+            varying vec2 coords;
+            varying float current;
+            varying vec3 samplePoint;
+            void main(){
+                vec3 cap=texture2D(foam,.49+coords*.47).rgb;
+                float r=length(coords);
+                vec3 n=normalize(cross(dFdx(samplePoint),dFdy(samplePoint)));
+                vec3 view=reflect(normalize(samplePoint-cameraPosition),n);
+                float glint=exp(-14.*abs(view.y-.42));
+                vec3 color=vec3(.064,.011,.001)+cap*(.67+.4*smoothstep(.71,1.,r));
+                color*=1.-current*.8*exp(-r*6.);
+                color+=glint*vec3(.37,.29,.18);
+                gl_FragColor=vec4(color,1.);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }`,
+        })
+    );
+    surface.applyMatrix4(bar);
+    return surface;
 }
 
 // One draw, with immutable particle seeds. Trajectories are evaluated from
@@ -158,7 +238,8 @@ function spray(uniforms, random, bar) {
             vertexShader:
                 waterline +
                 `
-            uniform float pixels, size, phase, residue;
+            uniform float pixels, size, turn, residue, warmth, dose, fill, charge;
+            uniform vec3 cup;
             varying float opacity, vapour;
             varying vec3 tint;
             void main() {
@@ -174,8 +255,7 @@ function spray(uniforms, random, bar) {
                     // Each cup releases steam after its own extraction.
                     float group = floor(position.x)-2.;
                     float age = fract(seconds*(.63+.21*r)+z);
-                    float pressure = fract(phase+.73+.24*group);
-                    float warm = smoothstep(.11,.31,pressure)*(1.-smoothstep(.62,1.,pressure));
+                    float warm = cup[int(group)]*warmth;
                     a += sin(seconds*1.32+age*4.);
                     p = vec2((group-1.)*.55,.23) + (.018+.036*age)*vec2(cos(a),sin(a));
                     dy = 1.28 + .186*age;
@@ -183,20 +263,27 @@ function spray(uniforms, random, bar) {
                     vapour = 1.;
                     tint = vec3(1.,.84,.69);
                     opacity = warm*.096*sin(age*3.1416);
+                } else if(gl_VertexID < 570 && dose > 0.) {
+                    float dt = fract(seconds*(4.1+z)+z+r);
+                    p = vec2(cos(a),sin(a))*r*(.024+.029*dt);
+                    dy = 1.766-(.266-charge)*dt*dt-heightAt(p);
+                    d = .0015+.006*z;
+                    tint = vec3(1.42,1.18,.86);
+                    opacity = dose;
                 } else if(gl_VertexID < 570) {
                     // Granules spall off the tablet, kick up and entrain.
-                    float age = (progress - .084 - z*.784)*5.7;
+                    float age = (progress - .122 - z*.817)*5.7;
                     float dt = clamp(age,0.,.39);
                     float radius = .098*size + dt*(.42+.54*r);
-                    a += 5.6*dt;
+                    a += 5.6*dt-turn;
                     p = radius * vec2(cos(a),sin(a));
                     dy = dt*(.86 + .93*r - 4.905*dt);
                     d = (.0035+.008*r)*(.83+.43*residue);
-                    opacity = step(.0,age)*(1.-smoothstep(.25,.39,age));
+                    opacity = step(.0,age)*(1.-smoothstep(.25,.39,age))*smoothstep(.13,.21,progress);
                     tint = vec3(1.45,1.04,.61);
                 } else if(gl_VertexID < 850) {
                     // A ring of fine bubbles riding the outer circulation.
-                    a -= seconds*.66;
+                    a -= seconds*.26+turn;
                     p = (.45-.19*r*r-.005) * vec2(cos(a),sin(a));
                     float age = fract(z + seconds*(.42+.25*r));
                     dy = .002;
@@ -207,7 +294,8 @@ function spray(uniforms, random, bar) {
                     float dt = fract(z + seconds*3.2)*.31;
                     p = vec2((z<.5?-.31:.31),-.09) + (.012+.39*dt)*vec2(cos(a),sin(a));
                     dy = dt*(.78+1.07*r-4.905*dt);
-                    opacity = smoothstep(.44,.77,inlet);
+                    opacity = max(smoothstep(.44,.77,inlet),impact);
+                    p = mix(p,vec2(cos(a),sin(a))*(.115+.43*dt),impact);
                     d = .002+.007*z;
                     tint = mix(vec3(.34,.075,.009),vec3(.99,.51,.16),z);
                 } else {
@@ -217,7 +305,7 @@ function spray(uniforms, random, bar) {
                     p = (.21+.083*r+.056*age*sin(a))*vec2(cos(a),sin(a));
                     dy = .33*age;
                     d = .044+.128*age;
-                    opacity = .113*sin(age*3.1416)*(1.-smoothstep(.6,1.,age));
+                    opacity = warmth*fill*.113*sin(age*3.1416)*(1.-smoothstep(.6,1.,age));
                     tint = vec3(1.,.8,.56);
                     vapour = 1.;
                 }
@@ -253,130 +341,71 @@ function spray(uniforms, random, bar) {
     return [spray, steam];
 }
 
-// The chamber, pressure gauges, feed lines and two sampling heads share
-// a single moving batch. Matrices are in each instrument's own coordinates.
-function controls(scene, bar, scanners) {
-    const rods = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
-        new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.24 }),
-        32
+// Larger chips lift off the wetted edges, tumble and slow as the vortex
+// carries them towards the rim. A batch's grit changes both their size and
+// how many remain at the end of the simulated dissolution time.
+function fragments(uniforms) {
+    const shape = new THREE.InstancedBufferGeometry().copy(new THREE.IcosahedronGeometry(0.5, 0));
+    shape.instanceCount = 148;
+    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.42, 0), 0.5);
+    return new THREE.Mesh(
+        shape,
+        new THREE.ShaderMaterial({
+            uniforms,
+            vertexShader:
+                waterline +
+                `
+            uniform mat4 tablet;
+            uniform float turn,residue;
+            varying float light;
+            varying vec3 pos;
+            mat2 spin(float a) {
+                float s=sin(a),c=cos(a);
+                return mat2(c,s,-s,c);
+            }
+            void main(){
+                float id = float(gl_InstanceID);
+                vec3 seed=fract((id+.43)*vec3(.381966,.75488,.56984));
+                float birth=.139+.746*seed.x;
+                float age=max(0.,progress-birth);
+                float spread=smoothstep(.0,.18,age);
+                float theta=6.28318*seed.y + 1.5*age - turn - seconds*.24;
+                vec2 dir=vec2(cos(theta),sin(theta));
+                vec3 start=(tablet*vec4(.11*sign(dir.x),.134*seed.z-.072,.053*dir.y,1.)).xyz;
+                float radius=.112+(.133+.181*seed.z)*smoothstep(0.,.44,age);
+                vec2 p=mix(start.xz,dir*radius,spread);
+                float y=heightAt(p);
+                float bounce=.029*seed.y*sin(spread*3.14159);
+                float lift=mix(start.y,y,smoothstep(0.,.105,age))+bounce;
+                float fleck=step(fract(id*.41649),residue*.44);
+                float shrink=mix(1.,.38*fleck,smoothstep(.12,.285,age));
+                float scale=(.009+.024*seed.z)*smoothstep(.0,.016,age)*shrink;
+                vec3 chip=position*vec3(.79,1.19,.6);
+                chip.xy=spin(7.*seed.x + 12.*age)*chip.xy;
+                chip.yz=spin(theta)*chip.yz;
+                pos=vec3(p.x,lift,p.y)+chip*scale;
+                light=.62+.37*seed.y;
+                gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+                if(scale<.001) gl_Position=vec4(2.,2.,2.,1.);
+            }
+        `,
+            fragmentShader: `
+            varying float light;
+            varying vec3 pos;
+            void main(){
+                vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+                float key=.68+.46*dot(n,vec3(-.48,.71,.54));
+                gl_FragColor=vec4(vec3(1.36,1.04,.65)*key*light,1.);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }
+        `,
+        })
     );
-    const part = new THREE.Object3D();
-    const color = new THREE.Color();
-    rods.frustumCulled = false;
-    rods.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(rods);
-    let count,
-        first = true;
-    function shaft(base, tint, x, y, z, width, height, angle = 0, axis = 0) {
-        part.position.set(x, y, z);
-        part.rotation.set(0, axis, angle, 'YXZ');
-        part.scale.set(width, height, width);
-        part.updateMatrix();
-        if (base) part.matrix.premultiply(base);
-        if (first) rods.setColorAt(count, color.setHex(tint));
-        rods.setMatrixAt(count++, part.matrix);
-    }
-    return (s, phase, grip, tick, lead) => {
-        count = 0;
-        const chrome = 0xe7d7cd,
-            copper = 0xd49960;
-        shaft(null, chrome, 0, (1.806 + grip) / 2, 0, 0.032, 1.806 - grip);
-        shaft(null, copper, 0, grip, 0, 0.084, 0.021);
-        shaft(null, 0x231815, 0, grip - 0.013, 0, 0.065, 0.01);
-        // Pressure leads each pour; alternate the group heads.
-        for (let j = 0; j < 3; j++) {
-            const x = (j - 1) * 0.55;
-            const p = (phase + 0.73 + j * 0.24) % 1;
-            const pressure = smoothstep(p, 0.025, 0.13) * (1 - smoothstep(p, 0.55, 0.69));
-            const pour = smoothstep(p, 0.1, 0.16) * (1 - smoothstep(p, 0.52, 0.59));
-            const theta = 1.91 - pressure * (3.17 + 0.04 * sin(s * 14));
-            shaft(
-                bar,
-                0xe12b11,
-                x - 0.027 * sin(theta),
-                1.779 + 0.027 * cos(theta),
-                0.46,
-                0.009,
-                0.065,
-                theta
-            );
-            shaft(
-                bar,
-                0xae5015,
-                x,
-                1.396 - 0.064 * pour,
-                0.23,
-                0.001 + 0.01 * pour,
-                0.001 + 0.128 * pour
-            );
-        }
-        // Index one vial at a time. The probe must clear the caps before
-        // the arm rotates. The receiver takes its sample half a beat later.
-        scanners.forEach((basis, i) => {
-            const cycle = (phase + 0.42 * i + (lead === 'mira' ? 0.14 : 0)) * 4;
-            const p = cycle % 1;
-            const angle = PI * 0.25 * (Math.floor(cycle) + tick * 4 + smoothstep(p, 0.03, 0.46));
-            const reach = 0.084 * smoothstep(p, 0.47, 0.67) * (1 - smoothstep(p, 0.81, 0.97));
-            const x = cos(angle) * 0.17,
-                z = -sin(angle) * 0.17;
-            shaft(basis, copper, 0, 0.557, 0, 0.102, 0.043);
-            shaft(basis, chrome, x / 2, 0.56, z / 2, 0.036, 0.17, PI / 2, angle);
-            shaft(basis, 0x2d2421, x, 0.55, z, 0.065, 0.084);
-            shaft(basis, copper, x, 0.512 - reach / 2, z, 0.028, 0.025 + reach);
-            shaft(basis, chrome, x, 0.489 - reach * 0.65, z, 0.012, 0.031);
-        });
-        rods.count = count;
-        rods.instanceMatrix.needsUpdate = true;
-        first = false;
-    };
 }
 
-// Local graphics on the equipment are simulator readouts only. All monitors
-// use this one texture; upload it only on a handoff or a stage/batch change.
-function display(texture, batch, history, stage, source, destination) {
-    const ctx = texture.image.getContext('2d');
-    const amber = '#ffb465',
-        white = '#fff4dc',
-        orange = '#ff4722';
-    function text(value, x, y, pt, color = white, max = 480) {
-        ctx.fillStyle = color;
-        ctx.font = 'bold ' + pt + 'px monospace';
-        ctx.fillText(value, x, y, max);
-    }
-    ctx.fillStyle = '#141419';
-    ctx.fillRect(0, 0, 512, 290);
-    text('FUSE  /  SIM', 20, 42, 30, orange);
-    text(batch?.batchId || 'LAB', 395, 42, 30);
-    text(stage, 20, 101, 46);
-    text(source + '  →  ' + destination, 20, 141, 24, amber);
-    for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = '#352b2a';
-        ctx.fillRect(20, 169 + i * 38, 238, 2);
-    }
-    // Most recent six simulated dissolution times, oldest at left.
-    ctx.beginPath();
-    history.forEach(({ seconds }, i) => {
-        const x = 236 - i * 41,
-            y = 251 - seconds * 8;
-        ctx.fillStyle = amber;
-        ctx.fillRect(x - 5, y - 5, 10, 10);
-        ctx.lineTo(x, y);
-    });
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = orange;
-    ctx.stroke();
-    if (batch) {
-        text(batch.seconds + ' s', 311, 191, 38, white, 184);
-        text('GRIT  ' + batch.grit, 311, 226, 23, amber);
-        text('TASTE ' + batch.taste, 311, 258, 23, amber);
-    }
-    ctx.fillStyle = orange;
-    ctx.fillRect(20, 272, 472, 5);
-    texture.needsUpdate = true;
-}
-
-export function createApparatus(scene, sample, screen, { bar, scanners, random }) {
+export function createApparatus(scene, sample, screen, parts) {
+    const { bar, random } = parts;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const uniforms = {};
     for (const key of [
@@ -387,26 +416,36 @@ export function createApparatus(scene, sample, screen, { bar, scanners, random }
         'inlet',
         'progress',
         'pixels',
-        'phase',
+        'turn',
+        'warmth',
+        'dose',
+        'fill',
+        'charge',
         'residue',
         'size',
         'milk',
     ]) {
         uniforms[key] = { value: 0 };
     }
-    const jets = streams(uniforms);
-    scene.add(brew(uniforms), ...spray(uniforms, random, bar), jets);
-    const drive = controls(scene, bar, scanners);
+    const run = { cup: new Float32Array(3), pour: new Float32Array(3), pump: new Float32Array(3) };
+    uniforms.cup = { value: run.cup };
+    uniforms.pour = { value: run.pour };
+    uniforms.tablet = { value: sample.matrix };
+    const chips = fragments(uniforms);
+    scene.add(chips);
+    const jets = streams(uniforms),
+        spouts = streams(uniforms, bar);
+    scene.add(brew(uniforms), ...spray(uniforms, random, bar), jets, spouts, cups(uniforms, bar));
+    const drive = instruments(scene, parts);
     let history = [],
         experiment,
         replay = null,
         selected,
-        lastScreen,
-        step = 0;
+        lastScreen;
     function setExperiment(data) {
         experiment = data.currentExperiment;
         history = data.batchResults || [];
-        step = data.labClock;
+
         lastScreen = null;
     }
     function inspect(fraction, batch) {
@@ -437,85 +476,248 @@ export function createApparatus(scene, sample, screen, { bar, scanners, random }
                         `
                     #include <color_fragment>
                     float grit = .5+.5*sin(34.*chip.y+sin(63.*chip.x))*sin(79.*chip.x + 39.*chip.z);
+                    float pores = .5+.5*sin(178.*chip.x + 39.*chip.z+sin(193.*chip.y))*cos(117.*chip.y);
+                    float wetness = smoothstep(.11,.56,dissolution);
+                    diffuseColor.rgb *= (1.+(pores-.5)*.41)*mix(vec3(1.),vec3(.9,.66,.38),wetness*grit);
                     float wet = elevation - brewLevel - .013*grit;
-                    float edge = wet + .058 - .027*grit*smoothstep(.24,.75,dissolution);
+                    float edge = wet + .074 - wetness*(.034*grit+.019*pores);
                     if(edge<0.) discard;
-                    diffuseColor.rgb *= mix(vec3(.46,.17,.04),vec3(1.),smoothstep(-.012,.036,wet));
+                    diffuseColor.rgb *= mix(vec3(.46,.17,.04),vec3(1.),smoothstep(-.045,.038,wet+.012*pores));
                     `
                     );
             };
         });
     }
-    // Share the actual valve and vortex envelopes with the optional spatial audio.
-    const sound = { inlet: 0, stir: 0, impact: 0, manual: false };
+    // Every channel is a pure function of the run clock. Entering halfway
+    // through a trial, reversing a replay, or pausing has the same result.
+    const sound = { inlet: 0, stir: 0, impact: 0, manual: false, press: 0, scan: 0, x: 0, z: 0 };
+    // Reduced motion shows a representative still for each stage, including
+    // the finished readout. Explicitly scrubbing a replay remains available.
+    const still = { press: 0.88, release: 0.49, mix: 0.28, analyse: 0.69 };
     function update(time, renderer, cue) {
         const manual = replay !== null;
-        const live = cue && !manual && !motion.matches;
-        const batch = selected || history[0];
-        const phase = live ? clamp(cue.phase, 0, 1) : 0;
-        const p = manual ? clamp(replay, 0, 1) : clamp((phase - 0.2) / 0.665, 0, 1);
-        const s = manual ? p * (batch?.seconds || 7) : time;
-        const restore = smoothstep(phase, 0.86, 0.99);
-        const mix = smoothstep(p, 0.07, 0.94);
-        const impact = smoothstep(p, 0.068, 0.11) * (1 - smoothstep(p, 0.14, 0.34));
-        const stir = smoothstep(p, 0.05, 0.46) * (1 - smoothstep(p, 0.62, 1));
-        const inlet = live
-            ? smoothstep(phase, 0, 0.046) * (1 - smoothstep(phase, 0.23, 0.3))
-            : manual
-              ? 1 - smoothstep(p, 0, 0.128)
-              : 0.65;
-        sound.inlet = inlet;
-        sound.stir = stir;
-        sound.impact = impact;
-        sound.manual = manual;
-        const fill = live ? smoothstep(phase, 0, 0.24) * (1 - smoothstep(phase, 0.78, 0.98)) : 1;
-        const level = 1.344 + 0.079 * fill;
-        const size = Math.max(0.001, Math.sqrt(1 - mix), restore);
-        const held = 1.623;
-        const lowered = smoothstep(p, 0.02, 0.111);
-        const released = smoothstep(p, 0.065, 0.15);
-        sample.position.y =
-            lerp(held, level + 0.069 - 0.167 * mix, lowered * (1 - restore)) +
-            0.009 * sin(23 * p) * stir;
-        sample.scale.setScalar(size);
-        sample.visible = size > 0.012;
-        sample.rotation.set(
-            -0.1 * released - 0.57 * stir,
-            0.38 + 0.16 * sin(s * 1.23) + mix * mix * PI * 1.6,
-            0.34 * stir * cos(p * 14)
+        const batch = selected || (cue?.batch?.batchId ? cue.batch : history[0]);
+        const trial = cue?.trial || experiment?.trial;
+        const stage = manual ? 'replay' : trial?.stage || 'brief';
+        const frozen = motion.matches && !manual;
+        const phase = clamp(
+            manual ? replay : frozen ? (still[stage] ?? 0.56) : (cue?.phase ?? 0),
+            0,
+            1
         );
-        if (phase > 0.86) {
-            sample.position.y = lerp(1.772, held, restore);
-            sample.rotation.set(0, 0.38 + 0.16 * sin(s * 1.23), 0);
+        const temperature = batch?.temperatureC ?? 78;
+        const rpm = batch?.stirRateRpm ?? 580;
+        const load = batch?.compressionKpa ?? 22;
+        const duration = batch?.seconds ?? 7.6;
+        const s = manual
+            ? phase * duration
+            : frozen
+              ? (cue?.tick ?? 0) * (cue?.duration ?? 8.5)
+              : time;
+        const reference = stage === 'brief';
+        const brewTime = stage === 'brew' ? phase : 1;
+        const prepare = stage === 'press' ? phase : stage === 'brew' ? 0 : 1;
+        const drop = manual
+            ? clamp(phase / 0.18, 0, 1)
+            : stage === 'release'
+              ? phase
+              : stage === 'mix' || stage === 'analyse' || stage === 'taste' || stage === 'decide'
+                ? 1
+                : 0;
+        // The manual slider shows the exact simulated seconds. In the live
+        // sequence a slow-motion release precedes the timed stirring beat.
+        const dissolve = manual
+            ? clamp((phase - 0.18) / 0.82, 0, 1)
+            : stage === 'mix'
+              ? clamp((phase * (cue?.duration || 8.5)) / duration, 0, 1)
+              : stage === 'analyse' || stage === 'taste' || stage === 'decide'
+                ? 1
+                : 0;
+        const read = stage === 'analyse' ? phase : stage === 'taste' || stage === 'decide' ? 1 : 0;
+        const p = 0.128 * smoothstep(drop, 0.41, 1) + 0.872 * dissolve;
+        const impact = pulse(drop, 0.412, 0.47, 0.5, 0.65);
+        const stir = pulse(dissolve, 0, 0.16, 0.71, 1);
+        const inlet = !cue && !manual ? 0.68 : pulse(brewTime, 0.24, 0.29, 0.89, 0.94);
+        const fill = smoothstep(brewTime, 0.21, 0.928);
+        const level = 1.263 + 0.16 * fill - 0.016 * smoothstep(read, 0.4, 0.57);
+        const erosion = smoothstep(dissolve, 0, 1);
+        const size = Math.max(0.001, Math.sqrt(1 - erosion));
+
+        run.stage = stage;
+        run.phase = phase;
+        run.time = s;
+        run.fold =
+            stage === 'brew'
+                ? 1
+                : 1 - smoothstep(prepare, 0.01, 0.1) + smoothstep(drop, 0.45, 0.66);
+        run.release = 1 - smoothstep(prepare, 0.01, 0.095) + smoothstep(drop, 0.31, 0.355);
+        run.open = 1 - pulse(prepare, 0.015, 0.11, 0.63, 0.818);
+        run.feed = smoothstep(prepare, 0.095, 0.368);
+        run.press = smoothstep(prepare, 0.391, 0.605 - 0.006 * (load - 20));
+        run.powderDepth = run.feed * lerp(0.261, 0.232, run.press);
+        run.ram = 1.765 - 0.033 * run.press * (1 - smoothstep(drop, 0.31, 0.373));
+        run.sweep = smoothstep(read, 0.035, 0.327) * (1 - smoothstep(read, 0.893, 0.989));
+        run.probe = pulse(read, 0.31, 0.39, 0.54, 0.68);
+        run.aliquot = smoothstep(read, 0.39, 0.548);
+        run.scan = pulse(read, 0.375, 0.43, 0.832, 0.87);
+        run.scanHeight = 0.5 - 0.5 * cos(4 * PI * smoothstep(read, 0.39, 0.842));
+        for (let i = 0; i < 3; i++) {
+            const side = Math.abs(i - 1);
+            const a = 0.106 + 0.066 * side,
+                b = 0.851 - 0.158 * side;
+            run.pump[i] = pulse(brewTime, a - 0.051, a + 0.026, b, b + 0.088);
+            run.pour[i] = pulse(brewTime, a, a + 0.043, b - 0.03, b);
+            run.cup[i] = smoothstep(brewTime, a, b);
         }
-        const grip = Math.min(
-            1.786,
-            lerp(sample.position.y + 0.127 * size, 1.786, phase > 0.86 ? 0 : released)
+
+        // The split leaves separate before the sample falls. Gravity carries
+        // it into the crema, followed by a damped rebound and a rolling orbit.
+        const flight = clamp((drop - 0.354) / 0.126, 0, 1);
+        const rebound = Math.max(0, drop - 0.48);
+        const settle = sin(rebound * 25) * 0.03 * Math.exp(-rebound * 8);
+        const released = smoothstep(drop, 0.345, 0.76);
+        const spin = rpm / 580;
+        const orbit = dissolve * spin * 7.2;
+        const offset = stir * 0.044;
+        sample.position.set(
+            offset * sin(orbit),
+            lerp(1.616, level + 0.037, flight * flight) +
+                settle -
+                (0.042 + 0.025 * spin) * erosion +
+                0.009 * sin(23 * p) * stir,
+            offset * cos(orbit)
         );
+        sample.scale.setScalar(size);
+        sample.visible = run.press >= 0.97 && size > 0.012;
+        sample.rotation.set(
+            -0.154 * released - 0.59 * stir,
+            0.34 + 0.097 * released + erosion * spin * 3.87,
+            0.085 * released + 0.347 * stir * cos(orbit * 1.45)
+        );
+        sample.updateMatrix();
+        chips.visible = p > 0.139;
         uniforms.level.value = level;
-        uniforms.phase.value = manual ? p : phase;
+        uniforms.fill.value = fill;
+        uniforms.warmth.value = clamp((temperature - 49) / 29, 0.25, 1.2);
+        uniforms.dose.value = pulse(prepare, 0.093, 0.113, 0.329, 0.37);
+        uniforms.charge.value = run.powderDepth;
         uniforms.residue.value = clamp((batch?.grit ?? 30) / 60, 0, 1);
         uniforms.progress.value = p;
-        uniforms.size.value = size;
+        uniforms.size.value = sample.visible ? size : 0;
         uniforms.seconds.value = s;
-        uniforms.shear.value = 0.26 + 0.72 * stir;
+        uniforms.turn.value = spin * 9.1 * erosion;
+        uniforms.shear.value =
+            0.13 + 0.19 * inlet + 0.15 * released * (1 - erosion) + 0.72 * stir * spin;
         uniforms.impact.value = impact;
         uniforms.inlet.value = inlet;
         jets.visible = inlet > 0.01;
-        uniforms.milk.value =
-            (experiment?.stationId === 'sensory' && !manual ? 0.76 : 0) + 0.4 * mix * (1 - restore);
+        spouts.visible = run.pour[1] > 0.001;
+        uniforms.milk.value = 0.4 * erosion;
         uniforms.pixels.value = renderer.domElement.height;
-        const lead = cue?.lead || experiment?.leadAgentId;
-        drive(s, manual ? p : phase, grip, cue?.tick ?? step, lead);
-        const stage =
-            p >= 0.94 ? 'SETTLE' : p >= 0.15 ? 'DISPERSE' : p >= 0.02 ? 'RELEASE' : 'EXTRACT';
-        const from = manual ? 'BATCH' : (cue?.speaker || lead || 'COFFEE').toUpperCase();
-        const to = manual ? 'REPLAY' : (cue?.listener || cue?.to || 'CHAMBER').toUpperCase();
-        const key = stage + from + to + batch?.batchId;
+        drive(run);
+
+        sound.inlet = Math.max(inlet, run.pour[1]);
+        sound.stir = clamp(stir * spin, 0, 1);
+        sound.impact = impact;
+        sound.press = pulse(prepare, 0.33, 0.45, 0.59, 0.667);
+        sound.scan = run.scan;
+        sound.manual = manual;
+        const barWeight = stage === 'brew' ? 1 - smoothstep(phase, 0.47, 0.68) : 0;
+        sound.x = stage === 'analyse' ? 5.93 : 0;
+        sound.z = stage === 'analyse' ? -2.78 : -4.99 * barWeight;
+        if (frozen) sound.inlet = sound.stir = sound.impact = sound.press = sound.scan = 0;
+
+        const step = frozen ? 8 : Math.floor(phase * 8);
+        const key = stage + step + batch?.batchId;
         if (lastScreen !== key) {
-            display(screen, batch, history, stage, from, to);
+            // Scrubbing the current cup cannot reveal later measurements.
+            const reviewed =
+                reference || batch?.decision || (manual && batch?.batchId !== history[0]?.batchId);
+            const measured = reviewed ? 7 : (trial?.beat ?? stages.indexOf(trial?.stage));
+            display(screen, batch, stage, step, measured, history);
             lastScreen = key;
         }
     }
     return { update, inspect, setExperiment, bindSample, sound };
+}
+
+function pulse(t, a, b, c, d) {
+    return smoothstep(t, a, b) * (1 - smoothstep(t, c, d));
+}
+
+// The instrument network shares one screen texture. Eight discrete states
+// per beat avoid per-frame GPU uploads. Results appear in measurement order.
+const stages = ['brief', 'brew', 'press', 'release', 'mix', 'analyse', 'taste', 'decide'];
+function display(texture, batch, stage, step, measured, history) {
+    const ctx = texture.image.getContext('2d');
+    const idx = stages.indexOf(stage);
+    const hot = '#ff4b22',
+        apricot = '#ffb675',
+        white = '#fff7ec';
+    function text(value, x, y, size, tint = white, width = 470) {
+        ctx.fillStyle = tint;
+        ctx.font = 'bold ' + size + 'px monospace';
+        ctx.fillText(value, x, y, width);
+    }
+    const ready = measured === 7 || stage === 'replay' || step >= 6;
+    const { temperatureC, compressionKpa, stirRateRpm, seconds, grit, taste } = batch || {};
+    const pressure = compressionKpa ? compressionKpa + ' kPa' : 'PRESS';
+    const temperature = temperatureC ? temperatureC + ' °C' : 'BREW';
+    const rpm = stirRateRpm ? stirRateRpm + ' rpm' : 'STIR';
+    const title = {
+        brief: 'REFERENCE',
+        brew: 'EXTRACTION',
+        press: 'COMPRESSION',
+        release: 'RELEASE',
+        mix: 'DISPERSION',
+        analyse: 'OPTICAL SCAN',
+        taste: 'SENSORY',
+        decide: 'RESULT',
+        replay: 'REPLAY',
+    };
+    const number = {
+        brief: temperature,
+        brew: temperature,
+        press: pressure,
+        release: step >= 4 ? 'IN CUP' : 'HOLD',
+        mix: rpm,
+        analyse: ready ? grit + ' / 100' : 'SCANNING',
+        taste: ready ? taste + ' / 100' : 'TASTING',
+        decide: (batch?.name || 'RESULT').toUpperCase(),
+        replay: measured >= 4 ? seconds + ' s' : 'PREVIEW',
+    };
+    ctx.fillStyle = '#101013';
+    ctx.fillRect(0, 0, 512, 290);
+    text('FUSE  /  SIM', 19, 37, 26, hot);
+    text(batch?.batchId || 'LAB', 395, 37, 26);
+    for (let i = 1; i <= 7; i++) {
+        ctx.fillStyle = i === idx ? hot : i < idx ? apricot : '#423735';
+        ctx.fillRect(19 + 68 * (i - 1), 55, 62, 5);
+    }
+    text(title[stage], 19, 100, 27, apricot);
+    const compare =
+        stage === 'decide' && history.find(entry => entry.batchId === batch?.comparisonBatchId);
+    if (compare) {
+        text('vs ' + compare.batchId, 344, 100, 25, white, 149);
+    }
+    text(number[stage], 17, 170, stage === 'decide' ? 52 : 70);
+    const metrics = [
+        ['TIME', seconds + ' s'],
+        ['GRIT', grit],
+        ['TASTE', taste],
+    ];
+    metrics.forEach(([name, n], i) => {
+        const x = 19 + i * 163;
+        text(name, x, 213, 21, apricot);
+        if (compare) {
+            const key = ['seconds', 'grit', 'taste'][i];
+            const delta = Math.round((batch[key] - compare[key]) * 10) / 10;
+            text((delta > 0 ? '+' : '') + delta, x + 82, 213, 20, white, 70);
+        }
+        const shown = batch && (measured > 4 + i || (measured === 4 + i && ready));
+        text(shown ? n : '—', x, 253, 34);
+    });
+    ctx.fillStyle = hot;
+    ctx.fillRect(19, 274, (474 * (step + 1)) / 9, 4);
+    texture.needsUpdate = true;
 }

@@ -52,39 +52,147 @@ test('the opening coffee run starts with Theo’s model time and a reply from Mi
     });
 });
 
-test('every experiment has a distinct, batch-specific exchange in lead and support order', async () => {
-    const partners = [
-        ['theo', 'mira'],
-        ['ava', 'theo'],
-        ['mira', 'jules'],
-        ['max', 'nina'],
-        ['nina', 'max'],
-        ['jules', 'pipette'],
-        ['nina', 'ava'],
+async function atStep(tick) {
+    const { data } = await visit(`fuse_lab=${tick}.${Date.now()}`);
+    return data;
+}
+
+test('each of six samples passes through seven stages without revealing later decisions', async () => {
+    const roles = [
+        ['brief', 'theo', 'mira'],
+        ['brew', 'ava', 'theo'],
+        ['press', 'mira', 'jules'],
+        ['release', 'theo', 'pipette'],
+        ['mix', 'mira', 'theo'],
+        ['analyse', 'max', 'jules'],
+        ['taste', 'ava', 'nina'],
+        ['decide', 'nina', 'mira'],
     ];
     const spoken = new Set();
-    // Visit the opening scene and all 42 advances through the public route.
+    const final = await atStep(42);
+    const results = [...final.batchResults].reverse();
+    expect(results).toHaveLength(7);
     for (let tick = 0; tick <= 42; tick++) {
-        const { data } = await visit(`fuse_lab=${tick}.${Date.now()}`);
-        const [scene] = data.conversations;
-        const [from, to] = partners[tick % partners.length];
-        const { title, hypothesisId, leadAgentId, batchId } = data.currentExperiment;
-        expect(leadAgentId).toBe(from);
-        expect(scene).toMatchObject({ createdTick: tick, topic: title, hypothesisId, from, to });
-        expect(scene.lines.map(line => line.speakerId)).toEqual([from, to]);
-        for (const { text } of scene.lines) {
+        const data = await atStep(tick);
+        const number = Math.ceil(tick / 7);
+        const beat = tick ? ((tick - 1) % 7) + 1 : 0;
+        const [stage, from, to] = roles[beat];
+        const batchId = `B-${400 + number}`;
+        const { trial, title } = data.currentExperiment;
+        expect(data.currentExperiment).toMatchObject({
+            batchId,
+            leadAgentId: from,
+            supportAgentId: to,
+            hypothesisId: batchId,
+            trial: { number, beat, stage, name: results[number].name },
+        });
+        const [exchange] = data.conversations;
+        expect(exchange).toMatchObject({ createdTick: tick, topic: title, batchId, from, to });
+        expect(exchange.lines.map(line => line.speakerId)).toEqual([from, to]);
+        for (const { text } of exchange.lines) {
             expect(text.length).toBeLessThanOrEqual(70);
             expect(text).toMatch(/^\S[^\r\n]+\S$/);
             expect(text).not.toMatch(/memory stream|undefined|NaN/i);
-            expect(spoken.has(text)).toBe(false);
             spoken.add(text);
         }
-        const { seconds, grit, taste } = data.batchResults[0];
-        const publicValues = [batchId, seconds, grit, taste].map(String);
-        const text = scene.lines.map(line => line.text).join(' ');
-        const readings = text.match(/B-\d+|\d+(?:\.\d+)?/g) || [];
-        expect(readings.length).toBeGreaterThan(0);
-        for (const reading of readings) expect(publicValues).toContain(reading);
+        const metric = { mix: 'seconds', analyse: 'grit', taste: 'taste' }[stage];
+        if (metric) {
+            const readings = exchange.lines.flatMap(
+                line => line.text.match(/\d+(?:\.\d+)?/g) || []
+            );
+            expect(readings).toContain(String(results[number][metric]));
+        }
+
+        // The inspector gets the current replay and all previous batches,
+        // but no upcoming batch, verdict or notebook entry.
+        const reviewed = Math.floor(tick / 7);
+        const expected = results
+            .slice(0, number + 1)
+            .reverse()
+            .map((batch, index) =>
+                index === 0 && number > reviewed ? { ...batch, decision: '' } : batch
+            );
+        expect(data.batchResults).toEqual(expected);
+        expect(trial.decision).toBe(expected[0].decision);
+        expect(trial.comparisonBatchId).toBe(expected[0].comparisonBatchId);
+        expect(data.hypotheses).toHaveLength(reviewed + 1);
+        const publicText = JSON.stringify(data);
+        for (const future of results.slice(reviewed + 1)) {
+            expect(publicText).not.toContain(future.decision);
+        }
+        for (const future of results.slice(number + 1)) {
+            expect(publicText).not.toContain(future.batchId);
+        }
+        const { beats, activeBeatIndex } = data.discoveryReplay;
+        expect(beats[activeBeatIndex]).toMatchObject({ agentId: from, stage });
+        expect(data.memories[0]).toMatchObject({ createdTick: tick, agentId: from });
+        expect(data.memories[0].summary).toContain(trial.observation);
+        expect(data.disputes[0].title).toBe(trial.question);
+        expect(data.experimentQueue[0].priority).toBe('next');
+        if (beat > 0 && beat < 7) {
+            expect(data.experimentQueue[0].owner).toBe(roles[beat + 1][1].toUpperCase());
+        }
+    }
+    expect(spoken.size).toBe(86);
+});
+
+test('each comparison isolates one setting until a fresh block repeats the middle press', async () => {
+    const final = await atStep(42);
+    const batches = [...final.batchResults].reverse();
+    const [baseline, light, middle, fast, gentle, cool, repeat] = batches;
+    expect(baseline).toMatchObject({ seconds: 7.6, comparisonBatchId: null });
+    const settings = ['temperatureC', 'stirRateRpm', 'compressionKpa'];
+    for (let number = 1; number <= 6; number++) {
+        const batch = batches[number];
+        const control = batches.find(row => row.batchId === batch.comparisonBatchId);
+        const { trial } = (await atStep(number * 7)).currentExperiment;
+        const changes = settings.filter(key => batch[key] !== control[key]);
+        expect(changes).toEqual(number === 6 ? [] : [trial.variable]);
+        expect(batch.decision.length).toBeGreaterThan(0);
+    }
+    expect(light.seconds).toBeLessThan(baseline.seconds);
+    expect(light.grit).toBeGreaterThan(baseline.grit);
+    expect(middle.grit).toBeLessThan(baseline.grit);
+    expect(fast.seconds).toBeLessThan(middle.seconds);
+    expect(fast.taste).toBeLessThan(middle.taste);
+    expect(gentle.grit).toBeGreaterThan(middle.grit);
+    expect(cool.seconds).toBeGreaterThan(middle.seconds);
+    expect(repeat.comparisonBatchId).toBe(middle.batchId);
+    expect(repeat.seconds).not.toEqual(middle.seconds);
+    expect(final.currentExperiment.trial).toMatchObject({
+        variable: 'repeat',
+        nextStep: expect.stringMatching(/real cups.*residue.*blind/i),
+    });
+    expect(final.formulationBoard.leadingRoute.hypothesisId).toBe(middle.batchId);
+    expect(final.formulationBoard.nextPhysicalTest.successCriteria).toBe(
+        final.currentExperiment.trial.nextStep
+    );
+    for (const item of final.hypotheses) {
+        const batch = batches.find(row => row.batchId === item.id);
+        expect(item.scores).toEqual({
+            dissolve: 100 - Math.round(batch.seconds * 10),
+            mouthfeel: 100 - batch.grit,
+            taste: batch.taste,
+        });
+    }
+});
+
+test('an optional recording follows both speakers and falls silent for stale or missing lines', async () => {
+    const opening = await atStep(0);
+    const text = opening.conversations[0].lines.map(line => line.text).join('|');
+    const jaw = [0, 0.6, 0];
+    try {
+        jest.isolateModules(() => {
+            jest.doMock('../visitor-voice.json', () => ({ 0: { text, jaw }, 1: { text, jaw } }));
+            const { simulateVisitorStep } = require('../research-lab-state');
+            const first = simulateVisitorStep();
+            const second = simulateVisitorStep(first);
+            expect(first.recording).toEqual({ id: 0, jaw });
+            expect(second.recording).toBeNull();
+            expect(simulateVisitorStep(second).recording).toBeNull();
+        });
+    } finally {
+        jest.dontMock('../visitor-voice.json');
     }
 });
 

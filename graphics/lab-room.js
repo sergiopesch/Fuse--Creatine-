@@ -364,6 +364,17 @@ export function buildRoom(scene) {
         ring(x, y + 0.677, z, 0.334, nickel);
         tube(x, y + 1.03, z, 0.41, 0.04, black);
     }
+    function legend(name, x, y, z, w, tilt = 0) {
+        const text = painted(256, 64, ctx => {
+            ctx.fillStyle = '#1f1b19';
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.font = 'bold 46px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff2df';
+            ctx.fillText(name, 128, 49, 230);
+        });
+        panel(text, x, y, z, w, w * 0.25, tilt);
+    }
     function espresso() {
         soft(0, 1.08, 0, 1.94, 0.12, 0.71, nickel, 'steel');
         soft(0, 1.44, -0.21, 1.93, 0.72, 0.32, nickel, 'brass');
@@ -378,6 +389,11 @@ export function buildRoom(scene) {
             box(0, 1.935 + i * 0.034, 0.05, 1.737, 0.019, 0.483, nickel, 'steel');
             panel(screen, (i - 0.5) * 0.58, 1.778, 0.413, 0.197, 0.069);
         }
+        // Pump control under the right group, aimed towards the barista.
+        soft(0.82, 1.29, 0.352, 0.124, 0.143, 0.133, black, 'gloss');
+        tube(0.82, 1.29, 0.421, 0.096, 0.028, nickel, 'steel', pi / 2);
+        ring(0.82, 1.29, 0.436, 0.078, gold, 'lit', 0);
+        legend('BREW', 0.82, 1.238, 0.419, 0.092);
         box(0, 1.601, 0.355, 1.84, 0.018, 0.02, 0xffffbe, 'lit');
         for (let i = -1; i < 2; i++) {
             const x = i * 0.55;
@@ -405,8 +421,7 @@ export function buildRoom(scene) {
             tube(x + 0.12, 1.431, 0.27, 0.05, 0.4, black, 'gloss', pi / 2, -0.83);
             part('cup', x, 1.148, 0.23, 1, 1, 1, white, 'gloss');
             part('handle', x + 0.083, 1.219, 0.23, 1, 1.07, 1, white, 'gloss');
-            part('tube', x, 1.268, 0.23, 0.147, 0.004, 0.147, 0xc08249, 'matte');
-            part('tube', x, 1.27, 0.23, 0.128, 0.002, 0.128, 0x48210e, 'gloss');
+
             for (let k = 0; k < 3; k++) {
                 const u = x + 0.191 * (k - 1);
                 // Invert the clean cups on the warming rack.
@@ -416,7 +431,13 @@ export function buildRoom(scene) {
         }
         for (let i = -16; i <= 16; i++) box(i * 0.05, 1.143, 0.15, 0.021, 0.01, 0.36, black);
         grinder(-1.42, 1.02, 0);
-        grinder(1.42, 1.02, 0);
+        grinder(2.04, 1.02, 0);
+        // Ava lifts the tasting cup from this exact point on the counter.
+        stamp(1.3, 1.02, 0.421, 0.238, 0.224);
+        part('tube', 1.3, 1.024, 0.421, 0.096, 0.008, 0.096, white, 'gloss');
+        part('tube', 1.3, 1.032, 0.421, 0.143, 0.008, 0.143, white, 'gloss');
+        part('rim', 1.3, 1.037, 0.421, 0.139, 0.139, 0.329, white, 'gloss', pi / 2);
+        ring(1.3, 1.04, 0.421, 0.14, bronze, 'brass');
     }
 
     function bench(length, depth = 1.03) {
@@ -578,6 +599,16 @@ export function buildRoom(scene) {
         tube(x, y + 0.097, z + 0.072, 0.12, 0.064, nickel);
     }
 
+    const vialMarkings = painted(256, 128, ctx => {
+        ctx.fillStyle = '#eee3d1';
+        ctx.fillRect(0, 0, 256, 128);
+        ctx.fillStyle = '#332a27';
+        ctx.font = 'bold 55px monospace';
+        ctx.fillText('FUSE', 17, 56);
+        for (let k = 0; k < 38; k++) ctx.fillRect(18 + k * 5.7, 67, 1 + ((k * 47) % 4), 39);
+        ctx.fillStyle = '#fd3c12';
+        ctx.fillRect(171, 22, 57, 31);
+    });
     function scanner(x, y, z) {
         soft(x, y + 0.059, z, 1.17, 0.118, 0.67, nickel, 'steel');
         soft(x, y + 0.866, z, 1.148, 0.236, 0.648, white);
@@ -591,13 +622,53 @@ export function buildRoom(scene) {
             const a = (pi * i) / 4;
             const cx = x + Math.cos(a) * 0.17,
                 cz = z + Math.sin(a) * 0.17;
+            if (i === 2) {
+                // A clear optical cell directly between the collimator and
+                // receiver. A narrow aperture keeps the beam off adjacent jars.
+                tube(cx, y + 0.268, cz, 0.118, 0.02, black);
+                tube(cx, y + 0.346, cz, 0.089, 0.14, 0xe4fbfb, 'glass');
+                tube(cx, y + 0.418, cz, 0.097, 0.016, nickel, 'steel');
+                tube(cx, y + 0.428, cz, 0.064, 0.008, black);
+                for (const side of [-1, 1]) {
+                    const sx = cx + 0.092 * side;
+                    soft(sx, y + 0.342, cz, 0.047, 0.167, 0.048, black, 'gloss');
+                    box(sx - side * 0.02, y + 0.341, cz, 0.012, 0.128, 0.022, nickel, 'steel');
+                    box(sx - side * 0.027, y + 0.341, cz, 0.003, 0.11, 0.009, red, 'lit');
+                }
+                for (let k = 0; k < 12; k++) {
+                    const w = k % 3 ? 0.009 : 0.017;
+                    box(
+                        cx - 0.089 + w * 0.5,
+                        y + 0.292 + k * 0.009,
+                        cz + 0.025,
+                        w,
+                        0.0014,
+                        0.002,
+                        0xe9c5a8,
+                        'lit'
+                    );
+                }
+                for (const side of [-1, 1]) {
+                    tube(cx + 0.085 * side, y + 0.434, cz, 0.05, 0.012, bronze, 'brass');
+                    tube(cx + 0.085 * side, y + 0.269, cz, 0.057, 0.013, nickel, 'steel');
+                }
+                continue;
+            }
             jar(cx, y + 0.266, cz, 0.163, 0.078);
             tube(cx, y + 0.265, cz, 0.096, 0.012, black);
             tube(cx, y + 0.375, cz, 0.079, 0.058, white, 'matte');
             tube(cx, y + 0.354, cz, 0.08, 0.006, i % 2 ? red : gold, 'lit');
             tube(cx, y + 0.41, cz, 0.08, 0.012, bronze, 'brass');
+            if (i === 1 || i === 3) panel(vialMarkings, cx, y + 0.384, cz + 0.04, 0.052, 0.025);
         }
         tube(x, y + 0.666, z, 0.11, 0.197, nickel);
+        if (!scanners.length) {
+            // Cantilevered reader control above the front lip of the bench.
+            soft(x + 0.24, y + 0.093, z + 0.446, 0.174, 0.086, 0.338, charcoal, 'gloss');
+            tube(x + 0.24, y + 0.137, z + 0.595, 0.109, 0.013, bronze, 'brass');
+            ring(x + 0.24, y + 0.144, z + 0.595, 0.087, white, 'lit');
+            legend('SCAN', x + 0.24, y + 0.09, z + 0.616, 0.122);
+        }
         scanners.push(basis.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)));
         panel(screen, x - 0.212, y + 0.85, z + 0.331, 0.31, 0.151);
         box(x + 0.234, y + 0.847, z + 0.327, 0.189, 0.014, 0.024, red, 'lit');
@@ -691,6 +762,14 @@ export function buildRoom(scene) {
     drum(1.806, 0.012, 0.291, bronze);
     drum(1.798, 0.01, 0.26, black);
 
+    // Fixed bushings accept the moving die rails under the lid.
+    at(0, 0, 0.34);
+    for (const side of [-1, 1]) {
+        tube(side * 0.181, 1.799, -0.112, 0.065, 0.041, bronze, 'brass');
+        tube(side * 0.181, 1.778, -0.112, 0.048, 0.009, black);
+    }
+    at();
+
     // Reflections in the glass include the bright mullions, a fine seam and
     // a scattering of tiny airborne flecks. Alpha preserves the actual cube.
     const crystal = painted(1024, 512, (ctx, w, h) => {
@@ -783,8 +862,14 @@ export function buildRoom(scene) {
     sample.rotation.y = 0.26;
     sample.castShadow = true;
     scene.add(sample);
-    const indicator = createApparatus(scene, sample, screen, { bar, scanners, random });
+    const indicator = createApparatus(scene, sample, screen, { bar, scanners, random, sampleMap });
     indicator.bindSample(prototype);
+
+    // Release pad on the operator side of the island.
+    tube(-1.22, 1.061, 0.62, 0.132, 0.044, black, 'gloss');
+    tube(-1.22, 1.082, 0.62, 0.118, 0.012, nickel, 'steel');
+    ring(-1.22, 1.089, 0.62, 0.09, gold, 'lit');
+    legend('RELEASE', -1.049, 1.041, 0.62, 0.157, -pi / 2);
 
     // Recessed operator display at the foot of the mixing vessel.
     at(0, 0, 0.34);

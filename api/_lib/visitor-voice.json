@@ -1,0 +1,174 @@
+{
+  "0": {
+    "text": "The model says 7.6 seconds. Is the block too dense?|Could be. I’ll ease the press. Watch for a dry centre.",
+    "jaw": "00018effedaccca77cdb9668cabddc75dedc75678944777bb738ba8764200000002cecbbaced61027beecacddc9633543000000000000038d837eeec8addcaced957724bca756885100015de94a836cd859edbbb899bbcb76997410000000000000000000000000000000"
+  },
+  "1": {
+    "text": "Theo, can you match the reference cup?|Same black coffee, 78 degrees. I’ll keep the stirrer at 580.",
+    "jaw": "0000003dfffecb951028effeecaa77a7897ba833bc9823663100000000000000000000000000000000000000000000000000000000000049bdceeddea5136db65bdc710389dbcdbedc934b8beddba778510000002bc75a936ca6cddccc9312abccacdc876753100000000"
+  },
+  "2": {
+    "text": "Jules, take the press down from 22 to 18.|Same amount of creatine, same square mould. Here goes.",
+    "jaw": "00003aeffffedc77626c738538d87948dcba965aa669cc77758ac978ccca5568988730000000000000000000000000000000000000000014adeefffeffeecb62135aadfeb43678754468abbadc326dcbbcdeefd9631110000000002ac859efeb731013530000000000000"
+  },
+  "3": {
+    "text": "Pipette, lower that block right over the centre.|B-401 in position. Starting the clock on contact.",
+    "jaw": "000027d938ed735302bffdcdcccacb5227ddc9311100018eedbb87ccbac9bcb99deeb777753100000000000000000000000000000000003dfe7202dffeffebdfedcd947989b875555520000365dffffe623ceb538bb734cdca32542000000000000000000000000000000"
+  },
+  "4": {
+    "text": "Look at that edge flaking off. What’s the time?|6.4 seconds. I can still see flecks in the swirl.",
+    "jaw": "00002ce87c46cb767ced9aa43aed945bccdca633211002bd8884959cddcaba951000000000000000000000000000000000000000000000158d947624dddda52018deeda77db737cba97410000016dc7dfd838eddb77ced933bec72256aeeddb975dedca87641000000000"
+  },
+  "5": {
+    "text": "Jules, can you check those flecks against the reference?|Grit went from 39 to 46. We traded texture for speed.",
+    "jaw": "0000002bffffffec984139efc5abed4118edba513de72368966cda9838abec62127864343100000000000000000000000000000000000003cfe74aee834bd925dedeeffeecaa747327a99899ada31266200000016b89aefdd8347cd76a46886227ab739ba742100000000"
+  },
+  "6": {
+    "text": "Nina, the taste score held at 78. What about texture?|Keep it separate. The grit score tells another story.",
+    "jaw": "00016effffffcbb72179489eec888627dcba866aba9b837996aba78ba64141000000004ccedec4369a457567543100000000000000000015bfd57d93456ba513cda5212b64ceb536635dfec757ccbb88cbcdb99c8654bcccbbba851000000000000000000000000000000"
+  },
+  "7": {
+    "text": "Mira, can we keep some speed without all those crumbs?|Let’s split the difference. Try 20 on the press.",
+    "jaw": "00002bfffeefea515bdd9337b6256aab965229bddc669a8aa9439ddc89cdd97325accb99988653100000000000000000000000000000002aee639a73be838b8dc535bb965652100159dddb58befdaaddcccb537dc97478620000000000000000000000000000000000000"
+  },
+  "8": {
+    "text": "I want to isolate the press. Is the coffee ready?|Back at 78 degrees, Ava. Same roast as the light block.",
+    "jaw": "00017efffffdeb7abdd989aba835412897545786300000017db79a458ed836deaba8464330000000000000000000000000000000000002ac8497599acacdaddca527b89ddddcbb851029ddca7996300000148cdeeeeedcdca883118d94bcdddb512adc941110000000000"
+  },
+  "9": {
+    "text": "Can we give the corners a little more support?|I’ve set the press halfway between the first two blocks.",
+    "jaw": "000049ddee95be9338366ceedcaa8abab857bcccb99986127bba732772000000000000000000000000000000000000000000000000000016dd8bbeeb24a34ceeca51026dfeb326a9866845bedd9226deca92279db77dfdb62100253000000000000000000000000000000"
+  },
+  "10": {
+    "text": "Hold B-402 steady, Pipette. I’m watching the corners.|Level and centred. Releasing the whole square now.",
+    "jaw": "000017dddcb9dddb523bdddccba787cdca958cb9bba951016da33ba524200000016deffeda3399cddc946cedcaa755786300000000000018ed7bca9ec669cdc45862100004ccefc77effc57dd76529edccb87644310000000000000000000000000000000000000000000"
+  },
+  "11": {
+    "text": "The edges are holding a little longer this time.|Clock stopped at 6.9 seconds. Let’s check the bottom.",
+    "jaw": "00015a9bc9499dc9aa9678cdc79abbaa645abbdddeb9936969578ba988752000000000000000000000000000000000000000000000000027dd836a84cd932bb55889d947613bffdbbeedefec87cc94acba97410000002bed84854adc8217dcddba68ba985200000000000"
+  },
+  "12": {
+    "text": "The grit score dropped to 30. Did we change the fill?|Same fill, Max. Only the press moved.",
+    "jaw": "000002a98eea3aeb4bfffd85aee811578314dfb77688510000017dbeb5caeeefdb626313adc9764100000000000000000000000000000014addeed633cffdaabcc9631387100002dfeefec8a436ddba58cedb732100100000000000000000000000000000000000000000"
+  },
+  "13": {
+    "text": "Taste is 79, just a point above the first cup.|Too close to call, Ava. Log the difference as a question.",
+    "jaw": "000146dffe97558db989db8efeeeca9867663000000016eea76c6228effea558b9c955a312bcc984436a7410000000000000000000000029ceea358eeea6569336cddffe9abcc95aba83102aefdca733a77d834ba8568a899237b976458caaa7200000000000000000000"
+  },
+  "14": {
+    "text": "That middle setting looks worth another round.|I’ll keep this shape. Let’s see what a faster stir does.",
+    "jaw": "000002ba54cfeb6cea766aa669cbbcd725527dcb9329bddb76cb9ca999aa986630000000000000000000000000000000000000000000003dfea36aea312ab8cbbbdcb8210000002aed769adecdaaa33cc9665a9885cddc89cba9665200000000000000000000000000000"
+  },
+  "15": {
+    "text": "Theo, what if we give the coffee a faster swirl?|Up to 760 rpm. I’ll keep the heat where it was.",
+    "jaw": "0000003dffffdcb710004dfea49dadb69646bc823bc9412aa9985abaa738b96542310000000000000000000000000000000000000000003c7139ec99dc9deeb88a74758ddccca515ceddcdeeba97410000018dd756dc512ad84aed833216dedb68dcba865651000000000"
+  },
+  "16": {
+    "text": "I need a twin of the middle block for the fast cup.|Same mould and pressure, Mira. I’ve labelled it B-403.",
+    "jaw": "00003cffffdab6965cfeeb747cdc9bc948efc92133499a424bb978a6448a8510100000000000000000000000000000000000000000000017cceeeffffffedb96aa9335cbbba7667acba644310000000018dc66befea7ca6a5139974223cedccb9732237a8410000000000"
+  },
+  "17": {
+    "text": "That swirl could pull the block off centre.|I’ve lined it up with the shaft. Dropping straight down.",
+    "jaw": "00002ba46aa9ceeddcccb649c93138ddddd98dda625bca5787ddeb769764100000000000000000000000000000000000000000000000002aeabeeffffdeb329629777bca84101100019ed73cec964cd823bbb865663000000000000000000000000000000000000000000"
+  },
+  "18": {
+    "text": "It’s hard to see the last edge through those bubbles.|I’ll slow the replay down. There, 6.1 seconds.",
+    "jaw": "00017b686aeeed837aa99cc8dceddc96857acc945a7214adb6cca622ba57ba8555200000000000000000000000000000000000000000002bdcba989eddedbdcdec825ccca9cdccba98510000002ceddcc9201579c7366215ded948cdddb87bb7379765652000000000000"
+  },
+  "19": {
+    "text": "Is all that extra stirring shifting much grit?|Only three points, Max. Down from 30 to 27.",
+    "jaw": "000004cdefffecdc329c637737abd94cdcccc98abdc51148886569b6243138dc83001000000000000000000000000000000000000000015dffffea424aeda334bda864883addb73114972000000028efeefea44bc9202dfffc9974355354abbaabadd9331000000000000"
+  },
+  "20": {
+    "text": "Taste dropped to 66. Could the foam be a factor?|Maybe. We’d need a blind comparison to find out.",
+    "jaw": "000135dffea7313bedc429c87b4447ba67aa7313553000000004ccd823dfffffefe934dca514864430000000000000000000000000000018eeedb4bdca43ab55deb9c43cd9bccc8449b8369aaa877b986772399abcc9ca9aa724862000000000000000000000000000000"
+  },
+  "21": {
+    "text": "That’s a steep price for less than a second.|Agreed. Let’s take the stirrer below our usual speed.",
+    "jaw": "000039db66ada6535dea3016cdcd8649effeca96428ccc965bc935dcbb95210000000000000000000000000000000000000000000000004b77dfeddc95413ada46969b6259a88dedccb63abcbcbbaaccaa8978743ab977542000000000000000000000000000000000000"
+  },
+  "22": {
+    "text": "Could we get closer to a quiet cup this time?|I’ll dial it down to 400 rpm. Compare it with B-402.",
+    "jaw": "00004dfffeaec4123dec99cb679b6227dccd91148c5117b9877997544430000000000000000000000000000000000000000000000000029ddcbdaabbb738dcdcb99537cb9cddadb768a6138cccc965200000004dc6ceccc7222bb329ddc634accccca7a9a964200000000"
+  },
+  "23": {
+    "text": "Jules, leave that dial right where it is.|Still at 20. This square goes in the slow cup.",
+    "jaw": "00004aceeeddc8777cedd933a7118cbbbaaa79cb9426aaa847aba8688620000000000000000000000000000000000000000000000000000124dfefd52659efe86521000000016dedb33deeb77dfddca9accb9a976bddda436ac6100000000000000000000000000000000"
+  },
+  "24": {
+    "text": "Pipette, can you keep the rim in view as it drops?|Rim and centre in frame. B-404 is in the coffee.",
+    "jaw": "000029d839dc82310016efda45ac8202acddecccdccdda9dddcbb9512acbc5237deb84127984100000000000000000000000000000000016efeffb6dd9aaed99cddb4129cbb76741000002de712bfeed6117deeb8688adc437d9312332000000000000000000000000000"
+  },
+  "25": {
+    "text": "See that last corner drifting towards the wall?|There it goes. 7.8 seconds on the clock.",
+    "jaw": "0000179ddadb6aedda8977259deedb956bc6336a997888bc866798bccb98620000000000000000000000000000000000000000000000002aeefea4466ddcccccba9630000038bdbbded95beeeb512bdb52899bb836dddb833beed8359db83001000000000000000000000"
+  },
+  "26": {
+    "text": "I’m looking at a grit score of 41. How far off are we?|Eleven points above the middle cup. Check the rim too.",
+    "jaw": "0000017efffd56dfdb836ee73bfe939efedc94238a786988ccb98520000014ce845deeec633898588631000000000000000000000000003acefe8bee9236dfcb9699a68b956bddbba5146cc400000000003cde9102a97addedca68b7cb731000000000000000000000000"
+  },
+  "27": {
+    "text": "The taste score is back to 79. Is that enough?|Only if we can explain away those extra grains.",
+    "jaw": "00029a97dee988765cecbb9d9529ba9415998a8acccccdc86554100000002dea6dedbefe974211000000000000000000000000000000017cdddeeddbab428944ab8356527cbccddc8cbbba58bb96327832665a9439cbaaba9988776410000000000000000000000000000"
+  },
+  "28": {
+    "text": "The middle stir still has the better balance.|Back to 580, then. What happens when the coffee cools?",
+    "jaw": "000003defebaeeb6546ddba965525cededabb8526b52aa736ba43aabbbba745552000000000000000000000000000000000000000000015dc6137a834cdddaceec788b97cbaaa82000000018eb7adc53aeeda6ccca479c634a635bedba977983000000000000000000000"
+  },
+  "29": {
+    "text": "Imagine the phone rings just as you pour your coffee.|Let’s wait until it cools to 66 degrees before the drop.",
+    "jaw": "00019effeec7aeffc412abccdb9a98889a87200000016deb759cacd6228caa9424ab7214421000000000000000000000000000000000002de9378efedcb932102bebbedb4157eedccba7414bc87a5536dc98a835539a8cddcbb98410002bb58ddbc98deb7200000000000"
+  },
+  "30": {
+    "text": "Could you double-check the press before we blame heat?|It matches B-402. Only the coffee temperature changed.",
+    "jaw": "00014bd9ceb8eea7db69bac72228337dc868a628834bdcdc66cdccba88dc962163000000000000000000000000000000000000000000018badfffd5bcb957ba6323dffddec945b9da520000000019effffec8b4366ceb437637cc9476488744a9cdc95210124100000000"
+  },
+  "31": {
+    "text": "Wait for my signal, Pipette. The cup’s still cooling.|Temperature reached. Releasing B-405 now.",
+    "jaw": "00016eedc8324beeccda99cb9cedddc8215dc53bc834310000018a59eb44aa74bdcb747ceedba97652000000000000000000000000000004bc84b758debbdc82242110002beffcbcfea8efd513dfee923deda45b975543000000000000000000000000000000000000000"
+  },
+  "32": {
+    "text": "That centre is hanging on. Are we past seven seconds?|Yes, 8.2 seconds before the outline goes.",
+    "jaw": "00019c837abdeea9cdda869ccdcbbccbaa951000002adeb35bdc8662689cd98cb998a624899866520000000000000000000000000000002cecbbb987229ec5114beed9338aeec98ac823bcb9861000003c95cdcdb79cc937ccddedaaddcba876564100000000000000000"
+  },
+  "33": {
+    "text": "What’s left once the square disappears, Jules?|The model puts grit at 45. That’s up 15 points.",
+    "jaw": "000002cd67dbefe6226cfeb7a54ad94bfffe87dbba6137ddc9863310016cec97543320000000000000000000000000000000000000000029dfffffecec515c789338efeab8213abaa8339cbb84210000000003de89efb2114db4139dec944cd842128a610000000000000"
+  },
+  "34": {
+    "text": "Taste is 77. Can we separate cooling from the block?|We’ll need plain coffee at both temperatures too.",
+    "jaw": "000155dfed85556da878ca7ddc977896354441000000004dffe98dd63bec51234cfffdcb749cda58bccb841010000000000000000000002aeeffeda414acbbbb647db438cdc822abdb52147ba969a369bb97468cdcba97300000000000000000000000000000000000000"
+  },
+  "35": {
+    "text": "We should flag the cooler cup for a real test.|First, let’s repeat the middle cup exactly.",
+    "jaw": "00004cecbcc7323beba96494135dffea237cb61014cdca9aeefed757cca887653551000000000000000000000000000000000000000000027effeb996aefd83896c824bc833beebac926aa628b669db61148a973000000000000000000000000000000000000000000000"
+  },
+  "36": {
+    "text": "Theo, can we recreate the middle cup from your notes?|78 degrees and 580 rpm. I’ve got B-402 beside me.",
+    "jaw": "0000003dfffeb9996100004cffebdd745bdedb9329decab7246b81137bbaaa97642169941000000000000000000000000000000000000149dcefd8cb4398cdddcaa720029d68bbba59ca8b8ab8239ddddb753000000019d97b58dda46ddcca79cc8cbacc9464200000000"
+  },
+  "37": {
+    "text": "One last square. Can you read the pressure back to me?|20 kPa. Same fill, same mould, fresh block.",
+    "jaw": "00017ceeeffedb98aa839ddba974100000038efedabec838326c99b9b64b821289aa98610000000000000000000000000000000000000024defe935deea35ccb9972342123100000015beeffe7229efdb86569abcddeeeeedcb842113ccaa5118ceda4100000000000000"
+  },
+  "38": {
+    "text": "Start the replay beside the original as this one drops.|Both clocks lined up at first contact. B-406 is away.",
+    "jaw": "00001658dcb9229cdec8239cccb89ca8abbbb99ccccdedaa9cccba85100002bd956cda9738ddddb68dc8511366410000000000000000003dfe8203bfea4357efeffdc67712ac7313beda447741000000019ed513dffffe979ba333688babda85441000000000000000000"
+  },
+  "39": {
+    "text": "They’re almost together. Which outline goes first?|The original at 6.9 seconds. This one at 7.",
+    "jaw": "00018dfdbefffeca97885ab948974100002ac5a97acc859bbbba7aba8736bba865866610000000000000000000000000000000000000002cfeeeefebcddeedca56a74778b537314beda68ddddec978b834ba98664100000002aeb75cdcdda43788bdb7977530000000000"
+  },
+  "40": {
+    "text": "Does the grit score land near 30 again?|It’s 31. I’ll log both readings so we can see the spread.",
+    "jaw": "000002bfea4b77ee728ee75cfffddeecaab8313beec7202dea5769854886541000000000000000000000000000000000000000000000002a6b824dfdeecefeb63110000000017ddbbcffffd855befc63136beed8a86557aaaa9737a8987a858b922bca631000000000000"
+  },
+  "41": {
+    "text": "Taste is 78 this time. Would a panel notice a point?|Only one way to tell. Code the cups and shuffle the order.",
+    "jaw": "000146dfed8637bc988cc8bedbbed921786446876545641000000017ee746aeffffffecb9b988313cc97635410000000000000000000015ceeeeeeccdbcddcb568567cbaba841039dd8595149ca414769a9988b734aa7b838eec97b975100000000000000000000000000"
+  },
+  "42": {
+    "text": "Which block would you take to the bench, Mira?|The middle press. Time real cups, check grit, taste blind.",
+    "jaw": "00002aea58822bfea325c78c948bed6117aad63cccc96878dedcbba99731000000000000000000000000000000000000000000000000002aeeaec425cdb977a9520169dedefedfedd8269b83136737ab92004bda3127acb885427ccbba999841000000000000000000000"
+  }
+}

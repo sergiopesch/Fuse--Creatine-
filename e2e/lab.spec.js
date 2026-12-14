@@ -148,7 +148,8 @@ test('focus on a researcher, control the camera and switch to the map and back',
     ]);
     const bytes = loaded.reduce((sum, [, size]) => sum + size, 0);
     expect(bytes).toBeGreaterThan(0);
-    expect(bytes).toBeLessThan(260000);
+    // Includes six independently articulated faces and articulated hands.
+    expect(bytes).toBeLessThan(430000);
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute('data-camera', 'home');
     const initialZoom = await canvas.getAttribute('data-zoom');
@@ -309,4 +310,117 @@ test('pausing holds both halves of an exchange and only its end advances the sim
     await page.clock.fastForward(3900);
     await expect(page.locator('#stepCount')).toHaveText('01 / 42');
     await expect(page.locator('#speaker')).toHaveText('Ava');
+});
+
+test('one sample carries through the seven stages and can be compared to its reference', async ({
+    page,
+}) => {
+    await openMap(page);
+    const step = async n => {
+        await page.locator('#stepOnce').click();
+        await expect(page.locator('#stepCount')).toHaveText('0' + n + ' / 42');
+        await expect(page.locator('#batchId')).toHaveText(n === 8 ? 'B-402' : 'B-401');
+    };
+    await step(1);
+    await expect(page.locator('#change')).toHaveText('22 → 18 kPa');
+    await expect(page.locator('#readTime')).toHaveText('78°C');
+    await step(2);
+    await step(3);
+    await expect(page.locator('#readGrit')).toHaveText('18 kPa');
+    await step(4);
+    await expect(page.locator('#readTime')).toHaveText('6.4 s');
+    await step(5);
+    await expect(page.locator('#readGrit')).toHaveText('46/100');
+    await step(6);
+    await expect(page.locator('#readTaste')).toHaveText('78/100');
+    await step(7);
+    await expect(page.locator('#trialNote')).toContainText('more grit');
+    await step(8);
+    await expect(page.locator('#change')).toHaveText('18 → 20 kPa');
+    await openOverview(page);
+    await page.getByRole('tab', { name: 'Results' }).click();
+    const panel = page.locator('#comparePanel');
+    await expect(panel).toContainText('Pending');
+    await page.getByRole('button', { name: 'B-401', exact: true }).click();
+    await expect(panel).toContainText('B-401 vs B-400');
+    await expect(panel).toContainText('−1.2');
+    await expect(panel).toContainText('+7');
+    await page.getByRole('button', { name: 'B-400', exact: true }).click();
+    await expect(panel).toContainText('Reference');
+    await expect(panel).not.toContainText('Pending');
+});
+
+test('voices only load on demand and resume from the paused line', async ({ page }) => {
+    const files = [];
+    page.on('request', request => {
+        if (request.url().endsWith('.mp3')) files.push(new URL(request.url()).pathname);
+    });
+    await page.addInitScript(() => {
+        window.voiceEvents = [];
+        for (const method of ['start', 'stop']) {
+            const original = AudioBufferSourceNode.prototype[method];
+            AudioBufferSourceNode.prototype[method] = function (...args) {
+                if (this.buffer?.duration > 8) window.voiceEvents.push([method, args[1] || 0]);
+                return original.apply(this, args);
+            };
+        }
+    });
+    await openMap(page);
+    const playback = page.locator('#fullscreenPlayback');
+    await playback.click();
+    expect(files).toEqual([]);
+    await page.locator('#sound').click();
+    const actions = () => page.evaluate(() => window.voiceEvents.map(event => event[0]));
+    await expect.poll(actions).toEqual(['start']);
+    await expect
+        .poll(() => files)
+        .toEqual(['/assets/lab/voices/0.mp3', '/assets/lab/voices/1.mp3']);
+    await playback.click();
+    await expect.poll(actions).toEqual(['start', 'stop']);
+    await playback.click();
+    await expect.poll(actions).toEqual(['start', 'stop', 'start']);
+    const positions = await page.evaluate(() => window.voiceEvents.map(event => event[1]));
+    expect(positions[2]).toBeGreaterThan(positions[0]);
+    await openOverview(page);
+    await page.locator('#voices').uncheck();
+    await expect.poll(actions).toEqual(['start', 'stop', 'start', 'stop']);
+    await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the final recommendation plays in full and can be repeated without an extra step', async ({
+    page,
+    context,
+    baseURL,
+}) => {
+    await context.addCookies([
+        {
+            url: baseURL + '/api/research-lab',
+            name: 'fuse_lab',
+            value: '41.' + Date.now(),
+        },
+    ]);
+    await page.clock.install();
+    await openMap(page);
+    await expect(page.locator('#stepCount')).toHaveText('41 / 42');
+    await page.locator('#stepOnce').click();
+    const play = page.locator('#fullscreenPlayback');
+    await expect(page.locator('#stepCount')).toHaveText('42 / 42');
+    await expect(page.locator('#speaker')).toHaveText('Nina');
+    await play.click();
+    await page.clock.fastForward(4400);
+    await expect(page.locator('#speaker')).toHaveText('Mira');
+    await expect(page.locator('#spokenLine')).toContainText('middle press');
+    await page.clock.fastForward(4500);
+    await expect(play).toHaveAccessibleName('Replay the ending');
+    await play.click();
+    await expect(page.locator('#speaker')).toHaveText('Nina');
+    await expect(page.locator('#stepOnce')).toBeDisabled();
+    await page.locator('#reviewResults').click();
+    await expect(page.locator('#dailyDiscoveryDetail tr')).toHaveCount(7);
+    await expect(page.locator('#comparePanel')).toContainText('B-406 vs B-402');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Start over' }).click();
+    await page.getByRole('button', { name: 'Reset simulation' }).click();
+    await expect(page.locator('#stepCount')).toHaveText('00 / 42');
+    await expect(play).toBeFocused();
 });

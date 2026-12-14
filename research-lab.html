@@ -73,7 +73,7 @@
                 ><svg viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="12" cy="12" r="10" />
                     <path d="M12 6v6l4 2" /></svg
-                ><span id="labDay">Day —</span></span
+                ><span id="labDay">6 trials</span></span
             >
             <a class="back" href="/#lab" aria-label="Back to site"
                 ><span>Back to site</span
@@ -118,6 +118,11 @@
                     </div>
                     <h2 id="activeExperiment">Loading experiment…</h2>
                     <div id="readings">
+                        <div class="trial-line" id="trialLine" hidden>
+                            <span id="trialName"></span>
+                            <strong id="change"></strong>
+                        </div>
+                        <p id="trialNote" hidden></p>
                         <div class="experiment-reading" id="experimentReading">
                             <div
                                 class="experiment-progress"
@@ -136,19 +141,30 @@
                             <button id="follow" type="button" aria-pressed="false">Follow</button>
                         </div>
                         <div class="metrics" id="metrics" hidden>
-                            <div>Time<strong id="readTime"></strong></div>
-                            <div>Grit<strong id="readGrit"></strong></div>
-                            <div>Taste<strong id="readTaste"></strong></div>
+                            <div>
+                                <span id="timeLabel">Time</span><strong id="readTime"></strong>
+                            </div>
+                            <div>
+                                <span id="gritLabel">Grit</span><strong id="readGrit"></strong>
+                            </div>
+                            <div>
+                                <span id="tasteLabel">Taste</span><strong id="readTaste"></strong>
+                            </div>
                         </div>
                         <button id="inspect" type="button" hidden>
-                            Inspect batch <span id="batchId"></span
+                            <span id="inspectText">Inspect batch</span> <span id="batchId"></span
                             ><svg viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M4 12h16m-6-6 6 6-6 6" />
                             </svg>
                         </button>
-                        <button id="reviewResults" type="button" aria-haspopup="dialog" hidden>
-                            Review results ↗
-                        </button>
+                        <div id="closingActions" hidden>
+                            <button id="reviewResults" type="button" aria-haspopup="dialog">
+                                Review results ↗
+                            </button>
+                            <button id="revisit" type="button" aria-haspopup="dialog">
+                                Start over
+                            </button>
+                        </div>
                     </div>
                 </section>
                 <section id="inspection" aria-label="Batch replay" hidden>
@@ -172,6 +188,7 @@
                         />
                         <output for="sampleTime" id="elapsed" aria-live="off"></output>
                     </div>
+                    <p id="sampleProtocol"></p>
                     <p id="comparisonText"></p>
                     <p>
                         Lower grit means a smoother cup. Higher taste means less change in flavour.
@@ -420,7 +437,11 @@
                     </button>
                 </div>
                 <p id="missionText"></p>
-                <p>Two simulated weeks in 42 steps. All scores need physical validation.</p>
+                <section id="trialSheet" aria-label="Current trial"></section>
+                <p>
+                    Six trials follow one reference cup. Each trial has seven stages. All results
+                    are simulated.
+                </p>
                 <strong id="evidenceGate">Awaiting data</strong>
                 <section class="lower-panel" aria-label="Lab views">
                     <div class="panel-title">
@@ -458,14 +479,20 @@
                         <span>Reading the lab</span>
                         <strong id="weeklyProvider">Simulation guide</strong>
                     </div>
-                    <p id="weeklyRun">Each step models one experiment.</p>
+                    <label class="voice-pref"
+                        ><input type="checkbox" checked id="voices" /> Character voices when sound
+                        is on</label
+                    >
+                    <p id="weeklyRun">
+                        Fictional researchers perform a scripted simulation with synthetic voices.
+                    </p>
                     <div id="weeklyReviewDetail">
                         <p>
                             Choose a simulated agent in the lab or the team list to see their
                             current task and notebook.
                         </p>
                         <p>
-                            Compare the batches. Lower grit and shorter dissolution times are
+                            Compare the batches. Lower grit and shorter break-up times are
                             desirable, while higher taste scores mean less change to the coffee.
                         </p>
                         <p>
@@ -516,16 +543,16 @@
                     </div>
                     <div class="conversation-feed" id="conversationFeed"></div>
                 </section>
-                <section class="lower-panel replay-panel" aria-label="Discovery replay">
+                <section class="lower-panel replay-panel" aria-label="Trial stages">
                     <div class="panel-title">
-                        <span>Discovery replay</span>
+                        <span>Trial stages</span>
                         <strong id="replayCount">0 beats</strong>
                     </div>
                     <div id="discoveryReplayDetail"></div>
                 </section>
-                <section class="lower-panel" aria-label="Memory stream">
+                <section class="lower-panel" aria-label="Bench notes">
                     <div class="panel-title">
-                        <span>Memory stream</span>
+                        <span>Bench notes</span>
                         <strong id="memoryCount">0</strong>
                     </div>
                     <div class="memory-feed" id="memoryFeed"></div>
@@ -540,11 +567,11 @@
             </div>
             <div id="results" role="tabpanel" aria-labelledby="tabResults" tabindex="0" hidden>
                 <p class="game-dispute">
-                    Current dispute<br /><strong id="activeDispute">None</strong>
+                    Research question<br /><strong id="activeDispute">None</strong>
                 </p>
                 <section class="lower-panel batch-panel" aria-label="Recent simulated batches">
                     <div class="panel-title">
-                        <span>Recent batches</span>
+                        <span>Trial log</span>
                         <strong id="dailyProvider">Simulated</strong>
                     </div>
                     <p id="dailyRun">Latest first · Grit and taste scored out of 100</p>
@@ -552,27 +579,28 @@
                         <thead>
                             <tr>
                                 <th>Batch</th>
-                                <th>Dissolve</th>
+                                <th>Breakup</th>
                                 <th>Grit</th>
                                 <th>Taste</th>
                             </tr>
                         </thead>
                         <tbody id="dailyDiscoveryDetail"></tbody>
                     </table>
+                    <div id="comparePanel"></div>
                 </section>
                 <section
                     class="lower-panel formulation-board-panel"
                     aria-label="Formulation discovery board"
                 >
                     <div class="panel-title">
-                        <span>Formulation board</span>
+                        <span>Evaluation</span>
                         <strong id="formulationBoardState">Waiting</strong>
                     </div>
                     <div id="formulationBoardDetail"></div>
                 </section>
                 <section class="lower-panel hypothesis-panel" aria-label="Hypothesis scoreboard">
                     <div class="panel-title">
-                        <span>Hypotheses</span>
+                        <span>Reviewed batches</span>
                         <strong id="missionStatus">—</strong>
                     </div>
                     <div class="hypothesis-list" id="hypothesisList"></div>
