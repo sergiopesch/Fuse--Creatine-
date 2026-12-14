@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Size the bench for high-density phones
+
+A 390 px wide screen at 3× density projects the glass across about 970 physical pixels. Use an intermediate 976 px glass, a matching grip and a 384 px Blender square. These three downloads fall from 427 kB to 195 kB. At 2× density and above, skip the extra 22% supersampling on each canvas axis. Keep the desktop originals for larger projected sizes.
+
 ## 2026-12-14 | Give each trial a human question
 
 Follow the reference cup through six attempts to remove grit without changing flavour. Show the people inspecting the sample and close with what still needs physical testing. Keep the photographed look on the bench with responsive stills and reserve the articulated Blender cast for the optional room.

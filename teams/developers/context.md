@@ -20,6 +20,8 @@ After editing `graphics/*.js`, run `npm run graphics` and refresh. See [asset re
 
 The browser checks budget 380 kB for initial reduced-motion homepage resources, 30 kB for the packed block and 430 kB for both lab models combined. The bench checks allow 690 kB on desktop and 630 kB on a narrow viewport at 1× density. Regenerate indexed artwork with `npm run images` and follow the README for bench art.
 
+On a 390 × 844 screen at 3× density, use the medium glass, grip and square. Keep the three under 205 kB combined. Rebuild them with `npm run images -- --bench`. Check the full textures at desktop width and 3× density as well.
+
 ## Active Work
 
 - [ ] Verify private Blob, Redis, provider responses, Resend delivery and passkey recovery in isolated staging

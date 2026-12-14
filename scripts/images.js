@@ -3,6 +3,19 @@ const sharp = require('sharp');
 const path = require('node:path');
 
 async function encode() {
+    const bench = path.resolve(__dirname, '../assets/lab/bench');
+    for (const [name, width] of [
+        ['glass', 976],
+        ['grip', 612],
+        ['square', 384],
+    ]) {
+        const { size } = await sharp(path.join(bench, name + '.webp'))
+            .resize(width)
+            .webp({ quality: 86, effort: 6 })
+            .toFile(path.join(bench, name + '-medium.webp'));
+        console.log(name, width, size, 'bytes');
+    }
+    if (process.argv.includes('--bench')) return;
     for (const source of [
         'story/coffee.webp',
         'story/beans.webp',

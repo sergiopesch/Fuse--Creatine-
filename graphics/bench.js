@@ -267,7 +267,7 @@ function grip(ctx, image, run) {
 }
 
 function solid(ctx, run, poster, sheet) {
-    if (!run.showSample || run.cube < 0.002 || !poster.naturalWidth) return;
+    if (!run.showSample || run.cube < 0.002 || !poster?.naturalWidth) return;
     const { x, y, tilt, spin } = run;
     const size = run.cube / 0.706;
     const frame = sheet?.naturalWidth ? Math.round(tilt * 15) : 0;
@@ -395,7 +395,7 @@ export function mountBench(stage, onTime) {
         cue,
         dirty = true,
         mark = false,
-        loaded = false;
+        loaded = -1;
     let w = 0,
         h = 0,
         diameter = 0,
@@ -410,7 +410,7 @@ export function mountBench(stage, onTime) {
         x = 0,
         y = 0,
         tilt = 0;
-    let tongs, tumble, metal;
+    let tongs, tumble, metal, poster;
     // Decode the next angle before the cut. A direct seek can still land
     // on any image, so keep the current plate until the next one is ready.
     const plates = {
@@ -443,7 +443,6 @@ export function mountBench(stage, onTime) {
         }
         return prepared.ready;
     }
-    const poster = load('/assets/lab/bench/square.webp', invalidate);
     glass.onload = invalidate;
     fluid.ready.then(invalidate);
     function measure() {
@@ -451,16 +450,21 @@ export function mountBench(stage, onTime) {
         h = stage.clientHeight;
         diameter = rack.offsetWidth;
         if (!diameter) return;
-        const high = diameter * devicePixelRatio > 608;
-        if (!glass.src || (high && !loaded)) {
-            glass.src = high
-                ? '/assets/lab/bench/glass.webp'
-                : '/assets/lab/bench/glass-small.webp';
-            tongs = load(
-                high ? '/assets/lab/bench/grip.webp' : '/assets/lab/bench/grip-small.webp',
-                invalidate
-            );
-            loaded = high;
+        // Match the glass to its projected width. A 390px phone at 3×
+        // needs about 970 texels. Keep higher detail after a rotation.
+        const pixels = diameter * devicePixelRatio;
+        const tier = pixels > 756 ? 2 : pixels > 550 ? 1 : 0;
+        if (tier > loaded) {
+            const suffix = ['-small.webp', '-medium.webp', '.webp'][tier];
+            const base = '/assets/lab/bench/';
+            glass.src = base + 'glass' + suffix;
+            tongs = load(base + 'grip' + suffix, invalidate);
+            if (!poster || tier === 2)
+                poster = load(
+                    base + (tier === 2 ? 'square.webp' : 'square-medium.webp'),
+                    invalidate
+                );
+            loaded = tier;
         }
         invalidate();
     }
@@ -534,7 +538,9 @@ export function mountBench(stage, onTime) {
         // Render up to the display's physical pixel density at UHD. Canvas
         // allocation is stable across shots; the compositor handles dolly.
         const pixelRatio = min(devicePixelRatio || 1, 3840 / max(w, h), 3);
-        const target = Math.round(min(1650, diameter * pixelRatio * 1.22) * (playing ? budget : 1));
+        // Dense displays already resolve the fine ripples without supersampling.
+        const density = pixelRatio >= 2 ? pixelRatio : pixelRatio * 1.22;
+        const target = Math.round(min(1650, diameter * density) * (playing ? budget : 1));
         // Keep the top of the piston outside even a tall phone viewport.
         const top = max(1.35, Math.ceil((4 * h * 0.42) / diameter) / 4);
         if (target !== scale || top !== overhead) {

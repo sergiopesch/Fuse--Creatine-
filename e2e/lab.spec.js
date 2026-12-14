@@ -46,6 +46,26 @@ test('the live bench animates without loading the 3D room', async ({ page }) => 
     ).toEqual([]);
 });
 
+test.describe('high-density screens', () => {
+    test.use({ deviceScaleFactor: 3 });
+    test('match the instrument textures to the projected glass', async ({ page }) => {
+        await page.goto('/research-lab');
+        await page.waitForFunction(() => performance.getEntriesByName('bench-ready').length);
+        const textures = await page.evaluate(() =>
+            performance
+                .getEntriesByType('resource')
+                .filter(entry => /\/bench\/(grip|glass|square).*\.webp$/.test(entry.name))
+                .map(entry => [entry.name.split('/').pop(), entry.encodedBodySize])
+        );
+        const phone = page.viewportSize().width < 600;
+        const suffix = phone ? '-medium.webp' : '.webp';
+        expect(textures.map(([file]) => file).sort()).toEqual(
+            ['glass', 'grip', 'square'].map(name => name + suffix)
+        );
+        if (phone) expect(textures.reduce((sum, [, bytes]) => sum + bytes, 0)).toBeLessThan(205000);
+    });
+});
+
 test('seek the paused bench, explore the lab from the notebook and return', async ({ page }) => {
     await page.goto('/research-lab');
     const bench = page.locator('#benchStage');
