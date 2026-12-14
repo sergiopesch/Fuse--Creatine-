@@ -125,14 +125,20 @@ class Part:
                     fold = crease*sin(116*z+1.6*sy+seam*sx*1.4)
                     ridge = .046*fold + .017*sin(6*a-17*z)+.014*cos(5*a+4*z)
                     drape = .008*crease*sin(a*2+z*14)
-                    tone = .93+.04*fold+.026*sy
+                    # Ambient occlusion in the axilla and compressed fabric.
+                    underarm = max(0, -seam*sx)**2 * exp(-((z-1.337)/.142)**2)
+                    tone = .865+.068*fold+.033*sy-.17*underarm
                 else:
                     crease = exp(-((z-1.103)/.106)**2)
                     # Keep front placket and badges sitting on the fabric.
                     fold = crease*sin(86*z+3*sy+1.8*sx)*abs(sx)
                     ridge = .022*fold+.017*cos(9*a+4*z)+.011*sin(5*a-4*z)
                     drape = .009*crease*sin(3*a+z*6)
-                    tone = .94+.026*fold-.15*exp(-((z-1.37)/.18)**2)*abs(sx)**4
+                    tone = .875+.05*fold-.22*exp(-((z-1.37)/.19)**2)*abs(sx)**4
+                    # Shadow cast by each raised lapel on the cotton below.
+                    fold_edge = .024 + .47 * max(0, z-1.26)
+                    tone -= .14*max(0,sy)*exp(-((abs(rx*sx)-fold_edge)/.029)**2
+                                                -((z-1.37)/.115)**2)
                     sx, sy = (v*abs(v)**(-.14) if v else 0 for v in (sx,sy))
                 row.append(Vector((x+rx*sx*(1+ridge), y-ry*sy*(1+ridge), z+drape)))
                 shades.append((tone, tone+.016, tone+.026, 1))
@@ -801,6 +807,11 @@ def sculpt_face(root, name):
             else:
                 dark += .35*bulge(1.607,.011,.005,.003)
             dark += .10*bulge(1.66,.037,.026,.003)
+            # Plane change at the lower orbital rim, beneath the nose
+            # and along the fold running from the nostril to the jaw.
+            dark += .076*bulge(1.64,.041,.026,.004)
+            dark += .12*bulge(1.605,0,.018,.005)
+            dark += .06*bulge(1.592,.023+.38*(1.60-z),.006,.016)
             tint.append((1-dark,1-dark,1-dark,1))
 
             # These weights drive the expressions in lab-performance.js.
@@ -812,17 +823,19 @@ def sculpt_face(root, name):
             smile = bulge(1.579,.03,.016,.017)
             pucker = bulge(1.578,.009,.028,.014)
             lid = bulge(1.65,.038,.017,.011)
-            opening *= 1-chin_drop
+            # Roll the jaw about the condyle. The lower lip follows the
+            # mandible and the corners travel a fraction of the distance.
+            opening *= (1-chin_drop)*(1-.36*corner)
             movements['Jaw'].append(Vector((.0008*chin_drop, .002*chin_drop,
-                                            -.004*chin_drop-.008*opening)))
-            movements['Brow'].append(Vector((0,-.001,.0055+.0013*side))*brow)
+                                            -.007*chin_drop-.009*opening)))
+            movements['Brow'].append(Vector((.0006*side,-.0008,.0048+.0011*side))*brow)
             movements['GazeX'].append(Vector((.0045,.0018*side,0))*iris)
             movements['GazeY'].append(Vector((0,0,.003))*iris)
             lift = Vector((.003*side,.002,.005+.0006*side))*smile
             lift += Vector((0,-.001,.002))*bulge(1.62,.052,.027,.025)
             movements['Smile'].append(lift)
             movements['Purse'].append(Vector((-x*.31,-.005,0))*pucker)
-            movements['Blink'].append(Vector((0,-.0008,1.648-z))*lid)
+            movements['Blink'].append(Vector((0,-.0008,1.647-z))*min(1,lid*1.21))
 
             # Sample the temple from just outside the eye, then ease back
             # to cheek colour at the ear. Avoid stretching an iris to the edge.

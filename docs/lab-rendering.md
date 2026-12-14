@@ -38,7 +38,25 @@ Record a cold load, a fast reverse scroll, a walk past the benches and a close-u
 
 Set `renderer.info.autoReset = false`, read counters after all passes and call `renderer.info.reset()` once per frame. Follow [MDN's WebGL guidance](https://github.com/mdn/content/blob/main/files/en-us/web/api/webgl_api/webgl_best_practices/index.md) and avoid synchronous pixel reads in the render loop. Change one variable per run. If reducing resolution helps more than removing distant props, investigate pixel shading and overdraw first.
 
-## How the bench performed
+## Character acting and the 120 Hz bench
+
+The reference cup establishes what counts as a good result. Keep the glass in the same screen position as the view cuts from Mira and Theo to the press, then to Max inspecting flecks and Ava comparing flavour. The wides and close-ups use still artwork so a visitor can start without loading the room. A short break-up time can still leave residue. The repeat trial asks whether the middle setting holds up and the last shot calls for a real taste panel.
+
+### Directing the room
+
+- [MediaPipe’s facial channels](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/tasks/cc/vision/face_landmarker/face_blendshapes_graph.cc) separate lids, gaze, jaw and mouth shapes. In [lab-performance.js](../graphics/lab-performance.js) let the eyes settle on a partner, ease through a blink on a handoff and blend mouth poses across sound changes. These are authored cues. No camera or face tracking is involved.
+- [Khronos on skinning](https://github.com/KhronosGroup/glTF-Tutorials/blob/main/gltfTutorial/gltfTutorial_020_Skins.md) and the [Three.js IK solver](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/animation/CCDIKSolver.js) explain joint transforms and reach limits. Here the Blender parts pivot locally. Check for shoulder lift before the hand moves, a steady grip on the cup and a neck that compensates for the torso. Inspect all six people from the roster as well as the moving camera.
+- The [Three.js scattering example](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/shaders/SubsurfaceScatteringShader.js) informed the warm light along thin facial edges. The room approximates that cue with a shader and portrait fill. Following [WebGL performance guidance](https://github.com/mdn/content/blob/main/files/en-us/web/api/webgl_api/webgl_best_practices/index.md), keep the buffer budget adaptive and check the combined packed models against the browser test.
+
+### Timing the impact
+
+The [Rust Wasm target](https://github.com/rust-lang/rust/blob/master/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md) supports a small standalone module. [Rapier’s integration parameters](https://github.com/dimforge/rapier/blob/master/src/dynamics/integration_parameters.rs) illustrate the link between timestep and numerical behaviour. This scene needs a single falling object and a radial wave, so it uses a dedicated solver with no engine dependency.
+
+The browser supplies an absolute tick. Each tick lasts 1/120 of a presentation second. Gravity uses a 78 mm glass diameter and 9.4× slow motion. Contact splits one step into dry and wet intervals. A damped spring approximates buoyancy. A wave travels through 64 samples from centre to wall, with taps and drags supplying impulses. JavaScript reads the same slice of Wasm memory on every draw. The display can draw fewer frames without changing the trajectory.
+
+Run [the solver tests](../tests/bench-physics.test.js) after rebuilding. Compare the same tick at 30, 60 and 120 draws per second, seek backwards and check contact, decay and pause. Block physics.wasm in a fresh browser context and check that the analytic fallback still plays. Neither solver predicts dissolution, residue or taste.
+
+## Historical measurements of the first bench release
 
 The earlier landing view at `78ae61a` waited for a Three.js room. The new entry point puts the animated coffee and capsule on screen first. The room and animated researchers load when requested. A lighting cache also helps the room on software renderers.
 

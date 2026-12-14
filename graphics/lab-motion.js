@@ -388,7 +388,9 @@ export function createScientist(model, room, id, index) {
               (1 - 0.66 * glance)
             : 0;
         const beat = (t + 0.31 * sin(0.6 * t)) % (3.8 + index * 0.13);
-        const blink = smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23));
+        const blink = robot
+            ? smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23))
+            : expression.blink(t, beatTime, inPair);
         if (robot) {
             lids.scale.y = 1 - 0.87 * blink;
             lids.position.x = 0.011 * Math.tanh(3 * sin(t * 1.13));
@@ -465,9 +467,25 @@ export function createScientist(model, room, id, index) {
         spine.rotation.z =
             0.016 * sin(t * 0.6) + still * (0.022 * reply + 0.05 * sip - 0.04 * trigger);
         const working = Math.max(trigger, collect, delivering);
+        // Anticipation and rebound: a listener acknowledges a phrase
+        // just after its stress, without making the other actors bob along.
         const nod =
-            Math.max(0, sin(t * 2.76)) ** 5 * (0.025 + 0.058 * reply) +
-            listen * 0.14 * envelope(line, 0.55, 0.65, 0.675, 0.805);
+            (listen * (0.096 + index * 0.007) + 0.058 * reply) *
+            (envelope(line, 0.47, 0.607, 0.628, 0.755) -
+                0.36 * envelope(line, 0.695, 0.795, 0.82, 0.941));
+        if (!robot) {
+            const inhale = still * (breath * 0.0028 + reply * 0.002);
+            spine.position.y = 0.95 + inhale;
+            spine.rotation.y += 0.047 * listen * envelope(line, 0.18, 0.46, 0.55, 0.94);
+            for (const arm of [joints.armL, joints.armR]) {
+                arm.userData.restHeight ??= arm.position.y;
+                const leading = (index % 2 === 0) === (arm === joints.armR);
+                arm.position.y =
+                    arm.userData.restHeight +
+                    inhale * 0.65 +
+                    (leading ? 0.012 : 0.004) * reply * gesture * (1 - operating);
+            }
+        }
         const tilt = robot
             ? -0.27 * focus + 0.18 * check
             : lerp(0.21 + 0.17 * check, 0.03, focus) +

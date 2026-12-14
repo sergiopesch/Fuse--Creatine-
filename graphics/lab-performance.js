@@ -48,7 +48,20 @@ export function createExpression(id, joints) {
     const left = shapes(joints.forearmL),
         right = shapes(joints.forearmR);
     const [dwell, brow, smile] = character[id] ?? [1, 0, 0];
+    // Each actor has a different fixation interval. The eyes move first,
+    // hold the new target, then settle as the neck catches up. All envelopes
+    // are evaluated against the voice clock so a seek needs no warm-up.
+    const interval = dwell + 1.26;
     return {
+        blink(t, phase, member) {
+            const cycle = (t + 0.16 * sin(t * 1.7)) / interval;
+            const elapsed = (cycle % 1) * interval;
+            const resting = envelope(elapsed, 0.32, 0.386, 0.407, 0.526);
+            const follow =
+                Math.floor(cycle) % 4 === 1 ? 0.7 * envelope(elapsed, 0.64, 0.695, 0.71, 0.82) : 0;
+            const handoff = member ? envelope(phase, 0.468, 0.477, 0.48, 0.496) : 0;
+            return Math.max(resting, follow, handoff);
+        },
         speak(t, replying, vocal, listening, blink, turn, inspect, sip, glance, reaction) {
             if (!face) return;
             // Recorded lines supply an envelope. Preview and legacy data
@@ -57,7 +70,15 @@ export function createExpression(id, joints) {
             face[0] = vocal ?? replying * vowel * smoothstep(sin(8.9 * t), -1.05, -0.48);
             if (face.length < 7) return;
             const emphasis = Math.max(0, cos(5.1 * t)) ** 4;
-            const shift = Math.tanh(6 * sin(t * dwell));
+            const eyeTime = t / dwell;
+            const index = Math.floor(eyeTime);
+            const shift = MathUtils.lerp(
+                sin(index * 2.21),
+                sin((index + 1) * 2.21),
+                smoothstep(eyeTime % 1, 0, 0.046)
+            );
+            const refocus = envelope(eyeTime % 1, 0, 0.035, 0.105, 0.24);
+            const articulation = clamp(face[0], 0, 1);
             face[1] =
                 brow +
                 0.42 * emphasis * replying +
@@ -65,17 +86,23 @@ export function createExpression(id, joints) {
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
-            face[2] = (1 - blink) * (1 - glance) * clamp(0.49 * turn + shift * 0.14, -1, 1);
+            face[2] =
+                (1 - blink) *
+                (1 - glance) *
+                clamp(0.4 * turn + shift * (0.09 + 0.2 * refocus), -1, 1);
             face[3] =
-                (1 - blink) * (1 - glance) * (0.075 * cos(2 * t) - 0.59 * inspect - 0.19 * sip);
+                (1 - blink) *
+                (1 - glance) *
+                (0.044 * cos(2 * t) - 0.13 * refocus - 0.66 * inspect - 0.19 * sip);
             face[4] =
                 (smile +
                     0.34 * listening * emphasis +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *
+                (1 - 0.42 * articulation) *
                 (1 - sip);
-            face[5] = Math.max(sip, 0.41 * replying * Math.max(0, sin(11 * t)) ** 3);
+            face[5] = Math.max(sip, 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3);
             face[6] = blink;
         },
         grip(sign, point, amount) {

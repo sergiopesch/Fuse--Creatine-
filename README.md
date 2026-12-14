@@ -29,7 +29,7 @@ Scroll down the homepage to follow a single 3D block from a red-lit espresso wav
 
 [Enter the lab](http://127.0.0.1:3000/research-lab) opens at the coffee bench. Follow the reference cup and six simulated trials. Watch the grip release the square and the pipette draw a sample for the flavour check. During playback, tap or click the coffee for ripples, or drag across it to stir. Pause at any point. Drag the timeline to preview a stage and release to jump there. With reduced motion, the bench starts paused and shows a still for each stage.
 
-The bench works without WebGL. The room backdrop with its stationary researchers, the glass and the grip are AI-generated images. Blender supplies the square. The browser animates the drop, swirl and steam using simplified physics. The readings come from a script. Open **Lab notebook → Results** or choose **Compare the trials** at the end to see how a faster break-up can leave more grit.
+The bench works without WebGL. The close-ups of Mira, Max and Ava, the wide room, the glass and grip are AI-generated stills. Blender supplies the square. A Rust module compiled to WebAssembly steps the fall and coffee waves at 120 Hz. Canvas draws at the display budget and can use simpler motion if WebAssembly is unavailable. The readings come from a script. Open **Lab notebook → Results** or choose **Compare the trials** at the end to see how a faster break-up can leave more grit.
 
 Select **Sound off** to hear the equipment and synthetic dialogue. Uncheck **Character voices** under **Lab notebook → Overview** for equipment sounds alone.
 
@@ -60,6 +60,17 @@ npm run build
 ```
 
 `block.py` exports the product mesh and Cycles stills. `team.py` rebuilds the team from the fictional portraits. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
+
+### Rebuild the bench physics
+
+The compiled module ships with the site. Only changes to [bench.rs](graphics/physics/bench.rs) need Rust. With rustup installed, run these commands from the project root.
+
+```sh
+rustup target add wasm32-unknown-unknown
+sh graphics/physics/build.sh
+npm test -- --runInBand tests/bench-physics.test.js
+npm run build
+```
 
 ## Configure services
 

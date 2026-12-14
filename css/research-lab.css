@@ -2885,9 +2885,10 @@ body.at-bench {
     inset: -3.5%;
     background: center 64% / cover no-repeat url('../assets/lab/bench/room.webp');
     background-image: image-set(
-        url('../assets/lab/bench/room.avif') type('image/avif'),
+        var(--view) type('image/avif'),
         url('../assets/lab/bench/room.webp') type('image/webp')
     );
+    transform-origin: 30% 38%;
 }
 #benchStage::after {
     content: '';
@@ -2896,7 +2897,7 @@ body.at-bench {
     pointer-events: none;
     background:
         linear-gradient(180deg, #0b060485, transparent 19%, transparent 65%, #090402b8 100%),
-        linear-gradient(26deg, #0f0804cf 0%, #1009078a 18%, transparent 41%),
+        linear-gradient(26deg, #0f0804e8 0%, #100907ae 18%, transparent 41%),
         radial-gradient(ellipse 81% 88% at 54% 49%, transparent 40%, #0e040061 100%);
 }
 .at-bench .world-header {
@@ -3004,7 +3005,7 @@ body.at-bench {
     aspect-ratio: 1;
     position: absolute;
     top: 46.8%;
-    left: 60%;
+    left: 67%;
     transform-origin: 50% 8%;
     translate: -50% 0;
     pointer-events: none;
@@ -3241,12 +3242,12 @@ body.at-bench {
         background: #17090585;
     }
     #benchPhoto {
-        background-position: 26% center;
+        background-position: 31% center;
     }
     #apparatus {
-        width: min(65vw, 34dvh);
-        left: 51%;
-        top: 37.2%;
+        width: min(59vw, 31dvh);
+        left: 62%;
+        top: 39%;
     }
     .bench-copy {
         max-width: 100%;
@@ -3278,12 +3279,30 @@ body.at-bench {
         gap: 13px;
     }
 }
+#benchPhoto {
+    --view: url('../assets/lab/bench/mira.avif');
+}
+#benchPhoto:is([data-shot='brew'], [data-shot='release'], [data-shot='mix']) {
+    --view: url('../assets/lab/bench/room.avif');
+}
+#benchPhoto[data-shot='analyse'] {
+    --view: url('../assets/lab/bench/max.avif');
+}
+#benchPhoto[data-shot='taste'] {
+    --view: url('../assets/lab/bench/ava.avif');
+}
 @media (max-width: 540px) {
     #benchPhoto {
-        background-image: image-set(
-            url('../assets/lab/bench/room-small.avif') type('image/avif'),
-            url('../assets/lab/bench/room.webp') type('image/webp')
-        );
+        --view: url('../assets/lab/bench/mira-small.avif');
+    }
+    #benchPhoto:is([data-shot='brew'], [data-shot='release'], [data-shot='mix']) {
+        --view: url('../assets/lab/bench/room-small.avif');
+    }
+    #benchPhoto[data-shot='analyse'] {
+        --view: url('../assets/lab/bench/max-small.avif');
+    }
+    #benchPhoto[data-shot='taste'] {
+        --view: url('../assets/lab/bench/ava-small.avif');
     }
 }
 @media (max-height: 565px) and (orientation: landscape) {
@@ -3323,5 +3342,17 @@ body.at-bench {
     }
     .at-bench .world-logo {
         margin-right: auto;
+    }
+}
+
+/* Give the visiting scientist an unobstructed close-up. The same readings
+   remain available in the notebook and on returning to the wide shot. */
+#labWorld.has-scene:has(#labScene[data-camera='focus'])
+    + .experiment:not(:has(#follow[aria-pressed='true'])) {
+    display: none;
+}
+@media (max-width: 620px), (max-aspect-ratio: 4/5) {
+    #benchPhoto:is([data-shot='analyse'], [data-shot='taste']) {
+        background-position: 27% center;
     }
 }

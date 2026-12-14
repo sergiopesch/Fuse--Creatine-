@@ -1678,21 +1678,63 @@
         }
         $('played').style.transform = 'scaleX(' + seconds / slider.max + ')';
     }
+    // Each trial answers the last verdict. Dialogue is still taken directly
+    // from the voice script so spoken words and subtitles stay in sync.
+    const chapters = [
+        { title: 'The last grain.' },
+        {
+            title: 'A lighter press.',
+            setup: 'Theo keeps the coffee and stirrer unchanged. Mira wants to know if the square is too dense.',
+            edge: 'Mira spots a corner flaking away. Will those fragments follow the square into solution?',
+            verdict: 'Fast, but gritty.',
+        },
+        {
+            title: 'Halfway back.',
+            setup: 'The first square scattered crumbs. Jules tries a pressure halfway between the two settings.',
+            edge: 'The edges hold a little longer. Max wants to know what remains when the outline is gone.',
+            verdict: 'A smoother cup.',
+        },
+        {
+            title: 'A faster stir.',
+            setup: 'Mira keeps the smoother square. Theo turns up the stirrer to see if they can save a second.',
+            edge: 'The stronger current pulls the square apart. Ava has a separate test for the coffee itself.',
+            verdict: 'Speed costs flavour.',
+        },
+        {
+            title: 'A gentler stir.',
+            setup: 'Ava wants the flavour back. Theo slows the stirrer below the speed of the original cup.',
+            edge: 'One corner hangs on. Has the current lost the strength to lift the last few grains?',
+            verdict: 'The grit returns.',
+        },
+        {
+            title: 'A cooler cup.',
+            setup: 'What if someone lets the coffee sit? Theo restores the middle settings and lowers the temperature.',
+            edge: 'The square is still visible when the hotter cup was already clear. Max checks the residue.',
+            verdict: 'Heat matters.',
+        },
+        {
+            title: 'One more cup.',
+            setup: 'Mira asks for a repeat of trial two. Could the smoothest balanced result have been a fluke?',
+            edge: 'Theo watches the outline fade. He is looking for a repeatable time, even if it takes longer.',
+            verdict: 'Out of the model.',
+        },
+    ];
     function tellStory() {
         const { trial, batch, tick } = cue;
         const title = $('benchHeading');
         const { number, stage, name, decision, question } = trial;
         const label = number ? 'Trial ' + number + ' / 6' : 'Reference cup';
         const setting = settingChange(trial, batch);
+        const chapter = chapters[number];
         const headings = {
-            brief: 'The capsule test.',
-            brew: 'Brew the coffee.',
+            brief: chapters[0].title,
+            brew: chapter.title,
             press: 'Press the square.',
             release: 'The drop.',
             mix: 'Watch the swirl.',
             analyse: 'Check for grit.',
             taste: 'Compare flavour.',
-            decide: state.data.complete ? 'The next test.' : 'The verdict.',
+            decide: chapter.verdict,
         };
         setText($('batchName'), label);
         if (title.dataset.tick !== String(tick)) {
@@ -1712,40 +1754,45 @@
         const mixChange = trial.variable === 'stirRateRpm';
         const note = {
             brief: secondHalf
-                ? 'Our reference takes ' +
+                ? 'Theo clocks ' +
                   batch.seconds +
-                  ' seconds and scores ' +
-                  batch.grit +
-                  '/100 for grit. Can we lower both?'
-                : question,
-            brew: question,
+                  ' seconds in the model. Mira suspects the square is pressed too tightly.'
+                : 'Can Mira and Theo get a FUSE creatine square to disappear into coffee without leaving grit?',
+            brew: secondHalf ? question : chapter.setup,
             press:
                 trial.variable === 'compressionKpa'
-                    ? name + ' · ' + setting + '. The amount of creatine stays the same.'
-                    : 'Keep the press at ' +
+                    ? name +
+                      ' · ' +
+                      setting +
+                      '. Jules keeps the same amount of creatine in the mould.'
+                    : 'Jules presses the same square at ' +
                       batch.compressionKpa +
                       ' kPa. ' +
-                      (trial.variable === 'repeat'
-                          ? 'Repeat trial two, down to the stirring speed.'
-                          : 'Only the ' +
-                            (mixChange ? 'stirring speed' : 'coffee temperature') +
-                            ' changes.'),
-            release:
-                'The clock starts when the square touches the ' + batch.temperatureC + '°C coffee.',
-            mix: mixChange
-                ? 'Stirring speed ' + setting + '. Watch what happens to the edges.'
-                : 'The stirrer runs at ' +
-                  batch.stirRateRpm +
-                  ' rpm. Watch for flecks in the swirl.',
+                      (mixChange
+                          ? 'Only the stirring speed changes.'
+                          : number === 5
+                            ? 'Only the coffee temperature changes.'
+                            : 'The team repeats the settings from trial two.'),
+            release: secondHalf
+                ? 'Contact. Theo starts timing. Watch the edges of the square.'
+                : 'Pipette centres the square over the ' +
+                  batch.temperatureC +
+                  '°C coffee. The clock starts on contact.',
+            mix: secondHalf
+                ? chapter.edge
+                : (mixChange
+                      ? 'Stirring speed ' + setting + '. '
+                      : 'The stirrer runs at ' + batch.stirRateRpm + ' rpm. ') +
+                  'Theo stops the clock when the outline disappears.',
             analyse: secondHalf
                 ? 'Grit ' +
                   reference.grit +
                   ' → ' +
                   batch.grit +
                   ' out of 100. Lower means a smoother cup.'
-                : 'The square broke up in ' +
+                : 'Max checks the flecks. The square took ' +
                   batch.seconds +
-                  ' seconds. The comparison cup took ' +
+                  ' seconds to break up, compared with ' +
                   reference.seconds +
                   ' seconds.',
             taste: secondHalf
@@ -1754,8 +1801,8 @@
                   ' → ' +
                   batch.taste +
                   ' out of 100. Higher means closer to plain coffee.'
-                : 'Draw a sample to see how much the square changed the flavour of the coffee.',
-            decide: decision,
+                : 'Ava and Nina compare the flavour score with plain coffee. Would a blind tasting agree?',
+            decide: secondHalf ? trial.nextStep : decision,
         };
         const line = state.data.conversations[0].lines.find(item => item.speakerId === cue.speaker);
         const spoken =

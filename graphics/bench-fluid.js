@@ -81,7 +81,7 @@ function surface(width) {
     const curl = new Float32Array(256);
     const swellAtJet = new Float32Array(256);
 
-    function render(source, t, turn, stir, inlet, impact) {
+    function render(source, t, turn, stir, inlet, impact, rings) {
         const { pixels: photo, length: n } = source;
         const densityScale = 172 + min(1, stir + inlet * 0.94) * 83;
         if (inlet > 0)
@@ -106,10 +106,19 @@ function surface(width) {
                 0.052 * sin(11 * r + t * 1.3);
             const wake = decay > 0 ? r - impact * 2.15 : 0;
             const wave = decay > 0 ? decay * exp(-23 * wake * wake) : 0;
-            const slope = wave * cos(wake * 42);
+            // Interpolate the simulated wave and its gradient across the
+            // reflection. A returning wave reverses the side catching light.
+            const cell = r * 63;
+            const j = min(62, Math.floor(cell));
+            const delta = rings ? rings[j + 1] - rings[j] : 0;
+            const displacement = rings ? rings[j] + delta * (cell - j) : 0;
+            const slope = wave * cos(wake * 42) + delta * 96;
             const swell = 0.007 * sin(15 * r - 2 * t) + 0.004 * sin(33 * r - t * 4.1);
             const ring =
-                swell + 0.028 * wave * sin(wake * 42) + 0.008 * inlet * sin(27 * r - 8 * t);
+                displacement +
+                swell +
+                0.028 * wave * sin(wake * 42) +
+                0.008 * inlet * sin(27 * r - 8 * t);
             const zoom = 0.436 * n * (1 + edge * (ring * 3 + 0.22 * stir * core) + 0.034 * slope);
             const a = cos(theta) * zoom,
                 b = sin(theta) * zoom;
@@ -122,7 +131,10 @@ function surface(width) {
             dv[i] = 0.469 * n + a * y + b * x;
             // Multiplying packed red/blue and green channels separately
             // avoids repeated conversion between CSS and linear colour.
-            light[i] = min(256, 226 - 44 * core * stir + 61 * slope + 1480 * swell - 42 * r ** 8);
+            light[i] = max(
+                48,
+                min(256, 226 - 44 * core * stir + 61 * slope + 1480 * swell - 42 * r ** 8)
+            );
             density[i] = densityScale * (1 - ease((r - 0.63) / 0.342));
         }
         for (let y = 0; y < height; y++) {
@@ -555,7 +567,7 @@ export function createFluid() {
                 renderedFlow !== shear ||
                 renderedInlet !== inlet
             ) {
-                waterline.render(source, t, turn, shear, inlet, impact);
+                waterline.render(source, t, turn, shear, inlet, impact, run.rings);
                 renderedAt = t;
                 renderedTurn = turn;
                 renderedImpact = impact;

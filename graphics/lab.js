@@ -16,7 +16,7 @@ const focusYaw = {
     mira: 0.67,
     pipette: 0.34,
     ava: -0.72,
-    nina: 0.4,
+    nina: -0.98,
     jules: -0.78,
     max: -0.52,
 };
@@ -28,19 +28,30 @@ function lightFaces(root) {
     root.traverse(node => {
         const material = node.material;
         if (!material?.isMeshStandardMaterial || !material.name.endsWith(' complexion')) return;
-        material.customProgramCacheKey = () => 'fuse-complexion-1';
+        // The source portraits already carry studio contrast. Soften the
+        // baked shadows in linear space before applying the moving key.
+        material.customProgramCacheKey = () => 'fuse-complexion-2';
         material.onBeforeCompile = shader => {
-            shader.fragmentShader = shader.fragmentShader.replace(
-                '#include <opaque_fragment>',
-                `#if NUM_DIR_LIGHTS > 0
+            shader.fragmentShader = shader.fragmentShader
+                .replace(
+                    '#include <map_fragment>',
+                    `
+                #include <map_fragment>
+                diffuseColor.rgb = pow(max(diffuseColor.rgb,vec3(0.0001)),vec3(.86));
+                `
+                )
+                .replace(
+                    '#include <opaque_fragment>',
+                    `#if NUM_DIR_LIGHTS > 0
                     float sun = dot(normal, directionalLights[0].direction);
                     float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
                     float wrap = 1.0 - smoothstep(0.0, 0.65, abs(sun + 0.07));
                     vec3 bounce = diffuseColor.rgb * vec3(0.85, 0.36, 0.24);
-                    outgoingLight += bounce * (0.07 + 0.23 * wrap + 0.18 * edge * edge);
+                    vec3 fill = vec3(.145,.133,.122) * diffuseColor.rgb;
+                    outgoingLight += fill + bounce * (0.05 + 0.21 * wrap + 0.14 * edge * edge);
                 #endif
                 #include <opaque_fragment>`
-            );
+                );
         };
     });
 }
@@ -209,7 +220,7 @@ export async function mountLab(canvas, labels, onLoss) {
         const isBot = target?.id === 'pipette';
         const distance = lerp(6.23, Math.max(13.6, 11.8 / aspect), high);
         const detailSize = lerp(isBot ? 1.81 : 2.76, isBot ? 2.88 : 3.8, portrait);
-        const close = smoothstep(zoom, 1, 2.34);
+        const close = smoothstep(zoom, 1, 2.12);
         goal.x = centered ? centered.x : lerp(-0.21 - 0.77 * portrait, 0, high);
         goal.z = centered ? centered.z : lerp(-0.15, -0.74, high);
         goal.y = centered
@@ -534,7 +545,7 @@ export async function mountLab(canvas, labels, onLoss) {
                 mode = 'focus';
                 yaw = focusYaw[target.id];
                 pitch = target.id === 'pipette' ? 0.215 : 0.13;
-                zoom = camera.aspect < 1 ? 1.34 : 1.08;
+                zoom = camera.aspect < 1 ? 1.81 : 1.72;
                 break;
             case 'overhead':
                 reset();

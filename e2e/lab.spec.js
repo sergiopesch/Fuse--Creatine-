@@ -9,6 +9,7 @@ test('the live bench animates without loading the 3D room', async ({ page }) => 
     await page.goto('/research-lab');
     const bench = page.locator('canvas#bench');
     await expect(bench).toBeVisible();
+    await expect(page.locator('#benchStage')).toHaveAttribute('data-physics', 'wasm-120');
     const pause = page.locator('#benchPause');
     await expect(pause).toHaveAccessibleName('Pause simulation');
     const progress = page.locator('#benchProgress');
@@ -86,6 +87,16 @@ test('seek the paused bench, explore the lab from the notebook and return', asyn
     await expect(room).toBeHidden();
     await expect(bench).toBeVisible();
     await expect(pause).toHaveAccessibleName('Resume simulation');
+});
+
+test('a refused Wasm module keeps the trial and notebook usable', async ({ page }) => {
+    await page.route('**/physics.wasm', route => route.abort());
+    await page.goto('/research-lab');
+    await expect(page.locator('#benchStage')).toHaveAttribute('data-physics', 'analytic');
+    await page.locator('#benchProgress').press('End');
+    await expect(page.locator('#benchHeading')).toHaveText('Out of the model.');
+    await page.locator('#benchResults').click();
+    await expect(page.getByRole('tabpanel', { name: 'Results' })).toBeVisible();
 });
 
 async function openMap(page) {

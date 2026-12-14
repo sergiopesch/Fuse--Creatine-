@@ -30,16 +30,30 @@
           "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"
         },
         {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.vercel-insights.com; frame-ancestors 'self' https://www.sergiopesch.com https://sergiopesch.com; base-uri 'self'; form-action 'self'; object-src 'none'"
-        },
-        {
           "key": "Strict-Transport-Security",
           "value": "max-age=31536000; includeSubDomains; preload"
         },
         {
           "key": "X-DNS-Prefetch-Control",
           "value": "on"
+        }
+      ]
+    },
+    {
+      "source": "/((?!research-lab(?:\\.html)?/?$).*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.vercel-insights.com; frame-ancestors 'self' https://www.sergiopesch.com https://sergiopesch.com; base-uri 'self'; form-action 'self'; object-src 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/research-lab((?:\\.html)?/?)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.vercel-insights.com; frame-ancestors 'self' https://www.sergiopesch.com https://sergiopesch.com; base-uri 'self'; form-action 'self'; object-src 'none'"
         }
       ]
     },

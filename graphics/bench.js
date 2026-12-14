@@ -1,5 +1,6 @@
 // The optical bench is a layered renderer. Only the moving sample, liquid
 // and tooling share a drawing surface. The browser composites the rest.
+import { loadTank } from './bench-physics.js';
 import { createFluid } from './bench-fluid.js';
 
 const { sin, cos, min, max, exp, sqrt, PI } = Math;
@@ -374,6 +375,17 @@ export function mountBench(stage, onTime) {
     const ctx = canvas.getContext('2d', { alpha: true });
     const mist = thermal();
     const fluid = createFluid();
+    let tank;
+    loadTank()
+        .then(engine => {
+            tank = engine;
+            stage.dataset.physics = 'wasm-120';
+            invalidate();
+        })
+        .catch(() => {
+            // Embedded browsers can prohibit WebAssembly. Retain the closed-form motion.
+            stage.dataset.physics = 'analytic';
+        });
     const run = { twist: 0, speed: 0, wave: 0 };
     let dragging = false,
         lastTouch = 0;
@@ -388,6 +400,7 @@ export function mountBench(stage, onTime) {
         h = 0,
         diameter = 0,
         scale = 0,
+        overhead = 0,
         last = 0,
         slow = 0,
         budget = 1,
@@ -398,6 +411,38 @@ export function mountBench(stage, onTime) {
         y = 0,
         tilt = 0;
     let tongs, tumble, metal;
+    // Decode the next angle before the cut. A direct seek can still land
+    // on any image, so keep the current plate until the next one is ready.
+    const plates = {
+        brief: 'mira',
+        brew: 'room',
+        press: 'mira',
+        release: 'room',
+        mix: 'room',
+        analyse: 'max',
+        taste: 'ava',
+        decide: 'mira',
+    };
+    const nextShot = {
+        brief: 'brew',
+        brew: 'press',
+        press: 'release',
+        release: 'mix',
+        mix: 'analyse',
+        analyse: 'taste',
+        taste: 'decide',
+        decide: 'brew',
+    };
+    let prepared;
+    function prepare(shot) {
+        const url = '/assets/lab/bench/' + plates[shot] + (w <= 540 ? '-small' : '') + '.avif';
+        if (prepared?.url !== url) {
+            const image = new Image();
+            image.src = url;
+            prepared = { url, image, ready: image.decode().catch(() => {}) };
+        }
+        return prepared.ready;
+    }
     const poster = load('/assets/lab/bench/square.webp', invalidate);
     glass.onload = invalidate;
     fluid.ready.then(invalidate);
@@ -469,18 +514,36 @@ export function mountBench(stage, onTime) {
         const phase = cue.phase;
         onTime(phase);
         advance(run, cue, phase, still);
-        const dt = playing && !still ? min(0.1, gap / 1000) : 0;
-        run.twist += run.speed * dt;
-        run.speed *= exp(-2.7 * dt);
-        run.wave *= exp(-2 * dt);
+        if (
+            playing &&
+            !still &&
+            phase > 0.73 &&
+            cue.tick < 42 &&
+            !navigator.connection?.saveData &&
+            plates[run.stage] !== plates[nextShot[run.stage]]
+        )
+            prepare(nextShot[run.stage]);
+        if (tank && !still) tank.sample(run, cue);
+        else {
+            run.rings = null;
+            const dt = playing && !still ? min(0.1, gap / 1000) : 0;
+            run.twist += run.speed * dt;
+            run.speed *= exp(-2.7 * dt);
+            run.wave *= exp(-2 * dt);
+        }
         // Render up to the display's physical pixel density at UHD. Canvas
         // allocation is stable across shots; the compositor handles dolly.
         const pixelRatio = min(devicePixelRatio || 1, 3840 / max(w, h), 3);
         const target = Math.round(min(1650, diameter * pixelRatio * 1.22) * (playing ? budget : 1));
-        if (target !== scale) {
+        // Keep the top of the piston outside even a tall phone viewport.
+        const top = max(1.35, Math.ceil((4 * h * 0.42) / diameter) / 4);
+        if (target !== scale || top !== overhead) {
+            overhead = top;
+            canvas.style.top = -100 * top + '%';
+            canvas.style.height = 100 * (top + 0.9) + '%';
             scale = target;
             canvas.width = Math.ceil(scale * 1.8);
-            canvas.height = Math.ceil(scale * 2.25);
+            canvas.height = Math.ceil(scale * (top + 0.9));
             ctx.imageSmoothingQuality = 'low';
             metal = makeMetal(ctx);
         }
@@ -489,11 +552,16 @@ export function mountBench(stage, onTime) {
         const follow = 1 - exp(-min(gap, 70) * 0.0055);
         x += (aimX - x) * follow;
         y += (aimY - y) * follow;
-        const zoom = 1 + run.zoom + (still ? 0 : 0.024 * sin(0.52 * a));
+
         const sway = still ? 0 : sin(0.49 * a) * 0.022 + x * 0.051;
         // Hold the vessel clear of the copy as the camera moves in.
         const portrait = w < 621 || w / h <= 0.8;
-        const track = portrait ? 0 : run.zoom * 0.28;
+        const proof = run.stage === 'analyse' || run.stage === 'taste';
+        const zoom =
+            1 +
+            (portrait && proof ? 0.28 * run.zoom : run.zoom) +
+            (still ? 0 : 0.024 * sin(0.52 * a));
+        const track = portrait ? (proof ? 0.23 : 0) : run.zoom * 0.15;
         const lift = still ? 0 : cos(0.8 * a) * 0.005 + y * 0.022;
         const shift =
             run.stage === 'press'
@@ -515,11 +583,16 @@ export function mountBench(stage, onTime) {
             'px,' +
             (-lift * 0.3 * diameter).toFixed(2) +
             'px) scale(' +
-            (1 + run.zoom * 0.05 + 0.008 * sin(a * 0.53)).toFixed(5) +
+            (
+                1 +
+                run.zoom * 0.05 +
+                0.016 * sin(a * 0.53) +
+                (still ? 0 : 0.058 * smooth(run.phase))
+            ).toFixed(5) +
             ')';
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.setTransform(scale, 0, 0, scale, 0.9 * scale, 1.35 * scale);
+        ctx.setTransform(scale, 0, 0, scale, 0.9 * scale, top * scale);
         const rise = run.stage === 'brew' ? 0.169 * (1 - smooth(run.phase, 0.15, 0.83)) : 0;
         if (rise > 0 && glass.naturalWidth) {
             glass.style.visibility = 'hidden';
@@ -580,6 +653,7 @@ export function mountBench(stage, onTime) {
         lastTouch = event.clientX;
         run.wave = 1;
         run.speed = dx < 0 ? 2.8 : -2.8;
+        tank?.stir(run.speed, Math.abs(dx) * 2);
     });
     stage.addEventListener('pointermove', event => {
         if (reduced.matches || event.target.closest('.bench-timeline')) return;
@@ -588,6 +662,7 @@ export function mountBench(stage, onTime) {
             lastTouch = event.clientX;
             run.speed = max(-8, min(8, run.speed + delta * 26));
             run.wave = 1;
+            tank?.stir(run.speed, 0.42);
         }
         aimX = event.clientX / w - 0.5;
         aimY = event.clientY / h - 0.5;
@@ -609,6 +684,15 @@ export function mountBench(stage, onTime) {
             active = true;
             playing = animate;
             if (cue?.tick !== next.tick || reduced.matches) run.wave = run.twist = run.speed = 0;
+            const shot = next.trial.stage;
+            if (cue?.trial.stage !== shot) {
+                if (plates[shot] === (plates[photo.dataset.shot] || 'mira'))
+                    photo.dataset.shot = shot;
+                else
+                    prepare(shot).then(() => {
+                        if (cue.trial.stage === shot) photo.dataset.shot = shot;
+                    });
+            }
             cue = next;
             invalidate();
         },

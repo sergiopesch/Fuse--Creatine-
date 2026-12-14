@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-14 | Give each trial a human question
+
+Follow the reference cup through six attempts to remove grit without changing flavour. Show the people inspecting the sample and close with what still needs physical testing. Keep the photographed look on the bench with responsive stills and reserve the articulated Blender cast for the optional room.
+
+Use [a small Rust solver](../../graphics/physics/bench.rs) with 120 fixed steps per second for gravity, contact, stir and waves. Sample it from the visitor clock, including during a seek. Keep the analytic fallback for blocked WebAssembly. The lab policy permits Wasm compilation without allowing JavaScript eval. See [acting and physics notes](../../docs/lab-rendering.md#character-acting-and-the-120-hz-bench).
+
 ## 2026-12-14 | Open at the coffee bench
 
 Start `/research-lab` at the sample so visitors can follow the trial without waiting for the 3D room. Canvas 2D animates the Blender square and coffee over AI-generated imagery of the room, stationary researchers, glass and grip. Simplified motion and interactive ripples illustrate scripted trials. Only the trial script supplies results.
