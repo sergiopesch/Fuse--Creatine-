@@ -1,6 +1,7 @@
 // One continuous camera move. The document owns the scroll position and focus.
 (() => {
     const header = document.querySelector('.masthead');
+    const mark = header.querySelector('.wordmark svg');
     const story = document.querySelector('#journey');
     const select = selector => story.querySelector(selector);
     const stage = select('.cinema');
@@ -174,9 +175,8 @@
         syncCamera(previous);
         schedule();
     }
-    // The block and the two backplates share the product chapter's native
-    // view timeline on phones. Compositing can follow a fling even while a
-    // shader or an image is loading. Both paths sample the same physical pose.
+    // The opening shot follows one timeline, including during shader loads,
+    // context loss and recovery. Both paths sample the same physical pose.
     function pose(first, second, turn, sink, centre) {
         const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
         const stacked = geometry.stacked;
@@ -202,13 +202,30 @@
             'translate3d(' + (toLeft + slide) + 'px,' + (lift + fall) + 'px,0) scale(' + scale + ')'
         );
     }
+    function cupPose(turn) {
+        return (
+            'scale(' +
+            (1 + 0.72 * turn) +
+            ') rotate(' +
+            turn * 16 +
+            'deg) translateY(' +
+            -turn * 11 +
+            '%)'
+        );
+    }
+    const phoneFade = [0.71, 0.86, 0.125, 0.26];
+    const wideFade = [0.7, 0.9, 0.05, 0.39];
+    function productOpacity(progress, dive) {
+        const [start, inView, leave, end] = geometry.stacked ? phoneFade : wideFade;
+        return smooth(start, inView, progress) * (1 - smooth(leave, end, dive));
+    }
     const tracks = [];
     function stopCamera() {
         for (const animation of tracks) animation.cancel();
         tracks.length = 0;
     }
     function syncCamera(previous) {
-        if (reduced || !phone.matches || !nativeCopy || !renderer || !window.ViewTimeline) {
+        if (reduced || !nativeCopy || !window.ViewTimeline) {
             stopCamera();
             return;
         }
@@ -219,7 +236,7 @@
         if (
             tracks.length &&
             previous.science - previous.product === length &&
-            ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endX', 'endY'].every(
+            ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endX', 'endY', 'stacked'].every(
                 key => previous[key] === geometry[key]
             )
         )
@@ -227,8 +244,32 @@
         stopCamera();
         const span = height + length;
         const block = [],
+            splash = [],
             powder = [],
-            coffee = [];
+            coffee = [],
+            still = [];
+        // A cubic with linear x is the same smoothstep as the script
+        // fallback. Mark the hold exactly, even on a short screen.
+        const fade = (t, opacity, leg = 0) => ({
+            offset: (t * height + leg) / span,
+            opacity,
+            easing: 'cubic-bezier(0.333333,0,0.666667,1)',
+        });
+        const [enter, held, leave, end] = geometry.stacked ? phoneFade : wideFade;
+        const description = [
+            fade(enter, 0),
+            fade(held, 1),
+            fade(leave, 1, length),
+            fade(end, 0, length),
+        ];
+        const title = [fade(0.08, 1), fade(0.4, 0)];
+        const shade = [fade(0.67, 0), fade(0.98, 1), fade(0, 1, length), fade(0.24, 0, length)];
+        // Explicit endpoints prevent interpolation back to the element's
+        // underlying opacity before entry or after leaving the shot.
+        for (const frames of [description, title, shade]) {
+            frames.unshift({ offset: 0, opacity: frames[0].opacity });
+            frames.push({ offset: 1, opacity: frames[frames.length - 1].opacity });
+        }
         function sample(distance) {
             const offset = distance / span;
             const first = height - distance;
@@ -238,6 +279,12 @@
             const turn = smooth(0.03, 0.97, progress);
             const sink = smooth(0.03, 0.99, dive);
             block.push({ offset, transform: pose(first, second, turn, sink) });
+            splash.push({ offset, transform: cupPose(turn) });
+            still.push({
+                offset,
+                transform: 'rotate(' + (turn * 27 - 35 * sink) + 'deg)',
+                opacity: 1 - smooth(0.22, 0.91, dive),
+            });
             powder.push({
                 offset,
                 opacity: smooth(0.27, 0.78, progress),
@@ -264,6 +311,11 @@
             });
             for (const [target, frames] of [
                 [flight, block],
+                [cup, splash],
+                [shadow, shade],
+                [intro, title],
+                [formula, description],
+                [fallback, still],
                 [paper, powder],
                 [liquid, coffee],
             ]) {
@@ -279,7 +331,6 @@
     function showIllustration() {
         flight.classList.remove('lit');
         renderer = null;
-        stopCamera();
         if (geometry) geometry.first = undefined;
         dispersed = false;
         schedule();
@@ -382,8 +433,7 @@
         lastTime = 0,
         lastAmbient = -100,
         lastScene;
-    let dispersed = false,
-        roll = false;
+    let dispersed = false;
     let lightTime = 0,
         lastLight = 0;
     // At rest the surface gets its own low-frequency clock. Scrolling and
@@ -414,6 +464,8 @@
             }, 250);
         });
     }
+    let surfaceTime = 0,
+        lastSurface = 0;
     function waterFrame(scene, now, position) {
         if (!espresso || !scene) return;
         if (scene !== lastScene) {
@@ -421,13 +473,21 @@
             else (scene === 'liquid' ? liquid : research.swirl).append(water);
             lastScene = scene;
         }
-        if (espresso.paint(scene, now * 0.001, clamp(position), velocity, tablet)) checkWater(now);
+        // Advance only from a frame that reached the screen. A delayed
+        // decode, a busy GPU or a hidden tab must not fast-forward the waves.
+        const seconds = surfaceTime + Math.min(50, now - lastSurface) * 0.001;
+        const wake = 0.22 * velocity * Math.abs(velocity);
+        if (espresso.paint(scene, seconds, clamp(position), wake, tablet)) {
+            surfaceTime = seconds;
+            lastSurface = now;
+            checkWater(now);
+        }
     }
     const copyFrames = new Map();
     function positionCopy(element, opacity, shift) {
         const before = copyFrames.get(element);
         if (opacity !== before) {
-            element.style.opacity = opacity;
+            if (!tracks.length || element === copy) element.style.opacity = opacity;
             const disabled = opacity < 0.08;
             if (before === undefined || before < 0.08 !== disabled)
                 element.style.pointerEvents = disabled ? 'none' : '';
@@ -469,13 +529,24 @@
                 reveal('arriving', '/assets/story/powder.avif');
             if (second < height * 1.48) reveal('diving', '/assets/story/crema.avif');
             meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
-            document.body.classList.toggle('away', top > height * 0.05);
-            header.classList.toggle(
-                'paper-light',
-                (first < height * (reduced ? 0.06 : 0.28) &&
-                    second > height * (reduced ? 0.06 : 0.67)) ||
-                    geometry.faq - top < height * 0.055
+            // Reversing a few pixels should only reverse a few pixels of
+            // the transition, even if a touch gesture stops halfway through.
+            const daylight = Math.max(
+                reduced
+                    ? smooth(0, 0.1, 0.11 - first / height) * smooth(0, 0.1, second / height)
+                    : smooth(0.51, 0.8, 1 - first / height) * smooth(0.45, 0.8, second / height),
+                smooth(0, 0.14, 0.14 - (geometry.faq - top) / height)
             );
+            if (geometry.daylight !== daylight) {
+                geometry.daylight = daylight;
+                header.style.setProperty('--daylight', daylight);
+                header.classList.toggle('paper-light', daylight >= 0.5);
+            }
+            const compact = reduced ? 0 : smooth(0, 0.18, top / height);
+            if (geometry.compact !== compact) {
+                geometry.compact = compact;
+                mark.style.transform = 'scale(' + (1 - 0.22 * compact) + ')';
+            }
             const cut = height * 0.5;
             const link =
                 geometry.faq - top < cut
@@ -509,15 +580,9 @@
         const moving = budget(now, delta);
         const busy = moving && (slowGPU || congested);
         const activeGPU = renderer?.hardware && !slowGPU;
-        // Finish a touch gesture at display cadence. Otherwise a 66 ms
-        // ambient timer steps the remaining parallax after finger lift.
-        if (
-            phone.matches &&
-            !slowGPU &&
-            !congested &&
-            Math.abs(velocity) > 0.06 &&
-            labTop > height * 0.8
-        )
+        // Only the live renderer needs a tail after the gesture. The
+        // illustration and photographs are already at their final poses.
+        if (activeGPU && !congested && Math.abs(velocity) > 0.06 && labTop > height * 0.8)
             schedule();
         const interval = busy ? 84 : activeGPU ? 40 : 66;
         const sinceAmbient = now - lastAmbient;
@@ -547,7 +612,8 @@
             water.remove();
             lastScene = null;
         }
-        const paintWater = !busy && (scene !== lastScene || ambient);
+        const paintWater =
+            !busy && (scene !== lastScene || (delta ? now - lastSurface >= 15 : ambient));
         // Hand off to the first microscope shot at the same speed as the copy.
         if (second <= 0 && geometry.copy !== Math.min(0.8, chapter)) {
             geometry.copy = Math.min(0.8, chapter);
@@ -561,13 +627,13 @@
         if (paintWater && second <= 0)
             waterFrame(scene, now, scene === 'swirl' ? (chapter - 1) / 2 : 1);
         if (ambient) lastAmbient = now;
-        if (ambient && scene === 'cup' && !delta) {
+        if (ambient && scene === 'cup' && first > height * 0.68 && !delta) {
             if (vapour === undefined) vapour = createVapour(mist);
             vapour?.(t);
         }
         const background =
             !!(scene && espresso) ||
-            (scene === 'cup' && vapour !== null) ||
+            (scene === 'cup' && first > height * 0.68 && vapour !== null) ||
             chapter > 0 ||
             (activeGPU && second > 0);
         // Once the steam has cleared there is no more time-driven motion.
@@ -593,53 +659,36 @@
 
         const travel = geometry.first !== first;
         const splash = light < 1;
-        // A late shader load or quality change must not roll the shot
-        // underneath a reader who is already halfway through the turn.
-        if (!splash || progress === 0) roll = activeGPU;
-        if (
-            splash &&
-            (travel ||
-                geometry.aimX !== aimX ||
-                geometry.aimY !== aimY ||
-                geometry.velocity !== velocity)
-        ) {
+        // A wheel tick is a distance, not an impulse. Keep the near
+        // beans and coffee on the same path even with sparse input.
+        if (splash && (travel || geometry.aimX !== aimX || geometry.aimY !== aimY)) {
             geometry.aimX = aimX;
             geometry.aimY = aimY;
-            geometry.velocity = velocity;
-            // Keep the zoom and foreground parallax on software renderers.
-            // Rotating the entire stack there resamples every viewport pixel.
-            const tilt = roll ? turn * 22 + velocity * 2 + aimX * 0.65 : 0;
-            cup.style.transform =
-                'scale(' +
-                (1 + 0.72 * turn) +
-                ') rotate(' +
-                tilt +
-                'deg) translateY(' +
-                -turn * 11 +
-                '%)';
+            if (!tracks.length && travel) cup.style.transform = cupPose(turn);
             beans.forEach((bean, i) => {
                 const depth = [25, 32, 18, 61][i];
                 bean.style.transform =
                     'translate3d(' +
-                    (aimX * -0.8 + velocity * 0.5) * depth +
+                    aimX * -0.8 * depth +
                     'px,' +
-                    (aimY * -0.78 + velocity * 0.52 - (turn * height) / 100) * depth +
+                    (aimY * -0.78 - (turn * height) / 100) * depth +
                     'px,0) rotate(' +
-                    (turn * depth * 5 + velocity * 12) +
+                    turn * depth * 5 +
                     'deg)';
             });
         }
         // Pointer tilt, inertia and light changes never move the document.
         if (travel) {
             geometry.first = first;
-            cup.classList.toggle('off-camera', !splash);
+            // Leave a margin behind the opaque plate so the compositor
+            // has time to restore its backing layer on a direction change.
+            cup.classList.toggle('off-camera', progress >= 0.88);
             flight.classList.toggle('off-camera', dispersed);
             if (splash) mist.style.opacity = 1 - smooth(0.02, 0.32, progress);
-            story.classList.toggle('resting', progress === 0);
-            paper.style.visibility = amber === 1 ? 'hidden' : '';
+            paper.style.visibility = dive >= 0.78 ? 'hidden' : '';
             liquid.classList.toggle('off-camera', !dive || chapter >= 0.8);
-            shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
             if (!tracks.length) {
+                shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
                 paper.style.opacity = light;
                 if (light && amber < 1)
                     paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
@@ -649,7 +698,7 @@
             } else if (espresso && scene === 'liquid') {
                 pose(first, second, turn, sink, tablet);
             }
-            if (!flight.classList.contains('lit')) {
+            if (!tracks.length && !flight.classList.contains('lit')) {
                 fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
                 fallback.style.opacity = 1 - dissolve;
             }
@@ -662,12 +711,9 @@
             );
             // A thumb swipe often lands just past the chapter start. Hold
             // the text until the descending block approaches the headline.
-            const productFade = stacked
-                ? smooth(0.71, 0.86, progress) * (1 - smooth(0.125, 0.26, dive))
-                : smooth(0.7, 0.9, progress) * (1 - smooth(0.05, 0.39, dive));
             const arrival = Math.max(0, first) * (stacked ? 0.44 : 0.68);
             const departure = Math.max(0, height - second) * (stacked ? 1.24 : 0.68);
-            positionCopy(formula, productFade, departure - arrival);
+            positionCopy(formula, productOpacity(progress, dive), departure - arrival);
             if (second > 0) {
                 geometry.copy = null;
                 positionCopy(copy, smooth(0.64, 0.87, dive), (dive - 1) * height * 0.68);

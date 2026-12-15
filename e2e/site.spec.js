@@ -183,8 +183,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     expect(assetPath(downloads[0][0])).toBe('/assets/models/fuse.bin');
     expect(downloads[0][1]).toBeGreaterThan(0);
     expect(downloads[0][1]).toBeLessThan(30000);
-    // Measure the scroll transform on the rig. The canvas also rotates gently
-    // at rest, changing its axis-aligned bounds even at the same scroll position.
+    // Measure the outer scroll transform independently of the draw region.
     const rig = page.locator('#flight');
     const initial = await rig.boundingBox();
     const size = await model.evaluate(canvas => canvas.width);
@@ -386,7 +385,7 @@ test('the lab pullback follows the chapter and lands inside the visible phone sc
     const pose = () => room.evaluate(img => getComputedStyle(img).transform);
     const start = await pose();
     const synced = await page.evaluate(() => {
-        const tracks = ['.room', '.room img', '.halo'].map(selector =>
+        const tracks = ['.room', '.room img', '.halo', '.exposure:nth-child(3)'].map(selector =>
             document
                 .querySelector(selector)
                 .getAnimations()
@@ -420,6 +419,18 @@ test('a small landscape phone fits the product and its disclosure links side by 
     );
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 50 });
+    // With desktop emulation Chromium grows lvh. On a phone it shrinks svh.
+    const largeViewport = await page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;height:100lvh';
+        document.body.append(probe);
+        const height = probe.clientHeight;
+        probe.remove();
+        return height;
+    });
+    await expect(page.locator('.cinema')).toHaveCSS('height', largeViewport + 'px');
     await scrollToChapter(page, '#product');
     await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
     await expect(page.locator('.formula')).toBeInViewport({ ratio: 1 });
@@ -430,11 +441,83 @@ test('a small landscape phone fits the product and its disclosure links side by 
     expect(image.x + image.width).toBeLessThan(copy.x);
 });
 
-test('reversing a turn returns to the same framing on the next paint', async ({ page }) => {
+test('small scroll reversals retrace the opening, paper and coffee without a header flash', async ({
+    page,
+}) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() =>
-        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
     );
+    await page.goto('/');
+    const samples = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const header = document.querySelector('.masthead');
+        const height = document.querySelector('.cinema').clientHeight;
+        const shots = [];
+        const frame = () => new Promise(done => requestAnimationFrame(done));
+        for (const [selector, chapter] of [
+            ['.cup', 0.39],
+            ['.powder', 0.72],
+            ['.liquid', 1.33],
+            ['.exposure:nth-child(1)', 3],
+            ['.exposure:nth-child(2)', 4],
+            ['.halo', 5.41],
+        ]) {
+            const subject = document.querySelector(selector);
+            const poses = [];
+            for (const step of [-1, 1, -1]) {
+                window.scrollTo({ top: Math.round(chapter * height) + step, behavior: 'instant' });
+                await frame();
+                await frame();
+                const style = getComputedStyle(subject);
+                poses.push({
+                    transform: style.transform,
+                    opacity: style.opacity,
+                    paper: Number(getComputedStyle(header, '::after').opacity),
+                });
+            }
+            shots.push(poses);
+        }
+        return shots;
+    });
+    for (const [initial, forward, back] of samples) {
+        expect(back).toEqual(initial);
+        expect(forward.transform).not.toBe(initial.transform);
+        expect(Math.abs(initial.paper - forward.paper)).toBeLessThan(0.03);
+    }
+    for (const index of [1, 2]) {
+        expect(samples[index][0].paper).toBeGreaterThan(0);
+        expect(samples[index][0].paper).toBeLessThan(1);
+    }
+});
+
+test('opting into motion keeps the mobile menu fixed and the chapter title in view', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.locator('#mobileToggle').click();
+    await page.locator('#motion').click();
+    await expect(page.locator('#journey')).toHaveClass(/moving/);
+    const menu = page.locator('#mobileMenu');
+    if (!(await menu.isVisible())) await page.locator('#mobileToggle').click();
+    for (const y of [45, 0]) {
+        await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+        await expect(menu).toHaveCSS('width', '390px');
+    }
+    await page.locator('#mobileToggle').click();
+    await scrollToChapter(page, '#science', -0.17);
+    await expect(page.locator('.science-head')).toBeInViewport({ ratio: 1 });
+});
+
+test('reversing a turn without native timelines returns to the same framing on the next paint', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
+        Object.defineProperty(window, 'ViewTimeline', { value: undefined });
+    });
     await page.goto('/');
     const poses = await page.evaluate(async () => {
         await document.fonts.ready;

@@ -165,6 +165,7 @@ const beadVertex = `
         gl_Position=project(p);
         vec2 clip=abs(gl_Position.xy/gl_Position.w);
         opacity*=1.-smoothstep(.8,.95,max(clip.x,clip.y));
+        if(opacity<.003) gl_Position=vec4(3.,3.,3.,1.);
         focus=1.-smoothstep(.62,1.6,abs(p.z-.15));
         float size=fract(.7*depth+2.4*position.x+13.*position.z);
         gl_PointSize=max(2.,resolution*(.005+.049*pow(depth,5.))*(.4+.71*size));
@@ -257,10 +258,12 @@ export async function createStudio(mount, onFailure, retry) {
         { once: true }
     );
     mount.append(viewport);
-    let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve;
+    let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve, lastLight;
     let edge = 0,
         region = 0,
-        motionEdge = 0;
+        motionEdge = 0,
+        preview = 0,
+        lastMotion = -Infinity;
     function resize(size) {
         // A single buffer covers both shots. No layout read or reallocation
         // while crossing the hero in either direction, including on phones
@@ -273,7 +276,7 @@ export async function createStudio(mount, onFailure, retry) {
         const next = Math.min(cap, Math.ceil((size * ratio) / 32) * 32);
         if (!next || Math.abs(edge - next) < edge * 0.1) return;
         edge = next;
-        region = 0;
+        region = preview = 0;
         lastTurn = null;
         canvas.width = canvas.height = edge;
     }
@@ -307,19 +310,45 @@ export async function createStudio(mount, onFailure, retry) {
             lastDissolve = lastSink = 1;
             return true;
         }
-        const cap = hardware ? (busy ? 384 : motionEdge) : 352;
-        const size = moving ? Math.min(edge, cap) : edge;
-        if (
-            size === region &&
-            lastDissolve === dissolve &&
-            time === lastTime &&
-            Math.abs(velocity - lastVelocity) < 2 / canvas.width &&
-            turn === lastTurn &&
-            sink === lastSink &&
-            lastX === aimX &&
-            lastY === aimY
-        )
-            return true;
+        // Slow wheel steps should keep the same pixel grid and mip levels
+        // as the resting image. Latch a smaller viewport only once motion
+        // is appreciable, or the compositor reports a missed deadline.
+        if (!moving) {
+            preview = 0;
+            lastMotion = -Infinity;
+        } else if (busy) {
+            preview = Math.min(preview || edge, hardware ? 384 : 352);
+        } else if (!preview && lastTurn != null) {
+            const delta = Math.max(
+                Math.abs(turn - lastTurn),
+                Math.abs(sink - lastSink),
+                Math.abs(dissolve - lastDissolve)
+            );
+            const now = performance.now();
+            const continuous = now - lastMotion < 84;
+            if (delta) lastMotion = now;
+            if (delta > (continuous ? 0.006 : 0.035) || Math.abs(velocity) > 0.32) {
+                preview = Math.min(edge, hardware ? motionEdge : 352);
+            }
+        }
+        // Bridge large jumps back to the inspection size. The geometric
+        // mean limits the change of detail on high-density displays.
+        let size = preview || edge;
+        if (!preview && region && edge > region * 1.6) {
+            size = Math.min(edge, Math.ceil(Math.sqrt(region * edge) / 32) * 32);
+        }
+        // Accumulate subpixel changes against the last submitted pose.
+        // Flat ends of the easing curves need no repeat full-body draw.
+        if (size === region && lastTurn != null && time === lastTime) {
+            const drift =
+                3.4 * Math.abs(turn - lastTurn) +
+                2.5 * Math.abs(sink - lastSink) +
+                5 * Math.abs(dissolve - lastDissolve) +
+                0.12 * Math.abs(velocity - lastVelocity) +
+                0.32 * Math.abs(aimX - lastX) +
+                0.23 * Math.abs(aimY - lastY);
+            if (drift * size < 0.5) return true;
+        }
         // Preserve the last completed pose while the GPU is busy. The
         // outer transform still follows this frame's exact scroll position.
         if (fence) {
@@ -343,7 +372,13 @@ export async function createStudio(mount, onFailure, retry) {
         // Limit pointer and wheel tilt at the bank's apex so the engraved
         // face stays readable even with the cursor at a screen corner.
         const lean = (1 - 0.5 * spin) * (1 - 0.7 * dissolve);
-        const inertia = velocity * (0.34 + 0.66 * (spin + plunge));
+        // Keep the lettering steady on small wheel reversals, with a
+        // stronger bank on fast swipes.
+        const inertia = velocity * Math.abs(velocity) * (0.11 + 0.21 * (spin + plunge));
+        // Let the opening float settle into a repeatable inspection angle
+        // before the bank. The loose powder retains its independent clock.
+        const lift = Math.max(0, 1 - turn / 0.3);
+        const sway = lift * lift * (3 - 2 * lift);
         rotate(
             rotation,
             -0.3 +
@@ -352,15 +387,15 @@ export async function createStudio(mount, onFailure, retry) {
                 0.64 * sink +
                 0.17 * plunge +
                 lean * (aimY * 0.23 + inertia * 0.09) +
-                0.065 * Math.sin(time * 1.18),
+                sway * 0.016 * Math.sin(time * 1.18),
             -0.39 +
                 0.78 * turn -
                 0.29 * bank -
                 1.27 * sink +
                 0.21 * plunge +
                 lean * (aimX * 0.32 - inertia * 0.14) +
-                0.108 * Math.sin(time * 0.86),
-            0.27 - 0.49 * turn + 0.14 * bank + 1.08 * sink + 0.05 * Math.sin(time * 0.94)
+                sway * 0.027 * Math.sin(time * 0.86),
+            0.27 - 0.49 * turn + 0.14 * bank + 1.08 * sink + sway * 0.012 * Math.sin(time * 0.94)
         );
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         // Draw the opaque surfaces first. The last grains outlive the body.
@@ -369,7 +404,11 @@ export async function createStudio(mount, onFailure, retry) {
             const u = body.u;
             gl.uniformMatrix3fv(u.turn, false, rotation);
             gl.uniform1f(u.dissolution, dissolve);
-            lightBlock(gl, u, turn);
+            // Dissolving, pointer tilt and dust motion leave the lamps fixed.
+            if (lastLight !== turn) {
+                lightBlock(gl, u, turn);
+                lastLight = turn;
+            }
             for (const part of block) {
                 gl.bindVertexArray(part.vao);
                 gl.uniform1i(u.material, part.material);
@@ -393,6 +432,7 @@ export async function createStudio(mount, onFailure, retry) {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!preview && size < edge) retry();
         return !lost;
     }
     return { resize, paint, hardware, compact };

@@ -114,27 +114,34 @@ export const tabletFragment = `
     in vec3 face;
     ${wettingFront}
 
-    // Three planar projections keep consistent grain across the bevel and stamp.
-    vec4 sampleFace(vec2 coord) {
-        vec4 s = texture(mineral, coord, -.45);
-        #ifdef COMPACT
+    // Unbiased mip levels keep individual pores from glittering at
+    // grazing angles. Reserve the second layer for the stamped faces.
+    vec4 grainSample(vec2 coord) {
+        vec4 s = texture(mineral, coord);
         return vec4((s.rg - .502) * 1.55, s.ba);
+    }
+    vec4 sampleFace(vec2 coord) {
+        #ifdef COMPACT
+        return grainSample(coord);
         #else
-        vec4 pores = texture(mineral, coord * .46 + .24, -.28);
+        vec4 s = texture(mineral, coord);
+        vec4 pores = texture(mineral, coord * .46 + .24);
         return vec4((s.rg - .502) * 1.65 + (pores.rg - .502) * .64,
             s.b + (pores.b - .70) * .63, s.a);
         #endif
     }
 
     void main() {
-        float wet=0., film=0.;
+        float wet=0., film=0., coverage=1.;
         if (dissolution > 0.) {
             // Capillary action darkens the powder ahead of the dissolving edge.
             // Small cavities flood earlier, leaving a ragged boundary.
             vec2 uv=surface.xy+surface.z*vec2(.56,.39);
             float scatter=texture(mineral,uv*.07).a+texture(mineral,uv*.39).a;
             float age=contactAge(surface,dissolution);
-            if (age+scatter*.22 > 0.) discard;
+            float halfPixel=max(.0001,.5*fwidth(age));
+            coverage=1.-smoothstep(-halfPixel,halfPixel,age+scatter*.22);
+            if (coverage<=0.) discard;
             float front=age+.17+.087*scatter;
             wet=smoothstep(-.105,.06,front);
             film=smoothstep(-.02,.13,front);
@@ -156,8 +163,8 @@ export const tabletFragment = `
             #else
                 vec3 p = surface * .53;
             #endif
-            vec4 x = sampleFace(p.zy);
-            vec4 y = sampleFace(p.xz);
+            vec4 x = grainSample(p.zy);
+            vec4 y = grainSample(p.xz);
             vec4 z = sampleFace(p.xy);
             vec3 grain = vec3(0., x.y, x.x) * w.x +
                 vec3(y.x, 0., y.y) * w.y + vec3(z.xy, 0.) * w.z;
@@ -206,7 +213,7 @@ export const tabletFragment = `
         // Map scene-linear lighting into the sRGB drawing buffer.
         vec3 encoded = mix(1.055 * pow(colour,vec3(1./2.4)) - 0.055, colour * 12.92,
                            lessThanEqual(colour,vec3(.0031308)));
-        pixel = vec4(encoded, 1.);
+        pixel = vec4(encoded * coverage, coverage);
     }
 `;
 

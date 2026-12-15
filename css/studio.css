@@ -22,8 +22,26 @@
 }
 .masthead {
     position: fixed;
-    background: linear-gradient(180deg, #0a0201dc, #12040191 62%, transparent);
+    background: transparent;
     pointer-events: none;
+    --daylight: 0;
+}
+/* Crossfade two cached gradients with the paper. Keep the bar itself
+   stationary so the open mobile menu always spans the viewport. */
+.masthead::before,
+.masthead::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+.masthead::before {
+    background: linear-gradient(180deg, #0a0201dc, #12040191 62%, transparent);
+    opacity: calc(1 - var(--daylight));
+}
+.masthead::after {
+    background: linear-gradient(180deg, #ffeddfec, #ffeddf8f 61%, transparent);
+    opacity: var(--daylight);
 }
 .masthead :is(.wordmark, .links, button) {
     pointer-events: auto;
@@ -55,15 +73,8 @@
 .masthead .wordmark svg {
     transform-origin: left center;
 }
-body.away .masthead .bar {
-    transform: translateY(-8%);
-}
-body.away .masthead .wordmark svg {
-    transform: scale(0.78);
-}
 .masthead.paper-light {
     color: #281008;
-    background: linear-gradient(180deg, #ffeddfec, #ffeddf8f 61%, transparent);
 }
 .masthead.paper-light .wordmark svg {
     color: #c02e17;
@@ -259,8 +270,10 @@ h1 span,
 .native-copy.moving :where(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
     --arrival: -0.68;
     --departure: 0.68;
-    animation: chapter-travel linear both;
-    animation-timeline: --chapter;
+    /* The explicit Enable motion control also works with the OS default
+       set to reduce. Removing .moving restores the static reading layout. */
+    animation: chapter-travel linear both !important;
+    animation-timeline: --chapter !important;
 }
 .native-copy.moving .lab-entry .wrap {
     --departure: 0;
@@ -758,6 +771,9 @@ footer .legal {
         background: #050403;
         pointer-events: auto;
     }
+    .masthead:has(.is-open)::after {
+        opacity: 0;
+    }
     .masthead:has(.is-open) .wordmark svg {
         color: var(--fuse-red);
     }
@@ -875,7 +891,7 @@ footer .legal {
     #science {
         align-items: start;
         text-align: center;
-        padding-top: 12svh;
+        padding-top: max(12svh, calc(var(--bar) + 8px));
     }
     .science-head {
         padding: 0;
@@ -962,6 +978,18 @@ footer .legal {
     #journey {
         --scene: max(320px, 100svh);
     }
+    /* Keep the landscape stage full-bleed through toolbar changes.
+       The text still fits the smaller viewport when the bars return. */
+    @supports (height: 100lvh) {
+        #journey.moving {
+            --scene: max(320px, 100lvh);
+            --toolbar-space: calc(100lvh - 100svh);
+        }
+        .moving #science {
+            /* Centre the headline between the 48px masthead and the bars. */
+            padding-bottom: max(0px, var(--toolbar-space) - 48px);
+        }
+    }
     .hero {
         align-items: center;
         padding: 52px 0 58px;
@@ -1004,19 +1032,6 @@ footer .legal {
     }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .moving .flight :is(.product-viewport, .stand-in) {
-        animation: hoverBlock 6s ease-in-out infinite;
-        animation-play-state: paused;
-    }
-    .moving.resting .flight :is(.product-viewport, .stand-in) {
-        animation-play-state: running;
-    }
-    @keyframes hoverBlock {
-        50% {
-            translate: 0 -2%;
-            rotate: 1.3deg;
-        }
-    }
     .moving .bean {
         animation: glide 7s ease-in-out infinite alternate;
     }
@@ -1028,12 +1043,6 @@ footer .legal {
         to {
             translate: 5% -13%;
         }
-    }
-    .masthead .bar,
-    .masthead .wordmark svg {
-        transition:
-            transform 0.32s,
-            color 0.25s;
     }
     .is-open .preferences {
         animation: show-settings 0.24s ease-out;
@@ -1417,20 +1426,6 @@ h1 span,
     }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .moving .cup,
-    .moving .liquid {
-        animation: current-drift 8s ease-in-out infinite alternate;
-    }
-    @keyframes current-drift {
-        from {
-            scale: 1;
-        }
-        to {
-            scale: 1.052;
-        }
-    }
-}
 .tracking .lab-entry em {
     text-shadow:
         0 0 28px #270600e6,
@@ -1514,7 +1509,7 @@ h1 span,
 @media (max-height: 520px) and (orientation: landscape) {
     #journey .lab-entry {
         text-align: left;
-        padding-bottom: 4svh;
+        padding-bottom: calc(4svh + var(--toolbar-space, 0px));
     }
     #journey .lab-entry h2 {
         margin-left: 0;
@@ -1528,8 +1523,7 @@ h1 span,
     #journey .lab-entry .folio {
         margin-bottom: 0.8em;
     }
-    .masthead .bar,
-    body.away .masthead .bar {
+    .masthead .bar {
         min-height: 48px;
     }
     .tracking .questions h3 {
@@ -1553,7 +1547,7 @@ h1 span,
 /* A short, wide phone needs a clear copy column beside the specimen. */
 @media (min-width: 560px) and (min-aspect-ratio: 3/2) and (max-height: 520px) {
     #product {
-        padding-block: 48px 3svh;
+        padding-block: 48px calc(3svh + var(--toolbar-space, 0px));
     }
     .concept {
         display: grid;
@@ -1582,7 +1576,7 @@ h1 span,
     .tracking .questions article,
     .tracking .questions article:last-child {
         align-items: center;
-        padding-block: 52px 4svh;
+        padding-block: 52px calc(4svh + var(--toolbar-space, 0px));
     }
     .tracking .finding:not(:has(.evidence[open])) {
         width: min(50vw, 29em);

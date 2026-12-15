@@ -34,7 +34,7 @@
 
         void main(){
             float t=motion.x,scroll=motion.y,kick=motion.z;
-            float phase=t+scroll*4.2;
+            float phase=t*.64+scroll*3.2;
             if(spray){
                 float seed=float(gl_VertexID)+1.;
                 float a=random(seed),b=random(seed+430.),c=random(seed+173.);
@@ -121,9 +121,10 @@
                 float well=1.-smoothstep(.0,.54,r);
                 float spiral=angle*3.-13.*r-phase*1.3;
                 float ripple=sin(spiral);
-                // Bounded shear prevents winding the mesh up after a long idle.
-                float turn=(.38*sin(.77*t-4.*r)+1.55*(scroll-.5)+.28*kick)*well;
-                p=axis+spin(turn+.036*ripple)*q*(1.+.039*cos(spiral));
+                // The broad spiral reverses with the photograph. Keep the
+                // foam alive without driving the entire cup against a gesture.
+                float turn=(.12*sin(3.*scroll-4.*r)+1.12*(scroll-.5)+.1*kick)*well;
+                p=axis+spin(turn+.012*ripple)*q*(1.+.014*cos(spiral));
                 z=well*(-.17+.07*ripple)+.02*sin(2.*spiral);
                 slope=.1*cos(spiral)+.07*sin(angle*5.-r*34.-phase*1.8);
                 crest=sin(spiral*2.);

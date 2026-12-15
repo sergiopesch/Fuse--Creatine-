@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Keep homepage framing tied to document position
+
+Keep browser scrolling native. Give the opening layers one camera path before and after the model loads. Hold the block’s detail through slow inputs and reduce it during sustained motion or missed frames. Retracing a gesture returns the research photographs to the same angle. Keep steam and fine surface motion on separate clocks. Update the room crop in place as phone toolbars move. Use the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll) for future changes.
+
 ## 2026-12-15 | Compare completed batches at a shared point in time
 
 Drive the Lab book from validated completed recipes. Use the same clock and sampling model for both readings. Defer the illustration until a completed record is opened. The optical feed, enlarged scan, sound and sensor reading follow the same phase thresholds. The camera holds both samples in view before moving in on Max. On the homepage use the visible viewport for the final room crop and avoid idle renders after the handoff. See [the integrated checks](../../docs/astra-study.md#implementation-results).

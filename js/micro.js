@@ -56,7 +56,8 @@ window.createResearch = function createResearch(story, nativeCopy) {
     let marks, width, height, phone, photoSize, photoZoom, pendant, previous;
     let airVisible = false;
     const labTracks = [];
-    let visibleHeight;
+    const macroTracks = [];
+    let visibleHeight, trackHeight, lastX, lastY;
     const mix = (a, b, t) => a + (b - a) * t;
     const clamp = t => Math.max(0, Math.min(1, t));
     function ease(a, b, x) {
@@ -75,6 +76,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
             articles.concat(lab).forEach((el, j) => el.prepend(sources[j]));
             articles[0].parentNode.after(notes);
             stopLab();
+            stopMacro();
             pendant = undefined;
             poster.removeAttribute('style');
             for (const pane of panels) pane.removeAttribute('style');
@@ -82,7 +84,10 @@ window.createResearch = function createResearch(story, nativeCopy) {
     }
     function measure(w, h, landscape) {
         const compact = (w <= 820 || w <= h) && !landscape;
-        if (width !== w || height !== h || compact !== phone) pendant = undefined;
+        if (width !== w || height !== h || compact !== phone) {
+            pendant = undefined;
+            stopMacro();
+        }
         phone = compact;
         width = w;
         height = h;
@@ -90,7 +95,10 @@ window.createResearch = function createResearch(story, nativeCopy) {
         const top = chapters[0].getBoundingClientRect().top;
         previous = undefined;
         offsets.length = amounts.length = 0;
-        marks = chapters.map(c => c.getBoundingClientRect().top - top);
+        const next = chapters.map(c => c.getBoundingClientRect().top - top);
+        if (marks && [1, 2].some(i => next[i + 1] - next[i] !== marks[i + 1] - marks[i]))
+            stopMacro();
+        marks = next;
         const side = phone
             ? Math.max(width * 1.62, height * 0.83)
             : Math.max(width * 0.88, height * 1.18);
@@ -101,6 +109,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
         photoZoom = side / photoSize;
         photos[0].style.width = photos[2].style.width = photoSize + 'px';
         photos[1].style.width = side + 'px';
+        animateMacro();
         draw.resize(width, height);
         viewport();
     }
@@ -147,27 +156,82 @@ window.createResearch = function createResearch(story, nativeCopy) {
     function transform(x, y, zoom, rotation, cx, cy) {
         return `translate3d(${x}px,${y}px,0) rotate(${rotation}deg) scale(${zoom}) translate(${-cx * 100}%,${-cy * 100}%)`;
     }
+    function closeup(index, u, x, y) {
+        return index === 0
+            ? transform(x, y, photoZoom * (1 + 0.37 * u), -18 + 31 * u, 0.56, 0.46)
+            : transform(x, y, 1.33 - 0.28 * u, -58 + 119 * u, 0.49, 0.48);
+    }
+    function exposure(index, phase) {
+        const enter = ease(-0.89, -0.16, phase);
+        const exit = index === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
+        return enter * (1 - exit);
+    }
+    function stopMacro() {
+        for (const track of macroTracks) track.cancel();
+        macroTracks.length = 0;
+        lastX = lastY = undefined;
+        for (const node of photos) node.style.translate = '';
+    }
+    // The grain and crema each turn across two adjacent chapters. Give
+    // each its own timeline so even a late JS frame cannot stall the turn.
+    function animateMacro() {
+        if (macroTracks.length || !nativeCopy || !window.ViewTimeline) return;
+        const x = width * (phone ? 0.55 : 0.73);
+        const y = height * (phone ? 0.29 : 0.47);
+        try {
+            for (const i of [0, 1]) {
+                const length = marks[i + 2] - marks[i + 1];
+                const timeline = new ViewTimeline({
+                    subject: articles[i],
+                    inset: '0px calc(100% - ' + height + 'px)',
+                });
+                const frames = [];
+                for (let leg = 0; leg < 2; leg++) {
+                    for (let j = 0; j <= 32; j++) {
+                        const progress = j / 32;
+                        const phase = leg + progress - 1;
+                        frames.push({
+                            offset: (leg * length + progress * height) / (height + length),
+                            opacity: exposure(i, phase),
+                            transform: closeup(i, (1 + phase) / 2, x, y),
+                        });
+                    }
+                }
+                const track = photos[i].animate(frames, { timeline, fill: 'both' });
+                macroTracks.push(track);
+                if (track.timeline !== timeline) return stopMacro();
+                photos[i].style.visibility = '';
+            }
+        } catch {
+            stopMacro();
+        }
+    }
     function beaker(p, x = 0, y = 0) {
+        // Overlap the pullback with the last part of the approach. The two
+        // shots must travel together while both reflections are visible.
         const match = ease(3.03, 3.39, p);
+        const pull = ease(3.3, 3.94, p);
+        const rim = mix(width * (phone ? 1.33 : 0.83), pendant.rim, match);
+        const rx = mix(width * (phone ? 0.36 : 0.66) + x, pendant.x, match);
+        const ry = mix(height * (phone ? 0.26 : 0.36) + y, pendant.y, match);
         return {
-            rim: mix(width * (phone ? 1.33 : 0.83), pendant.rim, match),
-            rx: mix(width * (phone ? 0.36 : 0.66) + x, pendant.x, match),
-            ry: mix(height * (phone ? 0.26 : 0.36) + y, pendant.y, match),
+            rim: mix(rim, pendant.diameter, pull),
+            rx: mix(rx, pendant.left, pull),
+            ry: mix(ry, pendant.top, pull),
             free: 1 - match,
         };
     }
+    function glassPose(p, { rx, ry, rim, free }) {
+        return transform(rx, ry, rim / photoSize, (p - 3) * -8 * free, 0.375, 0.373);
+    }
     function pendantPose(p, { rx, ry, rim }) {
-        // Beaker and lamp share one rim, including on reverse scroll.
-        const pull = ease(3.43, 3.94, p);
-        const scale = mix(rim / pendant.diameter, 1, pull);
-        const lx = mix(rx, pendant.left, pull);
-        const ly = mix(ry, pendant.top, pull);
+        const scale = rim / pendant.diameter;
         const sy = scale * mix(0.095 / pendant.ratio, 1, ease(3.25, 3.6, p));
         return {
             entry: ease(3.29, 3.59, p),
             glow: ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p)),
-            plate: transform(lx, ly, scale, 0, pendant.cx, pendant.cy),
-            light: `translate3d(${lx}px,${ly}px,0) scale(${scale},${sy})`,
+            plate: transform(rx, ry, scale, 0, pendant.cx, pendant.cy),
+            light: `translate3d(${rx}px,${ry}px,0) scale(${scale},${sy})`,
         };
     }
     function stopLab() {
@@ -175,22 +239,28 @@ window.createResearch = function createResearch(story, nativeCopy) {
         labTracks.length = 0;
     }
     function animateLab() {
-        stopLab();
-        if (!phone || !nativeCopy || !window.ViewTimeline) return;
+        if (!nativeCopy || !window.ViewTimeline) return stopLab();
+        if (height !== trackHeight) stopLab();
+        trackHeight = height;
         // Scroll and reverse the photographic pullback on the compositor.
         // Use the actual chapter edge so the notes can expand above it.
         try {
-            const timeline = new ViewTimeline({
-                subject: lab,
-                inset: '0px calc(100% - ' + height + 'px)',
-            });
+            const timeline =
+                labTracks[0]?.timeline ??
+                new ViewTimeline({
+                    subject: lab,
+                    inset: '0px calc(100% - ' + height + 'px)',
+                });
             const exposure = [],
                 still = [],
-                ring = [];
+                ring = [],
+                glass = [];
             for (let i = 0; i <= 100; i += 2) {
                 const offset = i / 100;
                 const progress = 3 + offset;
-                const { entry, glow, plate, light } = pendantPose(progress, beaker(progress));
+                const rim = beaker(progress);
+                const { entry, glow, plate, light } = pendantPose(progress, rim);
+                glass.push({ offset, transform: glassPose(progress, rim) });
                 exposure.push({ offset, opacity: entry });
                 still.push({ offset, transform: plate });
                 ring.push({ offset, opacity: glow, transform: light });
@@ -199,10 +269,19 @@ window.createResearch = function createResearch(story, nativeCopy) {
                 [room, exposure],
                 [poster, still],
                 [halo, ring],
+                [photos[2], glass],
             ]) {
+                // A toolbar resize changes the crop during the gesture.
+                // Keep the timeline attached and update its poses in place.
+                const active = labTracks.find(track => track.effect.target === node);
+                if (active) {
+                    if (node !== room) active.effect.setKeyframes(frames);
+                    continue;
+                }
                 const track = node.animate(frames, {
                     timeline,
-                    fill: 'both',
+                    // The beaker has a separate approach in the heat chapter.
+                    fill: node === photos[2] ? 'forwards' : 'both',
                     rangeStart: 'entry 0%',
                     rangeEnd: 'entry 100%',
                 });
@@ -226,12 +305,10 @@ window.createResearch = function createResearch(story, nativeCopy) {
         // Prepare the lamp a chapter early, outside the hero's loading path.
         if (p > 2 && !pendant) prepareLab();
         // Progress holds at the article while expanded notes scroll.
+        const moving = p !== previous || (!phone && (aimX !== lastX || aimY !== lastY));
         if (p !== previous) {
-            for (let i = 0; i < exposures.length; i++) {
-                const phase = p - i - 1;
-                const enter = ease(-0.89, -0.16, phase);
-                const exit = i === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
-                exposures[i](enter * (1 - exit));
+            for (let i = macroTracks.length; i < exposures.length; i++) {
+                exposures[i](exposure(i, p - i - 1));
             }
             stageFade(ease(0.09, 0.8, p));
             if (!labTracks.length && p <= 3.19) {
@@ -264,46 +341,34 @@ window.createResearch = function createResearch(story, nativeCopy) {
             }
         }
         if (!p) return p;
-        const drift = Math.sin(t * 0.81);
-        const offX = aimX * w * 0.013,
-            offY = aimY * h * 0.013;
+        // The photographs follow the document exactly. An idle tick or
+        // a reversal can animate the steam, never rotate the coffee back.
+        const offX = phone ? 0 : aimX * w * 0.013,
+            offY = phone ? 0 : aimY * h * 0.013;
         const x = w * (phone ? 0.55 : 0.73) + offX;
         const y = h * (phone ? 0.29 : 0.47) + offY;
-        if (p > 0.11 && p < 1.83) {
-            const u = clamp(p / 2);
-            photos[0].style.transform = transform(
-                x + drift * 7,
-                y,
-                photoZoom * (1 + 0.37 * u + 0.014 * drift),
-                -18 + 31 * u + velocity * 4,
-                0.56,
-                0.46
-            );
+        if (macroTracks.length) {
+            if (!phone && (lastX !== aimX || lastY !== aimY)) {
+                for (const track of macroTracks)
+                    track.effect.target.style.translate = offX + 'px ' + offY + 'px';
+            }
+        } else if (moving) {
+            for (let i = 0; i < 2; i++) {
+                if (p > i + 0.11 && p < i + 1.83)
+                    photos[i].style.transform = closeup(i, (p - i) / 2, x, y);
+            }
         }
-        if (p > 1.11 && p < 2.83) {
-            const v = clamp((p - 1) / 2);
-            photos[1].style.transform = transform(
-                x,
-                y,
-                1.33 - 0.28 * v + 0.026 * drift,
-                -58 + 119 * v + t * 2.8 + velocity * 9,
-                0.49,
-                0.48
-            );
-        }
-        const rim = p > 2.11 && (!labTracks.length || p < 3.69) ? beaker(p, offX, offY) : null;
-        if (rim && p < 3.69) {
-            const free = rim.free;
-            photos[2].style.transform = transform(
-                rim.rx,
-                rim.ry,
-                (rim.rim / photoSize) * (1 + 0.018 * drift * free),
-                (p - 3) * -8 * free,
-                0.375,
-                0.373
-            );
-        }
-        if (rim && !labTracks.length && p > 3.19) {
+        lastX = aimX;
+        lastY = aimY;
+        // Ease pointer parallax out before the glass meets the fixed lamp.
+        const drift = 1 - ease(2.65, 3, p);
+        const rim =
+            p > 2.11 && (!labTracks.length || p < 3.69)
+                ? beaker(p, offX * drift, offY * drift)
+                : null;
+        if (moving && rim && p < 3.69 && (p <= 3 || !labTracks.length))
+            photos[2].style.transform = glassPose(p, rim);
+        if (moving && rim && !labTracks.length && p > 3.19) {
             const { entry, glow, plate, light } = pendantPose(p, rim);
             roomFade(entry);
             haloFade(glow);
@@ -364,7 +429,7 @@ function createAtmosphere(canvas) {
             for (const [seed, depth, phase, z] of flecks) {
                 const age = (seed + t * (0.065 + z * 0.1) + p * (0.44 + 0.17 * z)) % 1;
                 const spin =
-                    t * (0.21 + 0.49 * depth) + tau * (phase + 0.88 * p) + velocity * depth;
+                    t * (0.12 + 0.28 * depth) + tau * (phase + 0.77 * p) + velocity * depth * 0.08;
                 const rad = (1 - age) * (0.1 + 0.5 * depth) * Math.min(w, h);
                 const glint = 0.6 + 0.38 * Math.sin(t * 3 + phase * 18);
                 const u = x + Math.cos(spin) * rad;
@@ -401,14 +466,14 @@ function createAtmosphere(canvas) {
                             age *
                                 (0.077 * Math.sin(yaw) +
                                     0.054 * Math.sin(age * 7 + t * 2 + strand) -
-                                    velocity * 0.16));
+                                    velocity * 0.028));
                 const py = ry - rim * (age * 0.39);
                 const r = rim * (0.021 + 0.058 * age);
                 ctx.globalAlpha = 0.087 * Math.sin(Math.PI * age) * power;
                 ctx.drawImage(haze, px - r, py - 2 * r, 2 * r, 4 * r);
             }
             ctx.globalAlpha = power * 0.8;
-            const a = t * 1.35 + p * 7;
+            const a = t * 0.32 + p * 3;
             ctx.strokeStyle = '#ffbe79';
             ctx.lineWidth = 1.4 * scale;
             ctx.beginPath();
