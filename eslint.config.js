@@ -36,7 +36,7 @@ module.exports = [
             globals: { ...globals.browser, Chart: 'readonly' },
         },
     },
-    { files: ['graphics/**/*.js'], languageOptions: { sourceType: 'module', globals: globals.browser } },
+    { files: ['graphics/**/*.js', 'js/wheel.js'], languageOptions: { sourceType: 'module', globals: globals.browser } },
     { files: ['e2e/*.js'], languageOptions: { globals: globals.browser } },
     { files: ['js/dashboard.js'], languageOptions: { globals: { BiometricAuth: 'readonly' } } },
     { files: ['js/*-auth.js'], languageOptions: { globals: { module: 'readonly' } } },

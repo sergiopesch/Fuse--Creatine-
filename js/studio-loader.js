@@ -203,15 +203,9 @@
         );
     }
     function cupPose(turn) {
-        return (
-            'scale(' +
-            (1 + 0.72 * turn) +
-            ') rotate(' +
-            turn * 16 +
-            'deg) translateY(' +
-            -turn * 11 +
-            '%)'
-        );
+        // Keep the full-screen texture axis aligned. Rotation belongs to
+        // the smaller foreground objects and the current in the live mesh.
+        return 'scale(' + (1 + 0.68 * turn) + ') translate(' + -turn * 3 + '%,' + -turn * 10 + '%)';
     }
     const phoneFade = [0.71, 0.86, 0.125, 0.26];
     const wideFade = [0.7, 0.9, 0.05, 0.39];
@@ -512,12 +506,29 @@
             image.decode().catch(() => {});
         }
     }
+    // Touch and reduced-motion visits need no wheel controller.
+    const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+    let wheel, wheelEvents;
+    function syncWheel() {
+        wheelEvents?.abort();
+        wheel = null;
+        if (reduced || !finePointer.matches) return;
+        wheelEvents = new AbortController();
+        const { signal } = wheelEvents;
+        import('/js/wheel.js')
+            .then(({ attachWheel }) => {
+                if (!signal.aborted) wheel = attachWheel(story.closest('main'), schedule, signal);
+            })
+            .catch(() => {}); // Native scrolling remains available.
+    }
+    finePointer.addEventListener('change', syncWheel);
     function render(now) {
         if (remeasure) {
             remeasure = false;
             measure();
         }
         frame = 0;
+        wheel?.(now, geometry.range);
         const top = position();
         const first = geometry.product - top;
         const second = geometry.science - top;
@@ -612,8 +623,13 @@
             water.remove();
             lastScene = null;
         }
+        // During a quick swipe the full-screen photograph still follows
+        // every scroll sample. Give the block priority over a second GPU
+        // pass when both canvases are visible and competing for a frame.
+        const waterInterval = scene !== 'swirl' && Math.abs(velocity) > 0.32 ? 32 : 15;
         const paintWater =
-            !busy && (scene !== lastScene || (delta ? now - lastSurface >= 15 : ambient));
+            !busy &&
+            (scene !== lastScene || (delta ? now - lastSurface >= waterInterval : ambient));
         // Hand off to the first microscope shot at the same speed as the copy.
         if (second <= 0 && geometry.copy !== Math.min(0.8, chapter)) {
             geometry.copy = Math.min(0.8, chapter);
@@ -738,6 +754,7 @@
         if (!frame) frame = requestAnimationFrame(render);
     }
     function mode() {
+        syncWheel();
         motion.hidden = false;
         motion.setAttribute('aria-pressed', String(reduced));
         motion.title = reduced ? 'Enable motion' : 'Reduce motion';

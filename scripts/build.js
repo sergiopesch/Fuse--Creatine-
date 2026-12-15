@@ -44,6 +44,7 @@ const publicCode = [
     'lab-entry.js',
     'research-lab.js',
     'studio-loader.js',
+    'wheel.js',
     'espresso.js',
     'micro.js',
 ];

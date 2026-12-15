@@ -37,6 +37,7 @@ test('first visit stays within 380 kB and defers the model and chat', async ({ p
         requests.some(file => file.startsWith('/js/generated/') || /\.(glb|bin)$/.test(file))
     ).toBe(false);
     for (const path of [
+        '/js/wheel.js',
         '/assets/models/block-3840.webp',
         '/assets/lab/studio.webp',
         '/assets/lab/studio.avif',
@@ -439,6 +440,97 @@ test('a small landscape phone fits the product and its disclosure links side by 
         page.locator('.formula').boundingBox(),
     ]);
     expect(image.x + image.width).toBeLessThan(copy.x);
+});
+
+test('a stepped mouse wheel travels through intermediate poses and reverses without a tail', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.scrollTo({ top: 330, behavior: 'instant' });
+    });
+    await page.waitForFunction(() =>
+        performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/js/wheel.js'))
+    );
+    await page.mouse.move(180, 360);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(330);
+    await page.evaluate(() => {
+        window.path = [scrollY];
+        window.addEventListener('scroll', () => window.path.push(scrollY));
+    });
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(450);
+    const positions = await page.evaluate(() => window.path);
+    expect(positions.some(y => y > 330 && y < 450)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    await page.mouse.wheel(0, -120);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(330);
+
+    // A new direction cancels the unfinished distance from the previous tick.
+    const movement = await page.evaluate(async () => {
+        const target = document.querySelector('#hero');
+        const frame = () => new Promise(done => requestAnimationFrame(done));
+        const turn = deltaY =>
+            target.dispatchEvent(
+                new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+            );
+        turn(120);
+        await frame();
+        await frame();
+        const pivot = scrollY;
+        turn(-120);
+        const values = [pivot];
+        for (let i = 0; i < 18; i++) {
+            await frame();
+            values.push(scrollY);
+        }
+        return values;
+    });
+    expect(movement).toEqual([...movement].sort((a, b) => b - a));
+    expect(movement.at(-1)).toBeLessThan(movement[0]);
+});
+
+test('wheel handling yields to zoom, controls, trackpads and reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const allowed = await page.evaluate(() => {
+        const hero = document.querySelector('#hero');
+        const dispatch = (opts, node = hero) =>
+            node.dispatchEvent(
+                new WheelEvent('wheel', {
+                    deltaY: 120,
+                    cancelable: true,
+                    bubbles: true,
+                    ...opts,
+                })
+            );
+        return [
+            dispatch({ ctrlKey: true }),
+            dispatch({ shiftKey: true }),
+            dispatch({}, document.querySelector('.cup-settings select')),
+            dispatch({ deltaY: 2.2 }),
+            dispatch({}),
+            dispatch({ deltaX: 5 }),
+        ];
+    });
+    expect(allowed).toEqual([true, true, true, true, true, true]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('#journey')).not.toHaveClass(/moving/);
+    expect(
+        await page
+            .locator('#hero')
+            .evaluate(node =>
+                node.dispatchEvent(
+                    new WheelEvent('wheel', { deltaY: 120, cancelable: true, bubbles: true })
+                )
+            )
+    ).toBe(true);
 });
 
 test('small scroll reversals retrace the opening, paper and coffee without a header flash', async ({

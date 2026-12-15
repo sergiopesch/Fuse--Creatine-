@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Smooth discrete wheel steps and reduce opening compositing work
+
+One 120 px mouse step moved the block 129 px sideways in a single frame at 1440 × 900. Ease recognized steps in the main content while retaining native fine input, touch and keyboard navigation. Avoid rotating the entire coffee layer and bake depth of field into the foreground sprite sheet. The camera reads the actual document offset throughout. See the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
+
 ## 2026-12-15 | Keep homepage framing tied to document position
 
 Keep browser scrolling native. Give the opening layers one camera path before and after the model loads. Hold the block’s detail through slow inputs and reduce it during sustained motion or missed frames. Retracing a gesture returns the research photographs to the same angle. Keep steam and fine surface motion on separate clocks. Update the room crop in place as phone toolbars move. Use the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll) for future changes.

@@ -318,15 +318,15 @@ h1 span,
     height: 100%;
 }
 #journey {
-    --beans: url('/assets/story/beans.webp');
+    --beans: url('/assets/story/beans-focus.webp');
     --powder: url('/assets/story/powder.webp');
     --crema: url('/assets/story/crema.webp');
 }
 @supports (background: image-set(url(x) type('image/avif'))) {
     #journey {
         --beans: image-set(
-            url('/assets/story/beans.avif') type('image/avif'),
-            url('/assets/story/beans.webp') type('image/webp')
+            url('/assets/story/beans-focus.avif') type('image/avif'),
+            url('/assets/story/beans-focus.webp') type('image/webp')
         );
         --powder: image-set(
             url('/assets/story/powder.avif') type('image/avif'),
@@ -370,7 +370,7 @@ h1 span,
     position: absolute;
     display: block;
     aspect-ratio: 1;
-    background: var(--beans) no-repeat 0 0/300% 100%;
+    background: var(--beans) no-repeat 0 0/400% 100%;
     z-index: auto;
 }
 .bean-a {
@@ -378,29 +378,26 @@ h1 span,
     left: 22.5%;
     top: 5%;
     rotate: -7deg;
-    filter: blur(0.21vw);
 }
 .bean-b {
     width: 12vw;
     left: 36%;
     top: 64%;
-    background-position: 50% 0;
+    background-position: 33.333333% 0;
     rotate: -9deg;
 }
 .bean-c {
     width: 9.8vw;
     right: -0.5%;
     top: 35%;
-    background-position: 100% 0;
-    filter: blur(0.12vw);
+    background-position: 66.666667% 0;
     rotate: -49deg;
 }
 .bean-d {
     width: 18vw;
     left: 20%;
     bottom: -10vw;
-    background-position: 50% 0;
-    filter: blur(0.53vw);
+    background-position: 100% 0;
     rotate: -25deg;
 }
 .flight {
@@ -829,7 +826,6 @@ footer .legal {
         top: 12%;
         left: 8%;
         width: 18vw;
-        filter: blur(2px);
     }
     .bean-b {
         left: 6%;
@@ -845,7 +841,6 @@ footer .legal {
         width: 31vw;
         left: 64%;
         bottom: -5vw;
-        filter: blur(4px);
     }
     #product {
         padding-block: 3svh;

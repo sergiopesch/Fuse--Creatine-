@@ -42,7 +42,41 @@ async function exposures() {
     }
 }
 
+// Bake the four existing depth-of-field settings once. A live blur on
+// a rotating child makes the compositor filter it at every scroll sample.
+async function beanSheet() {
+    const dir = path.resolve(__dirname, '../assets/story');
+    const sprite = sharp(path.join(dir, 'beans.webp'));
+    const { height: side, width } = await sprite.metadata();
+    if (width !== 3 * side) throw new Error('Expected three square bean tiles');
+    const tiles = [];
+    for (const [index, sigma] of [
+        [0, 5],
+        [1, 0],
+        [2, 3],
+        [1, 7],
+    ]) {
+        const tile = sprite
+            .clone()
+            .extract({ left: index * side, top: 0, width: side, height: side });
+        if (sigma) tile.blur(sigma);
+        tiles.push({ input: await tile.png().toBuffer(), left: tiles.length * side, top: 0 });
+    }
+    const sheet = sharp({
+        create: { width: side * 4, height: side, channels: 4, background: '#0000' },
+    }).composite(tiles);
+    for (const format of ['avif', 'webp']) {
+        const name = 'beans-focus.' + format;
+        const { size } = await sheet
+            .clone()
+            .toFormat(format, { quality: format === 'avif' ? 56 : 84, effort: 6 })
+            .toFile(path.join(dir, name));
+        console.log(name, size, 'bytes');
+    }
+}
+
 async function encode() {
+    if (process.argv.includes('--beans')) return beanSheet();
     if (!process.argv.includes('--bench')) await exposures();
     if (process.argv.includes('--science')) return;
     const bench = path.resolve(__dirname, '../assets/lab/bench');
@@ -58,9 +92,9 @@ async function encode() {
         console.log(name, width, size, 'bytes');
     }
     if (process.argv.includes('--bench')) return;
+    await beanSheet();
     for (const source of [
         'story/coffee.webp',
-        'story/beans.webp',
         'story/powder.webp',
         'story/crema.webp',
         'lab/london.webp',
