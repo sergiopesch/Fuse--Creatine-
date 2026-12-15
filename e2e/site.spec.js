@@ -282,7 +282,9 @@ test('coffee keeps one drawing buffer across scene changes and reversals', async
         await import(new URL('espresso.js', script.src).href);
         const canvas = document.createElement('canvas');
         canvas.className = 'surface';
-        const water = await window.createEspresso(canvas, false);
+        // Exercise the preconverted textures on the phone-sized project
+        // and the standard texture upload on the desktop project.
+        const water = await window.createEspresso(canvas, false, innerWidth <= 820);
         const sizes = [];
         let resets = 0;
         const observer = new MutationObserver(changes => (resets += changes.length));
@@ -495,6 +497,9 @@ test.describe('touch scrolling', () => {
                         ['#conceptTitle', '.flight'].map(
                             selector => document.querySelector(selector).getBoundingClientRect().top
                         );
+                    // Let the preceding jump from the lab deliver its scroll
+                    // event and scripted paint before measuring the product.
+                    await frame();
                     await frame();
                     const before = pose();
                     summary.click();

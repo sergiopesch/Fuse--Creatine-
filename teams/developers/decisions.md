@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Prepare the next coffee texture before uploading it
+
+Tracing a cold touch scroll showed a stall inside the first crema upload. On phones, prepare a temporary ImageBitmap after decoding each upcoming image. Close it after upload or if the context disappears. Keep the existing image path when this API is unavailable or conversion fails. The same drawing buffer still serves all three shots.
+
 ## 2026-12-15 | Restore the liquid sequence behind native touch scrolling
 
 Removing the shared camera made the research section feel static. Keep text, tap targets and focus in the document and use the same camera for the opening, immersion, research and lab light. Delay the drop until the product answers have cleared the shot. Share one small water buffer across the three coffee scenes, skip decorative frames under load and keep transforms reversible without WebGL. Use a stable phone stage during toolbar changes. WebKitGTK reported an 843.984375 px chapter against an 844 px stage, which reversed two midpoint offsets and invalidated the entire macro animation. Bound the chapter length by the stage height and cover the fractional case in the browser suite.
