@@ -1,6 +1,6 @@
 // One sticky lens for all three questions. The articles and controls stay in
 // the document flow. Their heights give us the length of each camera move.
-window.createResearch = function createResearch(story) {
+window.createResearch = function createResearch(story, nativeCopy) {
     const room = document.createElement('div');
     room.className = 'room';
     const stage = story.querySelector('.optics');
@@ -32,8 +32,27 @@ window.createResearch = function createResearch(story) {
     air.className = 'air';
     const draw = createAtmosphere(air);
     stage.append(...photos, room, air, halo);
+    // Each exposure spends most of the journey fully dark or fully lit.
+    // Cross a visibility boundary only once, even on a long scroll.
+    function fade(node, hide = false) {
+        let opacity;
+        return value => {
+            if (value === opacity) return;
+            node.style.opacity = value;
+            if (hide && (opacity === undefined || (value === 0) !== (opacity === 0)))
+                node.style.visibility = value ? 'visible' : 'hidden';
+            opacity = value;
+        };
+    }
+    const exposures = photos.map(photo => fade(photo, true));
+    const stageFade = fade(stage);
+    const roomFade = fade(room, true);
+    const haloFade = fade(halo);
+    const offsets = [],
+        amounts = [];
     let tracking = false;
-    let marks, width, height, phone, side, pendant, previous, lastDistance;
+    let marks, width, height, phone, photoSize, photoZoom, pendant, previous, lastEnd;
+    let airVisible = false;
     const mix = (a, b, t) => a + (b - a) * t;
     const clamp = t => Math.max(0, Math.min(1, t));
     function ease(a, b, x) {
@@ -60,12 +79,19 @@ window.createResearch = function createResearch(story) {
         phone = w <= 820 || w <= h;
         if (!tracking) return;
         const top = chapters[0].getBoundingClientRect().top;
-        previous = lastDistance = undefined;
+        previous = lastEnd = undefined;
+        offsets.length = amounts.length = 0;
         marks = chapters.map(c => c.getBoundingClientRect().top - top);
-        side = phone
+        const side = phone
             ? Math.max(width * 1.62, height * 0.83)
             : Math.max(width * 0.88, height * 1.18);
-        for (const el of photos) el.style.width = side + 'px';
+        // Cap the stills at their 720 px source width and magnify the
+        // cached planes around the same crop. The live swirl needs its
+        // full layout width to size its own WebGL drawing buffer.
+        photoSize = Math.min(720, side);
+        photoZoom = side / photoSize;
+        photos[0].style.width = photos[2].style.width = photoSize + 'px';
+        photos[1].style.width = side + 'px';
         // Object-fit cover crops the studio about its lamp (53.4%, 16%).
         // Size the light once. Its animated movement requires no layout.
         pendant = Math.max(w, h * (1672 / 941)) * 0.268;
@@ -97,29 +123,48 @@ window.createResearch = function createResearch(story) {
         let p = 0;
         for (let i = 1; i < marks.length; i++) p += clamp(1 + (distance - marks[i]) / h);
         const end = clamp((distance - marks[4]) / h);
-        if (!p && previous === 0) return 0;
-        previous = p;
-        if (lastDistance !== distance) {
-            lastDistance = distance;
-            for (const [i, el] of photos.entries()) {
+        if (p === previous && (!p || (p === 4 && lastEnd === end && !ambient))) return p;
+        const entry = ease(3.29, 3.59, p);
+        const glow = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
+        // Progress holds at the article while expanded notes scroll, and
+        // at four while the lab moves away. Only the room keeps travelling.
+        if (p !== previous) {
+            for (let i = 0; i < exposures.length; i++) {
                 const phase = p - i - 1;
                 const enter = ease(-0.89, -0.16, phase);
                 const exit = i === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
-                el.style.opacity = enter * (1 - exit);
-                el.style.visibility = enter > 0 && exit < 1 ? 'visible' : 'hidden';
+                exposures[i](enter * (1 - exit));
             }
-            stage.style.opacity = ease(0.09, 0.8, p);
-            for (const [i, el] of panels.entries()) {
+            stageFade(ease(0.09, 0.8, p));
+            roomFade(entry);
+            haloFade(glow);
+            for (let i = 0; i < panels.length; i++) {
                 const top = marks[i + 1] - distance;
                 const ahead = clamp(top / h);
                 const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
+                const offset = behind - ahead;
+                if (offset === offsets[i]) continue;
+                offsets[i] = offset;
                 const amount = 1 - ease(0.16, 0.46, ahead + behind);
-                el.style.opacity = amount;
-                el.style.transform = 'translate3d(0,' + (behind - ahead) * h * 0.68 + 'px,0)';
-                el.style.pointerEvents = amount < 0.12 ? 'none' : '';
+                const prior = amounts[i];
+                if (!amount && prior === 0) continue;
+                const style = panels[i].style;
+                if (amount !== prior) style.opacity = amount;
+                if (!nativeCopy) style.transform = 'translate3d(0,' + offset * h * 0.68 + 'px,0)';
+                const disabled = amount < 0.12;
+                const wasDisabled = prior < 0.12;
+                if (prior === undefined || disabled !== wasDisabled)
+                    style.pointerEvents = disabled ? 'none' : '';
+                amounts[i] = amount;
+            }
+            previous = p;
+            if ((!p || p > 3.68) && airVisible) {
+                air.style.visibility = 'hidden';
+                airVisible = false;
             }
         }
         if (!p) return p;
+        lastEnd = end;
         const drift = Math.sin(t * 0.81);
         const offX = aimX * w * 0.013,
             offY = aimY * h * 0.013;
@@ -131,7 +176,7 @@ window.createResearch = function createResearch(story) {
                 photos[0],
                 x + drift * 7,
                 y,
-                1 + 0.37 * u + 0.014 * drift,
+                photoZoom * (1 + 0.37 * u + 0.014 * drift),
                 -18 + 31 * u + velocity * 4,
                 0.56,
                 0.46
@@ -165,21 +210,16 @@ window.createResearch = function createResearch(story) {
                 photos[2],
                 rx,
                 ry,
-                (rimW / side) * (1 + 0.018 * drift * (1 - match)),
+                (rimW / photoSize) * (1 + 0.018 * drift * (1 - match)),
                 (p - 3) * -8 * (1 - match),
                 0.375,
                 0.373
             );
-        const enter = ease(3.29, 3.59, p);
-        room.style.opacity = enter;
-        room.style.visibility = enter ? 'visible' : 'hidden';
-        const glow = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
-        halo.style.opacity = glow;
-        if (enter || glow) {
+        if (entry || glow) {
             const scale = mix((rimW * 1.06) / pendant, 1, pull);
             const lx = mix(rx, w * 0.534, pull);
             const ly = mix(ry, h * 0.16, pull);
-            if (enter) {
+            if (entry) {
                 const breathe = 1 + pull * (0.016 + 0.014 * Math.sin(t * 0.68)) + 0.16 * end;
                 pose(room, lx, ly, scale * breathe, 0, 0.534, 0.16);
             }
@@ -195,9 +235,11 @@ window.createResearch = function createResearch(story) {
                     scale * mix(0.095 / 0.124, 1, pull) +
                     ')';
         }
-        if (p > 3.68) air.style.visibility = 'hidden';
-        else if (ambient) {
-            air.style.visibility = 'visible';
+        if (p <= 3.68 && ambient) {
+            if (!airVisible) {
+                air.style.visibility = 'visible';
+                airVisible = true;
+            }
             draw.frame(p, t, velocity, x, y, rx, ry, rimW);
         }
         return p;

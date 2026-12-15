@@ -1,6 +1,26 @@
+// Share one short CPU budget across all the texture and particle passes.
+// Yield to input and paint between batches without changing the seed order.
+export function startupBatches(gl) {
+    // Nested timers clamp to 4 ms on older browsers, so use fewer tasks there.
+    const scheduler = globalThis.scheduler;
+    const budget = scheduler?.yield ? 1.5 : 3;
+    let deadline = performance.now() + budget;
+    return async (count, stride, visit) => {
+        for (let start = 0; start < count; start += stride) {
+            const end = Math.min(count, start + stride);
+            for (let i = start; i < end; i++) visit(i);
+            if (performance.now() < deadline) continue;
+            if (scheduler?.yield) await scheduler.yield();
+            else await new Promise(resolve => setTimeout(resolve, 0));
+            if (gl.isContextLost()) throw new Error('Product context lost during initialisation');
+            deadline = performance.now() + budget;
+        }
+    };
+}
+
 // Tileable pressed-powder microrelief. Bake once locally, then use GPU mipmaps
 // so a distant block reads as matte ivory, without sparkling as it rotates.
-export function uploadRelief(gl, side) {
+export async function uploadRelief(gl, side, batches) {
     const height = new Float32Array(side * side);
     const pixels = new Uint8Array(side * side * 4);
     // Keep the two hot texel loops in integer arithmetic until the sample
@@ -11,14 +31,14 @@ export function uploadRelief(gl, side) {
     const mask = side - 1;
     const at = (x, y) => (y & mask) * side + (x & mask);
 
-    for (let i = 0; i < height.length; i++) {
+    await batches(height.length, 2048, i => {
         const a = next(seed);
         seed = next(a);
         height[i] = (unit(a) + unit(seed) - 1) * 0.26;
-    }
+    });
     // The raised lip around a compression pit catches grazing light.
     const pits = (2500 * side * side) / (512 * 512);
-    for (let i = 0; i < pits; i++) {
+    await batches(pits, 32, () => {
         const a = next(seed),
             b = next(a),
             c = next(b);
@@ -34,9 +54,9 @@ export function uploadRelief(gl, side) {
                 if (d < 1) height[at(x, y)] += depth * (1 - d) ** 2 * (3.85 * d - 1);
             }
         }
-    }
+    });
     const byte = x => Math.min(255, Math.max(0, x));
-    for (let y = 0; y < side; y++) {
+    await batches(side, 4, y => {
         for (let x = 0; x < side; x++) {
             const i = at(x, y);
             pixels[4 * i] = byte(128 + 81 * (height[at(x - 1, y)] - height[at(x + 1, y)]));
@@ -50,7 +70,7 @@ export function uploadRelief(gl, side) {
             const g8 = g4 * g4;
             pixels[4 * i + 3] = g8 * g8 * g2 * 255;
         }
-    }
+    });
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);

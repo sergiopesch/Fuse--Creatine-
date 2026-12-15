@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Keep text in step with native scrolling
+
+Use the browser’s view timelines for chapter text where available. Keep the same translation curves in JavaScript for older browsers. Render the moving block into a smaller viewport inside a fixed buffer. Move the coffee canvas across shots without reallocating its colour buffer. Sample actual animation frames to manage quality, since a slow wheel can also produce widely spaced events.
+
 ## 2026-12-15 | Use one physical scale on the pilot floor
 
 Frame a 19 mm concept square by changing the lens. Keep the die, cup, tooling, hands and sample line in the same metre system. Derive release time from the measured distance in the virtual rig and share the movement curve between views. Treat the nominal dimensions as provisional until R&D supplies measured ones. Keep the comparison between runs in the report so visitors can see what changing one setting did.

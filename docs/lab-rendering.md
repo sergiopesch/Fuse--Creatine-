@@ -2,6 +2,13 @@
 
 Use this as a shot plan and profiling guide. Judge the wide shot by the room's natural light, the close-up by the instant the square meets the coffee, and a camera move by how quickly it follows the visitor's hand.
 
+## Profile the homepage scroll
+
+1. Compare the built homepage in the same browser, viewport and device pixel ratio. Start with motion enabled. After the block appears, scroll from the top to the lab heading and back over 7.2 seconds each way. Repeat with real wheel or touch input and reverse halfway through each crossfade. Check a cold start separately.
+2. Record animation frame intervals, the longest interval and main-thread tasks of at least 50 ms. Separate hardware and software rendering results. In particular, Chromium with SwiftShader normally skips the secondary coffee surface. The browser suite loads it independently to verify that moving between shots never resets the drawing buffer.
+3. Watch the coffee and block canvas dimensions. They should only change on a layout or display change. During motion the block uses a smaller WebGL viewport with matching clipping. Full detail should return after the last scroll sample. When a GPU fence is pending, reuse the last pose while the outer transform follows the reader.
+4. Check the type at entry, mid-chapter and exit with a product answer expanded. The CSS view timeline and the JavaScript fallback use the same stage height. On a phone also check portrait, landscape and toolbar changes. Toggle reduced motion at the lab heading and confirm that it stays in view.
+
 ## Profile the pilot floor
 
 Cold-load `/research-lab`. Check that you can adjust a setting before the team appears. Compare a stationary camera with a continuous walk, a station change and an enlarged instrument. The [floor renderer](../graphics/pilot-floor.js) targets up to 3840 × 2160 pixels on capable displays. Check the canvas drawing buffer as well as the screenshot dimensions. Sustained frame misses lower the rendering budget. The software path reuses the room's colour and depth at rest and limits resolution in motion. Reduced motion skips the travel animation and idles between jobs.

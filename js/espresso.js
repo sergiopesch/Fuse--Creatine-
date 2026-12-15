@@ -1,16 +1,16 @@
 // A single context follows the coffee through the story. The photograph is
 // the surface colour. The water mesh, light and suspended drops move separately.
 (() => {
-    const compact = matchMedia('(max-width: 820px)').matches;
-    const cols = compact ? 72 : 96;
-    const rows = compact ? 48 : 64;
+    const phone = matchMedia('(max-width: 820px)');
+    const cols = phone.matches ? 72 : 96;
+    const rows = phone.matches ? 48 : 64;
     const surface = `#version 300 es
         precision highp float;
         uniform vec4 crop;          // top left and visible fraction of the source
         uniform vec3 motion;        // seconds, scroll position, signed momentum
         uniform vec2 screen, tablet;
         uniform int scene;
-        uniform float pixels;
+        uniform vec3 pixels;        // source width, horizontal and vertical point correction
         uniform bool spray;
         out vec2 uv;
         out vec3 light;
@@ -59,7 +59,7 @@
                 }
                 float z=(c-.5)*.24+.06*sin(6.283*age);
                 gl_Position=project(p+vec2(kick*size*.025,-kick*.064*c),z);
-                gl_PointSize=clamp(pixels*(.0016+.016*size)*(.7+.44*b),1.4,50.);
+                gl_PointSize=clamp(pixels.x*(.0016+.016*size)*(.7+.44*b),1.4,50.);
                 light=vec3(smoothstep(.0,.18,age)*(1.-smoothstep(.62,1.,age)),c,b);
                 uv=p;
                 return;
@@ -143,11 +143,12 @@
         uniform bool spray;
         uniform int shade;
         uniform vec2 screen;
+        uniform vec3 pixels;
         out vec4 colour;
         void main(){
             if(spray){
                 // The curved drop magnifies a small, inverted patch of its surroundings.
-                vec2 p=gl_PointCoord*2.-1.;
+                vec2 p=(gl_PointCoord*2.-1.)*pixels.yz;
                 float r=dot(p,p);
                 if(r>1.) discard;
                 vec3 n=vec3(p,sqrt(1.-r));
@@ -249,18 +250,48 @@
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, strips(), gl.STATIC_DRAW);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         const textures = new Map();
+        const campaign = document.getElementById('campaign');
+        const views = { swirl: { aspect: 1, x: 0.5, y: 0.5 } };
         let current,
+            fence,
+            width,
+            height,
             resized = true,
             disposed = false;
-        // The parent updates masks and transforms on every scroll event. Only
-        // read dimensions when the canvas enters another shot or changes size.
-        const observer = new ResizeObserver(() => {
+        // Measure the stationary source boxes after layout. Moving the canvas
+        // between them must never force layout or resize its drawing buffer.
+        const observer = new ResizeObserver(entries => {
+            for (const { target, contentRect: box } of entries) {
+                if (!box.width || !box.height) continue;
+                const cup = target === campaign;
+                const style = getComputedStyle(target);
+                const placement = cup
+                    ? style.objectPosition
+                    : style.backgroundPosition.split(',').pop().trim();
+                const [x, y] = placement.split(' ').map(parseFloat);
+                views[cup ? 'cup' : 'liquid'] = {
+                    aspect: box.width / box.height,
+                    x: x / 100,
+                    y: y / 100,
+                    mask: cup ? style.maskImage : 'none',
+                };
+                if (cup) continue;
+                const limit = compactGPU || phone.matches ? 640000 : 1152000;
+                const scale = Math.min(
+                    devicePixelRatio,
+                    2,
+                    Math.sqrt(limit / (box.width * box.height))
+                );
+                width = Math.round(box.width * scale);
+                height = Math.round(box.height * scale);
+            }
             resized = true;
         });
-        observer.observe(canvas);
+        observer.observe(campaign);
+        observer.observe(document.querySelector('#journey .liquid'));
         function texture(scene) {
             if (textures.has(scene)) return textures.get(scene);
-            const img = scene === 'cup' ? document.getElementById('campaign') : new Image();
+            const img = scene === 'cup' ? campaign : new Image();
             const entry = { img, map: null };
             textures.set(scene, entry);
             if (scene !== 'cup') {
@@ -292,6 +323,7 @@
             hide();
             observer.disconnect();
             canvas.removeEventListener('webglcontextlost', dispose);
+            if (fence) gl.deleteSync(fence);
             gl.deleteProgram(program);
             gl.deleteBuffer(indices);
             for (const { map } of textures.values()) gl.deleteTexture(map);
@@ -310,45 +342,33 @@
             // splash is already fading. A first visit at rest still loads
             // only the opening image.
             if (scene === 'cup' && position > 0.26) texture('liquid');
-            if (!map) return false;
+            if (!map || !width || !height || !views[scene]) return false;
+            // Leave the previous exposure on screen if the GPU is busy.
+            // The next tick supplies the latest position, even on reversal.
+            if (fence) {
+                if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
+                gl.deleteSync(fence);
+                fence = null;
+            }
             if (resized) {
-                const w = canvas.clientWidth,
-                    h = canvas.clientHeight;
-                if (!w || !h) return false;
                 resized = false;
-                // Beyond 1.2 samples per source pixel the photographic layer
-                // has no new detail. Keep the drop highlights oversampled.
-                const zoom = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-                const scale = Math.min(
-                    devicePixelRatio,
-                    2,
-                    1.2 / zoom,
-                    Math.sqrt((compactGPU ? 780000 : 1750000) / (w * h))
-                );
-                const xPixels = Math.round(w * scale),
-                    yPixels = Math.round(h * scale);
-                if (canvas.width !== xPixels) canvas.width = xPixels;
-                if (canvas.height !== yPixels) canvas.height = yPixels;
-                gl.viewport(0, 0, canvas.width, canvas.height);
-                const cup = scene === 'cup';
-                const style = getComputedStyle(cup ? img : canvas.parentElement);
-                const placement = cup
-                    ? style.objectPosition
-                    : style.backgroundPosition.split(',').pop().trim();
-                const [x, y] = scene === 'swirl' ? [50, 50] : placement.split(' ').map(parseFloat);
-                const sx = w / (img.naturalWidth * zoom),
-                    sy = h / (img.naturalHeight * zoom);
-                gl.uniform4f(u.crop, (1 - sx) * x * 0.01, (1 - sy) * y * 0.01, sx, sy);
-                gl.uniform1f(u.pixels, canvas.width / sx);
-                gl.uniform2f(u.screen, canvas.width, canvas.height);
-                gl.uniform1i(u.scene, cup ? 0 : scene === 'liquid' ? 1 : 2);
-                const gradients =
-                    scene === 'liquid' && style.backgroundImage.includes('linear-gradient');
-                gl.uniform1i(
-                    u.shade,
-                    gradients ? (matchMedia('(max-width:820px)').matches ? 2 : 1) : 0
-                );
-                canvas.style.maskImage = cup ? style.maskImage : 'none';
+                if (canvas.width !== width) canvas.width = width;
+                if (canvas.height !== height) canvas.height = height;
+                gl.viewport(0, 0, width, height);
+                // Fit the source to the CSS box. Correct the point sprites
+                // separately so stretching the buffer keeps droplets round.
+                const { aspect, x, y, mask } = views[scene];
+                const fit = (aspect * img.naturalHeight) / img.naturalWidth;
+                const sx = Math.min(1, fit),
+                    sy = Math.min(1, 1 / fit);
+                const dx = Math.max(1, (aspect * height) / width);
+                const dy = Math.max(1, width / (aspect * height));
+                gl.uniform4f(u.crop, (1 - sx) * x, (1 - sy) * y, sx, sy);
+                gl.uniform3f(u.pixels, (width * dx) / sx, dx, dy);
+                gl.uniform2f(u.screen, width, height);
+                gl.uniform1i(u.scene, scene === 'cup' ? 0 : scene === 'liquid' ? 1 : 2);
+                gl.uniform1i(u.shade, scene === 'liquid' ? (phone.matches ? 2 : 1) : 0);
+                canvas.style.maskImage = mask ?? 'none';
                 canvas.style.transition = 'opacity .22s ease';
                 canvas.style.opacity = 1;
             }
@@ -361,6 +381,7 @@
             gl.enable(gl.BLEND);
             gl.uniform1i(u.spray, 1);
             gl.drawArrays(gl.POINTS, 0, compactGPU ? 110 : 220);
+            fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
             return true;
         }
         return { paint, dispose };

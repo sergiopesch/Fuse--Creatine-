@@ -241,6 +241,51 @@ h1 span,
 .moving :is(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
     will-change: transform, opacity;
 }
+#journey.moving .off-camera {
+    visibility: hidden;
+    will-change: auto;
+}
+#journey.moving .off-camera,
+#journey.moving .off-camera .bean {
+    animation-play-state: paused;
+}
+/* Match the stage even as browser toolbars retract. The scroll compositor
+   can then move type with the page between two WebGL frames. A chapter
+   taller than one stage gets a stationary middle for expanded answers. */
+.native-copy.moving :is(.chapter, .questions article, .lab-entry) {
+    view-timeline: --chapter block;
+    view-timeline-inset: 0 calc(100% - var(--scene));
+}
+.native-copy.moving :where(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
+    --arrival: -0.68;
+    --departure: 0.68;
+    animation: chapter-travel linear both;
+    animation-timeline: --chapter;
+}
+.native-copy.moving .lab-entry .wrap {
+    --departure: 0;
+}
+@media (max-width: 820px) {
+    .native-copy.moving .introduction {
+        --departure: 0.88;
+    }
+    .native-copy.moving .formula {
+        --arrival: -0.44;
+        --departure: 1.24;
+    }
+}
+@keyframes chapter-travel {
+    entry 0% {
+        transform: translateY(calc(var(--arrival) * var(--scene)));
+    }
+    entry 100%,
+    exit 0% {
+        transform: translateY(0);
+    }
+    exit 100% {
+        transform: translateY(calc(var(--departure) * var(--scene)));
+    }
+}
 .moving .cinema {
     position: sticky;
     top: 0;
@@ -278,14 +323,21 @@ h1 span,
     }
 }
 .cup {
+    isolation: isolate;
     background: #0d0202;
     transform-origin: 69% 46%;
 }
+/* Put the grade next to the photograph so static coffee and shading
+   can rasterize together, behind the independently moving beans. */
+.cup > .surface {
+    z-index: -1;
+}
 #campaign {
+    z-index: -2;
     object-fit: cover;
     object-position: 70% 46%;
 }
-.cup::after {
+.cup::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -344,6 +396,7 @@ h1 span,
     translate: -50% -50%;
 }
 .flight canvas,
+.product-viewport,
 .stand-in {
     position: absolute;
     inset: 0;
@@ -357,7 +410,11 @@ h1 span,
     rotate: -11deg;
     filter: sepia(0.38) saturate(1.65) contrast(1.12) drop-shadow(0 16px 22px #45090056);
 }
+.product-viewport {
+    overflow: clip;
+}
 .flight canvas {
+    transform-origin: 0 0;
     opacity: 0;
 }
 .flight.lit canvas {
@@ -662,7 +719,7 @@ footer .legal {
     }
 }
 @media (min-width: 821px) and (max-aspect-ratio: 3/2) {
-    .cup::after {
+    .cup::before {
         background: linear-gradient(90deg, #120000f0, #090000bf 30%, transparent 61%);
     }
     .flight {
@@ -759,7 +816,7 @@ footer .legal {
         object-position: 73% 50%;
         mask-image: linear-gradient(transparent, black 20%);
     }
-    .cup::after {
+    .cup::before {
         background: linear-gradient(transparent 70%, #0b0102e3);
     }
     .flight {
@@ -934,7 +991,7 @@ footer .legal {
         object-position: 70% 45%;
         mask-image: none;
     }
-    .cup::after {
+    .cup::before {
         background: linear-gradient(90deg, #100102 18%, #0a0000b5 39%, transparent 65%);
     }
     .flight {
@@ -962,11 +1019,11 @@ footer .legal {
     }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .moving .flight :is(canvas, .stand-in) {
+    .moving .flight :is(.product-viewport, .stand-in) {
         animation: hoverBlock 6s ease-in-out infinite;
         animation-play-state: paused;
     }
-    .moving.resting .flight :is(canvas, .stand-in) {
+    .moving.resting .flight :is(.product-viewport, .stand-in) {
         animation-play-state: running;
     }
     @keyframes hoverBlock {

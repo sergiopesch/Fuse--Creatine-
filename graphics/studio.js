@@ -1,11 +1,18 @@
 import { loadStudioModel } from './studio-model.js';
 import { compile, geometry, rotate } from './studio-gl.js';
-import { lightBlock, uploadRelief, tabletVertex, tabletFragment, wettingFront } from './mineral.js';
+import {
+    lightBlock,
+    startupBatches,
+    uploadRelief,
+    tabletVertex,
+    tabletFragment,
+    wettingFront,
+} from './mineral.js';
 
 // Seed grains throughout the rounded tablet. Each grain stays in tablet space
 // until the liquid front in mineral.js reaches it, then follows a curling wake.
 // This keeps the breakup reversible even when the visitor jumps chapters.
-function crystals(gl, compact) {
+async function crystals(gl, compact, batches) {
     const count = compact ? 7600 : 15400;
     const positions = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 3);
@@ -15,16 +22,16 @@ function crystals(gl, compact) {
     const ends = new Uint16Array(64);
     let state = 7745;
     const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
-    for (let i = 0; i < count; i++) {
-        const x = random() * 2 - 1,
-            y = random() * 2 - 1,
+    await batches(count, 256, i => {
+        let x, y, z;
+        for (;;) {
+            x = random() * 2 - 1;
+            y = random() * 2 - 1;
             z = (random() - 0.5) * 0.89;
-        const dx = Math.max(0, Math.abs(x) - 0.705),
-            dy = Math.max(0, Math.abs(y) - 0.705),
-            dz = Math.max(0, Math.abs(z) - 0.155);
-        if (dx * dx + dy * dy + dz * dz > 0.295 * 0.295) {
-            i--;
-            continue;
+            const dx = Math.max(0, Math.abs(x) - 0.705),
+                dy = Math.max(0, Math.abs(y) - 0.705),
+                dz = Math.max(0, Math.abs(z) - 0.155);
+            if (dx * dx + dy * dy + dz * dz <= 0.295 * 0.295) break;
         }
         const j = i * 3;
         positions[j] = x;
@@ -38,7 +45,7 @@ function crystals(gl, compact) {
         const release = (1.05 - 0.106 - 0.015 + 0.32 * y + 0.06 * x - 0.28 * seeds[j + 2]) / 1.56;
         bins[i] = seeds[j] < 0.068 ? 0 : Math.floor(release * ends.length);
         ends[bins[i]]++;
-    }
+    });
     let start = 0;
     for (let i = 0; i < ends.length; i++) {
         const length = ends[i];
@@ -181,7 +188,7 @@ const beadFragment = `
     }
 `;
 
-export async function createStudio(mount, onFailure) {
+export async function createStudio(mount, onFailure, retry) {
     const canvas = document.createElement('canvas');
     // Sample the product once per drawing-buffer pixel. A modest oversample
     // on 1× displays avoids a multisample resolve on every transparent frame.
@@ -226,44 +233,62 @@ export async function createStudio(mount, onFailure) {
         material: name === 'Recess' ? 1 : name === 'Vermilion' ? 2 : 0,
         origin,
     }));
-    uploadRelief(gl, compact ? 256 : 512);
-    const drawGrains = crystals(gl, compact);
+    const batches = startupBatches(gl);
+    await uploadRelief(gl, compact ? 256 : 512, batches);
+    const drawGrains = await crystals(gl, compact, batches);
     const drawBeads = droplets(gl);
     const rotation = new Float32Array(9);
     gl.enable(gl.CULL_FACE);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    let lost = false;
+    const viewport = document.createElement('div');
+    viewport.className = 'product-viewport';
+    viewport.append(canvas);
+    let lost = false,
+        fence;
     canvas.addEventListener(
         'webglcontextlost',
         () => {
             lost = true;
-            canvas.remove();
+            viewport.remove();
             onFailure();
         },
         { once: true }
     );
-    mount.append(canvas);
+    mount.append(viewport);
     let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve;
-    let edge = 0;
-    function resize(size, constrained = false) {
+    let edge = 0,
+        region = 0;
+    function resize(size) {
         // A single buffer covers both shots. No layout read or reallocation
         // while crossing the hero in either direction, including on phones
         // where the browser toolbar can make the viewport change with scroll.
         const ratio = Math.min(2, Math.max(1.25, window.devicePixelRatio));
-        // The controller can drop the pixel budget after sustained misses
-        // without changing programs or recompiling the mineral shader.
-        const cap = !hardware ? 480 : constrained ? 640 : compact ? 896 : 2048;
+        const cap = !hardware ? 480 : compact ? 896 : 2048;
         const next = Math.min(cap, Math.ceil((size * ratio) / 32) * 32);
-        if (!next || (edge <= cap && Math.abs(edge - next) < edge * 0.1)) return;
+        if (!next || Math.abs(edge - next) < edge * 0.1) return;
         edge = next;
+        region = 0;
         lastTurn = null;
         canvas.width = canvas.height = edge;
-        gl.viewport(0, 0, edge, edge);
+    }
+
+    // Render a smaller square into the same backing store while moving.
+    // The compositor magnifies only that region. Neither crossing a chapter
+    // nor reversing direction reallocates the colour and depth attachments.
+    function setRegion(size) {
+        region = size;
+        const y = edge - size;
+        if (y) {
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(0, y, size, size);
+        } else gl.disable(gl.SCISSOR_TEST);
+        gl.viewport(0, y, size, size);
+        canvas.style.transform = y ? 'scale(' + edge / size + ')' : '';
         for (const pass of [dust, beads]) {
             gl.useProgram(pass.program);
-            gl.uniform1f(pass.u.resolution, edge);
+            gl.uniform1f(pass.u.resolution, size);
         }
     }
     function particles(pass, time, turn) {
@@ -271,14 +296,17 @@ export async function createStudio(mount, onFailure) {
         gl.uniform1f(pass.u.clock, time);
         gl.uniform1f(pass.u.travel, turn);
     }
-    function paint(turn, sink, dissolve, aimX, aimY, time, velocity) {
+    function paint(turn, sink, dissolve, aimX, aimY, time, velocity, moving, busy) {
         if (lost) return false;
         if (dissolve === 1 && sink === 1) {
             if (lastDissolve !== 1 || lastSink !== 1) gl.clear(gl.COLOR_BUFFER_BIT);
             lastDissolve = lastSink = 1;
             return true;
         }
+        const cap = hardware ? (busy ? 384 : 736) : 352;
+        const size = moving ? Math.min(edge, cap) : edge;
         if (
+            size === region &&
             lastDissolve === dissolve &&
             time === lastTime &&
             Math.abs(velocity - lastVelocity) < 2 / canvas.width &&
@@ -288,6 +316,16 @@ export async function createStudio(mount, onFailure) {
             lastY === aimY
         )
             return true;
+        // Preserve the last completed pose while the GPU is busy. The
+        // outer transform still follows this frame's exact scroll position.
+        if (fence) {
+            if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+                retry();
+                return false;
+            }
+            gl.deleteSync(fence);
+        }
+        if (region !== size) setRegion(size);
         lastDissolve = dissolve;
         lastTime = time;
         lastVelocity = velocity;
@@ -350,6 +388,7 @@ export async function createStudio(mount, onFailure) {
         }
         gl.depthMask(true);
         gl.disable(gl.BLEND);
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         return !lost;
     }
     return { resize, paint, hardware, compact };

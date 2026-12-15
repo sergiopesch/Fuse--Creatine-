@@ -184,6 +184,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await scrollToChapter(page, '#product', 0.5);
     await expect.poll(width).toBeGreaterThan(initial.width * 1.12);
     const halfway = await width();
+    await expect.poll(() => model.evaluate(canvas => canvas.style.transform)).toBe('');
     await scrollToChapter(page, '#product');
     await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
     await expect(page.locator('#mobileMenu [aria-current]')).toHaveAttribute('href', '#product');
@@ -217,6 +218,70 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(page.locator('#journey')).not.toHaveClass(/moving/);
     await expect(page.locator('#flight')).toHaveCSS('transform', 'none');
+});
+
+test('coffee keeps one drawing buffer across scene changes and reversals', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    // Exercise the water renderer in isolation. Software CI normally skips
+    // this optional effect, and slow machines can shed it mid-test.
+    const result = await page.evaluate(async () => {
+        const script = document.querySelector('script[src$="/js/studio-loader.js"]');
+        await import(new URL('espresso.js', script.src).href);
+        const canvas = document.createElement('canvas');
+        canvas.className = 'surface';
+        const water = await window.createEspresso(canvas, false);
+        const sizes = [];
+        let resets = 0;
+        const observer = new MutationObserver(changes => (resets += changes.length));
+        for (const scene of ['cup', 'liquid', 'swirl', 'liquid', 'cup']) {
+            const target = scene === 'swirl' ? '.exposure:nth-child(2)' : '.' + scene;
+            document.querySelector(target).append(canvas);
+            while (!water.paint(scene, 1, 0.5, 0)) {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+            }
+            sizes.push(canvas.width + 'x' + canvas.height);
+            if (sizes.length === 1)
+                observer.observe(canvas, { attributeFilter: ['width', 'height'] });
+        }
+        resets += observer.takeRecords().length;
+        observer.disconnect();
+        water.dispose();
+        return { sizes, resets };
+    });
+    expect(result.resets).toBe(0);
+    expect(new Set(result.sizes).size).toBe(1);
+    expect(result.sizes[0]).not.toBe('300x150');
+});
+
+test('chapter text tracks the native scroll timeline in both directions', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('#journey')).toHaveClass(/native-copy/);
+    const { width, height } = page.viewportSize();
+    for (const [selector, text, arrival, departure] of [
+        ['#product', '.formula', 0.44, 1.24],
+        ['#science', '.science-head', 0.68, 0.68],
+        ['.questions article:first-child', '.finding', 0.68, 0.68],
+    ]) {
+        for (const fraction of [0.14, -0.09, 0.14]) {
+            await scrollToChapter(page, selector, fraction);
+            const ratio = width > 820 ? 0.68 : fraction > 0 ? arrival : departure;
+            const expected = -Math.round(fraction * height) * ratio;
+            await expect
+                .poll(() =>
+                    page
+                        .locator(selector)
+                        .locator(text)
+                        .evaluate(el => {
+                            const transform = getComputedStyle(el).transform;
+                            return transform === 'none' ? 0 : new DOMMatrix(transform).m42;
+                        })
+                )
+                .toBeCloseTo(expected, 0);
+        }
+    }
 });
 
 test('reversing a turn returns to the same framing on the next paint', async ({ page }) => {
