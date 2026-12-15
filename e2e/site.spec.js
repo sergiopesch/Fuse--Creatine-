@@ -336,6 +336,77 @@ test('chapter text tracks the native scroll timeline in both directions', async 
     }
 });
 
+test.describe('touch scrolling', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 715 } });
+
+    test('chapter artwork stays on the text timeline when WebKit rejects a calculated inset', async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+            // CSS resolves the chapter inset even on WebKit versions where
+            // constructing the corresponding timeline in JS throws a TypeError.
+            window.ViewTimeline = new Proxy(window.ViewTimeline, {
+                construct(target, args) {
+                    if (args[0]?.inset?.includes('calc(')) throw new TypeError('Unsupported inset');
+                    return Reflect.construct(target, args);
+                },
+            });
+        });
+        await page.goto('/');
+        await page.evaluate(async () => {
+            await document.fonts.ready;
+            document.querySelector('#journey').style.setProperty('--scene', '835px');
+        });
+        await scrollToChapter(page, '#lab');
+        await expect(page.locator('.room')).toHaveCSS('opacity', '1');
+        const shared = await page.evaluate(() => {
+            const animations = selector => document.querySelector(selector).getAnimations();
+            const follows = (copy, ...layers) => {
+                const chapter = animations(copy).find(a => a.animationName === 'chapter-travel');
+                return (
+                    chapter?.timeline instanceof ViewTimeline &&
+                    layers.every(selector =>
+                        animations(selector).some(a => a.timeline === chapter.timeline)
+                    )
+                );
+            };
+            return [
+                follows(
+                    '.formula',
+                    '.flight',
+                    '.cup',
+                    '.powder',
+                    '.liquid',
+                    '.bean-a',
+                    '.bean-d',
+                    '#aroma'
+                ),
+                follows('.questions article:first-child .finding', '.exposure:first-child'),
+                follows('.questions article:nth-child(2) .finding', '.exposure:nth-child(2)'),
+                follows('#lab .wrap', '.room', '.room img', '.halo'),
+            ];
+        });
+        expect(shared).toEqual([true, true, true, true]);
+        const halfway = async () => {
+            await page.evaluate(() => window.scrollTo({ top: 418, behavior: 'instant' }));
+            await expect
+                .poll(() => page.locator('.powder').evaluate(el => +getComputedStyle(el).opacity))
+                .toBeCloseTo(0.43, 1);
+            return page.evaluate(() =>
+                ['.flight', '.bean-a'].map(
+                    selector => getComputedStyle(document.querySelector(selector)).transform
+                )
+            );
+        };
+        const start = await halfway();
+        await scrollToChapter(page, '#hero');
+        await expect(page.locator('.powder')).toHaveCSS('opacity', '0');
+        expect(await halfway()).toEqual(start);
+    });
+});
+
 test('changing the motion preference keeps the reading position under mobile toolbars', async ({
     page,
 }) => {

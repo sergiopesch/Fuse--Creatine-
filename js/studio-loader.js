@@ -23,7 +23,20 @@
         CSS.supports('view-timeline-inset: 0 calc(100% - 100svh)') &&
         CSS.supports('animation-range: entry 0% exit 100%');
     story.classList.toggle('native-copy', nativeCopy);
-    const research = window.createResearch(story, nativeCopy);
+    // WebKit accepts the chapter's CSS inset but can reject the same calc()
+    // in new ViewTimeline(). Share the timeline the browser already resolved
+    // for the text, including any changes to the visible Safari toolbar.
+    function chapterTimeline(subject, text, height) {
+        const chapter = text.getAnimations().find(a => a.timeline?.subject === subject);
+        return (
+            chapter?.timeline ??
+            new ViewTimeline({
+                subject,
+                inset: '0px calc(100% - ' + height + 'px)',
+            })
+        );
+    }
+    const research = window.createResearch(story, nativeCopy, chapterTimeline);
     let vapour;
     const water = document.createElement('canvas');
     water.className = 'surface';
@@ -207,6 +220,13 @@
         // the smaller foreground objects and the current in the live mesh.
         return 'scale(' + (1 + 0.68 * turn) + ') translate(' + -turn * 3 + '%,' + -turn * 10 + '%)';
     }
+    const depths = [25, 32, 18, 61];
+    function beanPose(i, turn, height, x = 0, y = 0) {
+        const depth = depths[i];
+        const dx = x * -0.8 * depth;
+        const dy = (y * -0.78 - (turn * height) / 100) * depth;
+        return `translate3d(${dx}px,${dy}px,0) rotate(${turn * depth * 5}deg)`;
+    }
     const phoneFade = [0.71, 0.86, 0.125, 0.26];
     const wideFade = [0.7, 0.9, 0.05, 0.39];
     function productOpacity(progress, dive) {
@@ -257,10 +277,11 @@
             fade(end, 0, length),
         ];
         const title = [fade(0.08, 1), fade(0.4, 0)];
+        const steam = [fade(0.02, 1), fade(0.32, 0)];
         const shade = [fade(0.67, 0), fade(0.98, 1), fade(0, 1, length), fade(0.24, 0, length)];
         // Explicit endpoints prevent interpolation back to the element's
         // underlying opacity before entry or after leaving the shot.
-        for (const frames of [description, title, shade]) {
+        for (const frames of [description, title, shade, steam]) {
             frames.unshift({ offset: 0, opacity: frames[0].opacity });
             frames.push({ offset: 1, opacity: frames[frames.length - 1].opacity });
         }
@@ -299,11 +320,8 @@
         if (length > height) sample(height);
         for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
         try {
-            const timeline = new ViewTimeline({
-                subject: product,
-                inset: '0px calc(100% - ' + height + 'px)',
-            });
-            for (const [target, frames] of [
+            const timeline = chapterTimeline(product, formula, height);
+            const layers = [
                 [flight, block],
                 [cup, splash],
                 [shadow, shade],
@@ -312,7 +330,30 @@
                 [fallback, still],
                 [paper, powder],
                 [liquid, coffee],
-            ]) {
+                [mist, steam],
+            ];
+            // A touch swipe has no mouse tilt. Let the browser carry each
+            // bean with the coffee, even between JavaScript paint callbacks.
+            if (!finePointer.matches) {
+                beans.forEach((bean, i) => {
+                    const from = beanPose(i, 0, height);
+                    const to = beanPose(i, 1, height);
+                    layers.push([
+                        bean,
+                        [
+                            { offset: 0, transform: from },
+                            {
+                                offset: (0.03 * height) / span,
+                                transform: from,
+                                easing: 'cubic-bezier(0.333333,0,0.666667,1)',
+                            },
+                            { offset: (0.97 * height) / span, transform: to },
+                            { offset: 1, transform: to },
+                        ],
+                    ]);
+                });
+            }
+            for (const [target, frames] of layers) {
                 const animation = target.animate(frames, { timeline, fill: 'both' });
                 tracks.push(animation);
                 if (animation.timeline !== timeline) return stopCamera();
@@ -521,7 +562,11 @@
             })
             .catch(() => {}); // Native scrolling remains available.
     }
-    finePointer.addEventListener('change', syncWheel);
+    finePointer.addEventListener('change', () => {
+        syncWheel();
+        stopCamera();
+        invalidate();
+    });
     function render(now) {
         if (remeasure) {
             remeasure = false;
@@ -681,17 +726,11 @@
             geometry.aimX = aimX;
             geometry.aimY = aimY;
             if (!tracks.length && travel) cup.style.transform = cupPose(turn);
-            beans.forEach((bean, i) => {
-                const depth = [25, 32, 18, 61][i];
-                bean.style.transform =
-                    'translate3d(' +
-                    aimX * -0.8 * depth +
-                    'px,' +
-                    (aimY * -0.78 - (turn * height) / 100) * depth +
-                    'px,0) rotate(' +
-                    turn * depth * 5 +
-                    'deg)';
-            });
+            if (!tracks.length || finePointer.matches) {
+                beans.forEach((bean, i) => {
+                    bean.style.transform = beanPose(i, turn, height, aimX, aimY);
+                });
+            }
         }
         // Pointer tilt, inertia and light changes never move the document.
         if (travel) {
@@ -700,7 +739,7 @@
             // has time to restore its backing layer on a direction change.
             cup.classList.toggle('off-camera', progress >= 0.88);
             flight.classList.toggle('off-camera', dispersed);
-            if (splash) mist.style.opacity = 1 - smooth(0.02, 0.32, progress);
+            if (splash && !tracks.length) mist.style.opacity = 1 - smooth(0.02, 0.32, progress);
             paper.style.visibility = dive >= 0.78 ? 'hidden' : '';
             liquid.classList.toggle('off-camera', !dive || chapter >= 0.8);
             if (!tracks.length) {

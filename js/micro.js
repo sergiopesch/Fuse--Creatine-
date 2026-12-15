@@ -1,6 +1,6 @@
 // One sticky lens for all three questions. The articles and controls stay in
 // the document flow. Their heights give us the length of each camera move.
-window.createResearch = function createResearch(story, nativeCopy) {
+window.createResearch = function createResearch(story, nativeCopy, chapterTimeline) {
     const room = document.createElement('div');
     room.className = 'room';
     const stage = story.querySelector('.optics');
@@ -181,10 +181,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
         try {
             for (const i of [0, 1]) {
                 const length = marks[i + 2] - marks[i + 1];
-                const timeline = new ViewTimeline({
-                    subject: articles[i],
-                    inset: '0px calc(100% - ' + height + 'px)',
-                });
+                const timeline = chapterTimeline(articles[i], panels[i], height);
                 const frames = [];
                 for (let leg = 0; leg < 2; leg++) {
                     for (let j = 0; j <= 32; j++) {
@@ -245,12 +242,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
         // Scroll and reverse the photographic pullback on the compositor.
         // Use the actual chapter edge so the notes can expand above it.
         try {
-            const timeline =
-                labTracks[0]?.timeline ??
-                new ViewTimeline({
-                    subject: lab,
-                    inset: '0px calc(100% - ' + height + 'px)',
-                });
+            const timeline = labTracks[0]?.timeline ?? chapterTimeline(lab, panels[3], height);
             const exposure = [],
                 still = [],
                 ring = [],

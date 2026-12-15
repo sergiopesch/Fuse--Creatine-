@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Share the text and camera timelines on touch screens
+
+WebKitGTK 2.52 resolved the chapter inset in CSS but threw a TypeError when the camera supplied the same calculation to the ViewTimeline constructor. Reuse the CSS timeline so a delayed script frame cannot separate the text and photographs. Move the beans with the opening on touch screens and retain mouse parallax on fine pointers. Leave touch input and momentum to the browser. See the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
+
 ## 2026-12-15 | Keep mouse wheel travel consistent across the homepage
 
 The exact pixel allowlist missed nine of fourteen tested step sizes in Chromium. An unrecognized click could also drop unfinished travel from the preceding click. Accept scaled vertical steps across the masthead, main content and footer. Use overlapping acceleration and braking so repeated clicks carry through. Keep fine gestures native after the first small or sideways sample. See the [wheel checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
