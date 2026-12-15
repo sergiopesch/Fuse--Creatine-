@@ -56,15 +56,33 @@ export function createExpression(id, joints) {
     let fixation = 0,
         gazeX = 0,
         gazeY = 0;
+    let engaging = false,
+        turnAt = -Infinity;
     const direction = new Vector3();
     return {
-        blink(t, phase, member) {
+        eyePosition(target) {
+            return joints.head.localToWorld(target.copy(eyeLine));
+        },
+        blink(t, phase, member, floor, viewer) {
             // Shift the onset inside each interval. A rapid closure is
             // followed by a slower reopening, occasionally a smaller echo.
             const cycle = Math.floor(t / interval);
             const elapsed = (t % interval) - 0.95 - 0.73 * sin(2.41 * cycle + dwell);
             const resting = envelope(elapsed, 0, 0.069, 0.089, 0.215);
             const follow = cycle % 5 === 3 ? 0.64 * envelope(elapsed, 0.32, 0.388, 0.41, 0.534) : 0;
+            if (floor) {
+                // Mask the initial saccade on a large change of speaker.
+                // Do not repeat while holding the look or crowd a normal blink.
+                const { exchange, exchangePeer, mark, attention } = floor;
+                const peer = exchange > 0.12 && exchangePeer;
+                const engaged = !!peer || attention > 0.12;
+                if (engaged && !engaging && t - turnAt > 1.3 && (elapsed < -0.6 || elapsed > 1)) {
+                    const yaw = peer ? Math.atan2(peer.x - mark.x, peer.z - mark.z) : viewer;
+                    if (cos(yaw - mark.yaw) < 0.78) turnAt = t;
+                }
+                engaging = engaged;
+                return Math.max(resting, follow, envelope(t - turnAt, 0, 0.058, 0.085, 0.205));
+            }
             const handoff = member ? envelope(phase, 0.468, 0.477, 0.48, 0.496) : 0;
             return Math.max(resting, follow, handoff);
         },
@@ -88,11 +106,19 @@ export function createExpression(id, joints) {
             );
             const refocus = envelope(eyeTime % 1, 0, 0.035, 0.105, 0.24);
             const articulation = clamp(face[0], 0, 1);
+            // A small brow lift precedes the listening nod. Soften the
+            // lids at its peak, preserving full closure during a blink.
+            const response =
+                floor && !floor.snap && listening
+                    ? listening * envelope(floor.line, 0.36, 0.46, 0.52, 0.67)
+                    : 0;
+            blink += (1 - blink) * response * 0.083;
             face[1] =
                 brow +
                 0.26 * emphasis * replying +
                 0.11 * articulation +
-                0.24 * listening -
+                0.24 * listening +
+                0.18 * response -
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
@@ -128,18 +154,21 @@ export function createExpression(id, joints) {
         // Resolve eye contact from the animated sockets. The pupils
         // compensate for the actual neck rotation, including a nod or
         // a raised shoulder. A small saccade shifts between the two eyes.
-        attend(target, weight, direct) {
+        attend(target, weight, social, mouth = 0) {
             if (!face || face.length < 7) return;
             joints.head.worldToLocal(direction.copy(target)).sub(eyeLine);
-            const dx = direct ? fixation * 0.03 : 0;
+            const dx = social ? fixation * 0.03 * (1 - mouth) : 0;
             const x = Math.atan2(direction.x + dx, direction.z);
-            const y = Math.atan2(direction.y, Math.hypot(direction.x, direction.z));
+            const y = Math.atan2(direction.y - 0.062 * mouth, Math.hypot(direction.x, direction.z));
             // 4.5 mm of lateral travel on an approximately 12 mm radius.
             // The two axes share one range of motion. At the diagonal the
             // lid would otherwise fold over the outside corner of the iris.
             const u = x / 0.37;
             const v = y / 0.25;
-            const travel = (1 - face[6]) / Math.max(1, Math.hypot(u / 0.85, v / 0.8));
+            // Wait for the head on a large turn. A visitor crossing behind
+            // the operator must not snap the pupils between opposite limits.
+            const visible = 1 - smoothstep(Math.abs(x), 1.5, 2.33);
+            const travel = ((1 - face[6]) * visible) / Math.max(1, Math.hypot(u / 0.85, v / 0.8));
             face[2] = lerp(face[2], u * travel, weight);
             face[3] = lerp(face[3], v * travel, weight);
         },
@@ -147,6 +176,10 @@ export function createExpression(id, joints) {
         // closure itself must stay immediate, even with a slow renderer.
         settle(floor) {
             if (!face || face.length < 7) return;
+            if (floor.snap) {
+                engaging = floor.attention > 0.12;
+                turnAt = -Infinity;
+            }
             const lid = 1 - face[6];
             if (lid <= 0.001) return;
             const dx = face[2] / lid - gazeX,

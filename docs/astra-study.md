@@ -2,6 +2,8 @@
 
 15 December 2026 · [Flowith snapshot 1dd424d](https://github.com/flowith-ai/awesome-gpt-6.3-astra/tree/1dd424d66cb6e52defe51ad000e5717389ca0492) · FUSE baseline `f434eda`
 
+The [implementation results](#implementation-results) below cover the second pass after the original study.
+
 **Follow the material through the room.** A visitor should be able to explain what happened with the sound and captions off. The old guided view looked into the mixing glass while the courier tried to collect a separate sample. It then showed the reader. The missing step made the two stations feel disconnected. The most useful discovery was that the camera could also physically block the courier.
 
 ## What the repository contains
@@ -60,10 +62,39 @@ The camera sweep used the shift, crew routes, vial and projection code with ligh
 
 Run `npm run ci` and `FUSE_TEST_BUILD=1 npm run test:browser` with Chromium installed. [Camera tests](../tests/pilot-follow.test.js) cover representative screen and clock pairs. [Portrait tests](../tests/pilot-portraits.test.js) check the rig. Follow [the rendering guide](lab-rendering.md) for device checks.
 
-## Next decisions
+## Experiments proposed during the study
 
 1. **Test comprehension first.** Run the handoff silently for five new viewers. Ask where the vial went and what the reader measured. If fewer than four distinguish the two paths, prototype a travelling highlight along the separate optical feed during its draw. Keep it off outside that event.
 2. **Compare one variable.** In the existing notebook, align the same instant of two simulated trials with one changed setting. Test whether people can identify both the changed input and the result. Keep the model assumptions visible. This simulation cannot substantiate product efficacy.
 3. **Measure real devices before adding effects.** Compare reverse scroll, phone rotation, first usable control and first live frame on iOS Safari and mid-range Android. Record long frames separately from download time. A hardware GPU and a physical phone remain untested here.
 
 All FUSE imagery and motion in this study come from the project. The index metadata is [CC0](https://github.com/flowith-ai/awesome-gpt-6.3-astra/blob/1dd424d66cb6e52defe51ad000e5717389ca0492/LICENSE). The creators retain their media. The application imports no Astra code, assets or new runtime dependencies.
+
+## Implementation results
+
+The second pass builds on prototype `9d38ae0`. Both the reader cue and the interactive comparison are implemented for evaluation. The proposed five-person comprehension study and physical iOS and Android checks remain open.
+
+### Inspect a run
+
+1. At the end of the homepage, reverse over the beaker and check that the pendant stays in register with the room. On a short landscape phone the block and product text share a row. Supported portrait phones attach the poster, halo and room opacity to one native scroll timeline. The fallback samples the same transforms in JavaScript.
+2. Choose **Auto-run** in the lab. Watch Pipette carry the sealed witness vial. During the five-second Analysis step, the reader draws a second 10 mL portion between 3.00 and 3.79 seconds. The red light travels with the intake. The full cell is scanned by 4.80 seconds. The sensor, sound and enlarged instrument follow the same [machine clock](../graphics/pilot-cycle.js). Max can lift the witness vial independently of the optical scan.
+3. Run the default batch and choose **Try 45 MPa**. Keep the other four settings and use **Auto-run** again. Choose **Compare batches**. At 6.0 seconds the first square still has a core, while the second has broken apart. At 15 seconds the model shows 56 mg and 49 mg respectively in clumps. The two samples use the same time, scale and deterministic pattern. The labelled readings come directly from the [screening model](../graphics/pilot-model.js).
+4. Choose an earlier reference after a third batch. The reference, input differences and result deltas change together. The time stays put. Try the range control with arrows, Home and End. The comparison uses only completed runs and cannot alter an experiment. Blocking the optional [illustration](../graphics/pilot-replay.js) should leave all numerical readings and navigation available.
+
+### Measurements against the previous release
+
+The five pairs below compare `f434eda` with a local integration build on 15 December 2026. This run included the new notebook and loading changes, before final refinements to the instrument and audio timing. Chromium ran at 390 × 844 and 2× density, with touch emulation, motion enabled, a cold cache, software WebGL, 95 ms latency, 4 Mbps downstream and 2 Mbps upstream. The local server served uncompressed production files in alternating build order. The times are medians.
+
+| Milestone | Previous release | Integration build |
+| --- | ---: | ---: |
+| First enabled primary control | 1,077 ms | 711 ms |
+| Start of crew model request | 3,133 ms | 710 ms |
+| First 3D room draw | 5,946 ms | 5,212 ms |
+| Initial styles and scripts through first control | 199 kB | 111 kB |
+| Subresource bodies through room check | 2,033 kB | 1,846 kB |
+
+The route-specific controller downloads alongside the styles. Models start only after the 3D path has a working context. The coffee surface texture waits until compaction. The notebook illustration loads only when a completed report is opened. Lab controls and the first rendered room are separate milestones. Production CDN compression, GPU speed and phone thermals will affect the times.
+
+Compared with `9d38ae0`, an instrumented forward and reverse sweep on the final chapter reduced inline style changes across the three tracked layers from 228 to zero. In a separate 1.3-second idle observation, the homepage render callback count fell from 22 to zero. Device frame rate requires a separate measurement.
+
+The second draw passed 696 projection checks across four screens and four clock rates. Both ends of the intake and the vial were in the usable view. Separate rendered captures covered portrait, landscape and desktop. A 56-second rig exercise compared 255 listening frames with the prototype. Median angular error to the speaking character’s moving eye midpoint fell from 2.55° to 1.18°. The mouth target is an approximation. Direct questions and reduced motion were checked separately.

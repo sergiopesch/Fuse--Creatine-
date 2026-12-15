@@ -206,6 +206,7 @@ export function createCrew(team, samplePosition) {
         const work = posts[id]?.work ?? [2.86, 0.02, 0.32];
         const mark = { x: work[0], z: work[1], yaw: work[2], walk: 0, meeting: 0 };
         mark.eyeHeight = 1.64 * (rig.model.scale?.y ?? 1);
+        mark.eyePosition = rig.eyePosition;
         const actor = {
             id,
             rig,

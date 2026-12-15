@@ -363,6 +363,73 @@ test('changing the motion preference keeps the reading position under mobile too
     }
 });
 
+test('the lab pullback follows the chapter and lands inside the visible phone screen', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 715 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.evaluate(async () => {
+        await document.fonts.ready;
+        document.querySelector('#journey').style.setProperty('--scene', '835px');
+    });
+    await scrollToChapter(page, '.questions article:last-child');
+    await expect(page.locator('.evidence summary')).toBeInViewport({ ratio: 1 });
+    await page.locator('.evidence summary').click();
+    await scrollToChapter(page, '#lab', 0.54);
+    const glow = page.locator('.halo');
+    await expect(glow).toHaveCSS('opacity', '1');
+    const room = page.locator('.room img');
+    const pose = () => room.evaluate(img => getComputedStyle(img).transform);
+    const start = await pose();
+    const synced = await page.evaluate(() => {
+        const tracks = ['.room', '.room img', '.halo'].map(selector =>
+            document
+                .querySelector(selector)
+                .getAnimations()
+                .find(a => a.timeline instanceof ViewTimeline)
+        );
+        return tracks.every(a => a && a.timeline === tracks[0].timeline);
+    });
+    expect(synced).toBe(true);
+    await scrollToChapter(page, '#lab');
+    await expect(glow).toHaveCSS('opacity', '0');
+    await expect(page.locator('#lab .lead')).toBeInViewport({ ratio: 1 });
+    await expect
+        .poll(() =>
+            room.evaluate(img => {
+                const { y, height } = img.getBoundingClientRect();
+                return Math.abs(y * 2 + height - innerHeight);
+            })
+        )
+        .toBeLessThan(1);
+    await scrollToChapter(page, '#lab', 0.54);
+    await expect.poll(pose).toBe(start);
+});
+
+test('a small landscape phone fits the product and its disclosure links side by side', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 730, height: 365 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
+    );
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await scrollToChapter(page, '#product');
+    await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.formula')).toBeInViewport({ ratio: 1 });
+    const [image, copy] = await Promise.all([
+        page.locator('.stand-in').boundingBox(),
+        page.locator('.formula').boundingBox(),
+    ]);
+    expect(image.x + image.width).toBeLessThan(copy.x);
+});
+
 test('reversing a turn returns to the same framing on the next paint', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() =>

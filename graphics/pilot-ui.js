@@ -1,3 +1,4 @@
+import { reader } from './pilot-cycle.js';
 import { stations } from './pilot-run.js';
 import { targets } from './pilot-model.js';
 
@@ -8,7 +9,7 @@ const handoffs = {
     blend: 'Nina finished the dry blend for Theo’s press.',
     press: 'Theo pressed the full 3 g into one square for the cup test.',
     heat: 'Ava prepared the coffee for Mira’s drop test.',
-    stir: `Mira recorded the split. Max checks the clumps left at ${targets.window} s.`,
+    stir: `Mira recorded the split. The reader will check for clumps in a second sample.`,
 };
 const inProgress = {
     grain: 'Jules is weighing one capsule’s worth of creatine.',
@@ -16,7 +17,7 @@ const inProgress = {
     press: 'Theo is pressing the blend into a single square.',
     heat: 'Ava checks the reference cup as coffee fills the test glass.',
     stir: `Watch the centre. Our target is break-up within ${targets.seconds} s of contact.`,
-    assay: `Max checks the ${targets.window} s sample for clumps. Our limit is ${targets.residue} mg.`,
+    assay: `Max inspects the vial. A separate line feeds the optical reader.`,
 };
 
 export function benchNote(state, stop) {
@@ -25,6 +26,8 @@ export function benchNote(state, stop) {
     if (state.active === id) {
         if (id === 'press' && state.phase >= 0.63)
             return 'The punch lifts. The square rests on the split gate above the glass.';
+        if (id === 'assay' && state.phase >= reader.draw)
+            return `The reader checks for clumps in the ${targets.window} s sample. Our limit is ${targets.residue} mg.`;
         if (id === 'stir' && state.wet >= 12)
             return 'Pipette collects a vial for Max to inspect by hand.';
         if (id === 'stir' && state.sample.broken)

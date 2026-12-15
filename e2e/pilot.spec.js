@@ -271,3 +271,90 @@ test('data saver follows the sample until a visitor branches off and compares a 
     ).toBe(false);
     expect(requests.some(url => url.includes('/lab/floor/home'))).toBe(true);
 });
+
+async function completedBatch(page, pressures) {
+    await page.addInitScript(values => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+        const history = values.map((press, i) => ({
+            run: i + 1,
+            settings: { grain: 90, blend: 40, press, heat: 72, stir: 350 },
+        }));
+        sessionStorage.setItem('fuse.shift.1', JSON.stringify({ history, finished: true }));
+    }, pressures);
+    await page.goto('/research-lab');
+    await expect(page.locator('#p-reading')).toBeVisible();
+}
+
+test('the lab book compares completed batches at the same instant without changing the run', async ({
+    page,
+}) => {
+    const downloads = [];
+    page.on('request', request => {
+        if (request.url().endsWith('/pilot-replay.js')) downloads.push(request.url());
+    });
+    await completedBatch(page, [55, 65, 45]);
+    expect(downloads).toHaveLength(0);
+    await page.locator('#p-delegate').click();
+    const picker = page.getByRole('combobox', { name: 'Compare with' });
+    await expect(picker).toHaveValue('1');
+    const samples = page.locator('.log-sample');
+    await expect(samples.first()).toContainText('65 MPa');
+    const slider = page.getByRole('slider', { name: 'Time in coffee' });
+    await slider.press('End');
+    await picker.selectOption({ label: 'Batch 01' });
+    await expect(samples.first()).toContainText('55 MPa');
+    await expect(slider).toHaveValue('15');
+    await expect(slider).toHaveAttribute(
+        'aria-valuetext',
+        /Batch 1, Clumps only, 56 mg.*Batch 3, Clumps only, 49 mg/
+    );
+    await expect(page.locator('.log-readings')).toContainText('0.5 s faster');
+    await expect(page.locator('.log-readings')).toContainText('7 mg less');
+    const first = samples.first().locator('canvas');
+    const image = () => first.evaluate(c => c.toDataURL());
+    await expect
+        .poll(() => first.evaluate(c => c.getContext('2d').getImageData(180, 180, 1, 1).data[3]))
+        .toBe(255);
+    const finalImage = await image();
+    await slider.press('Home');
+    await expect(slider).toHaveAttribute(
+        'aria-valuetext',
+        /Intact core, 3,000 mg.*Intact core, 3,000 mg/
+    );
+    expect(await image()).not.toBe(finalImage);
+    await slider.fill('6');
+    await expect(slider).toHaveAttribute(
+        'aria-valuetext',
+        /Core \+ clumps, 1,542 mg.*Clumps only, 1,367 mg/
+    );
+    await slider.press('End');
+    expect((await image()) === finalImage).toBe(true);
+    expect(downloads).toHaveLength(1);
+    await expect(page.locator('#p-log')).toBeVisible();
+    expect(await page.locator('#p-log').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(
+        true
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#p-reading')).toContainText('49 mg');
+    await expect(page.locator('#p-description')).toContainText('65 to 45 MPa');
+});
+
+test('a single completed report can still be inspected if the illustration is unavailable', async ({
+    page,
+}) => {
+    await page.route('**/pilot-replay.js', route => route.abort());
+    await completedBatch(page, [55]);
+    await page.locator('#openRecord').click();
+    await expect(page.locator('.log-sample')).toHaveCount(1);
+    await expect(page.locator('.log-sample canvas')).toBeHidden();
+    const slider = page.locator('#log-seek');
+    await slider.fill('6.4');
+    await expect(slider).toHaveAttribute('aria-valuetext', /Clumps only/);
+    await slider.press('ArrowLeft');
+    await expect(slider).toHaveAttribute('aria-valuetext', /6.3 seconds.*Core \+ clumps/);
+    await slider.press('End');
+    await expect(page.locator('.log-sample')).toContainText('56 mg');
+    await page.getByRole('button', { name: 'Reuse batch 01 settings' }).click();
+    await expect(page.locator('#p-log')).toBeHidden();
+    await expect(page.locator('#p-batch')).toHaveText('Batch 02');
+});

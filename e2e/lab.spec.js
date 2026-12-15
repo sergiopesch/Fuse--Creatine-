@@ -16,7 +16,37 @@ test('the pilot starts without fetching the archive or its controller', async ({
         await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'flat');
     }
     expect(requests).toContain('/js/generated/pilot.js');
-    for (const file of archiveFiles) expect(requests).not.toContain(file);
+    for (const file of [
+        ...archiveFiles,
+        '/js/generated/pilot-floor.js',
+        '/assets/lab/team.bin',
+        '/assets/models/fuse.bin',
+    ]) {
+        expect(requests).not.toContain(file);
+    }
+});
+
+test('the pilot downloads alongside the sound bus and mounts after it', async ({ page }) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    let release;
+    const sound = new Promise(resolve => {
+        release = resolve;
+    });
+    await page.route('**/js/sound.js', async route => {
+        await sound;
+        await route.continue();
+    });
+    const pilot = page.waitForRequest('**/js/generated/pilot.js', { timeout: 5000 });
+    try {
+        await page.goto('/research-lab', { waitUntil: 'commit' });
+        await pilot;
+        await expect(page.locator('#p-primary')).toHaveCount(0);
+    } finally {
+        release();
+    }
+    await expect(page.locator('#p-primary')).toBeEnabled();
 });
 
 test('station view keeps the portrait poster at the exact crop breakpoint', async ({ page }) => {

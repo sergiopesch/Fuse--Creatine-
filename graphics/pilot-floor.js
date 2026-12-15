@@ -290,7 +290,7 @@ export async function mountFloor(canvas, options) {
             free,
             motion.matches,
             inspection,
-            state.wet
+            state
         );
         taps.clear();
         nav.project(camera, w, h);

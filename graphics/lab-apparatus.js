@@ -27,11 +27,7 @@ const waterline = `
     }
 `;
 
-function brew(uniforms) {
-    const profile = [new THREE.Vector2(cell.radius, 0)];
-    for (let i = 32; i >= 0; i--) profile.push(new THREE.Vector2((cell.radius * i) / 32, 1));
-    const shape = new THREE.LatheGeometry(profile, 80);
-    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.27, 0), 0.074);
+function loadCrema(uniforms) {
     const texture = new THREE.TextureLoader().load(
         '/assets/science/crema-720.webp',
         () => (uniforms.loaded.value = 1)
@@ -39,7 +35,15 @@ function brew(uniforms) {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = 4;
-    uniforms.foam = { value: texture };
+    uniforms.foam.value = texture;
+}
+
+function brew(uniforms) {
+    const profile = [new THREE.Vector2(cell.radius, 0)];
+    for (let i = 32; i >= 0; i--) profile.push(new THREE.Vector2((cell.radius * i) / 32, 1));
+    const shape = new THREE.LatheGeometry(profile, 80);
+    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.27, 0), 0.074);
+    uniforms.foam = { value: null };
     uniforms.loaded = { value: 0 };
     return new THREE.Mesh(
         shape,
@@ -515,6 +519,11 @@ export function createApparatus(scene, sample, screen, parts) {
         const batch = selected || (cue?.batch?.batchId ? cue.batch : history[0]);
         const trial = cue?.trial || experiment?.trial;
         const stage = manual ? 'replay' : trial?.stage || 'brief';
+        // Warm the shared cup and vessel texture during compaction. Before
+        // then the live floor is dry. The archive can open on any frame.
+        if (!uniforms.foam.value && (!pilot || pilot.active === 'press' || pilot.completed >= 3)) {
+            loadCrema(uniforms);
+        }
         const frozen = motion.matches && !manual && !pilot;
         const phase = clamp(
             manual ? replay : frozen ? (still[stage] ?? 0.56) : (cue?.phase ?? 0),
@@ -591,11 +600,13 @@ export function createApparatus(scene, sample, screen, parts) {
         run.ram =
             lerp(cell.punch, cell.seat + cell.loose, close) +
             (scale.thickness - cell.loose) * squeeze;
-        run.sweep = smoothstep(read, 0.035, 0.327) * (1 - smoothstep(read, 0.893, 0.989));
-        run.probe = pulse(read, 0.31, 0.39, 0.54, 0.68);
+        run.sweep =
+            cycle?.sweep ?? smoothstep(read, 0.035, 0.327) * (1 - smoothstep(read, 0.893, 0.989));
+        run.probe = cycle?.probe ?? pulse(read, 0.31, 0.39, 0.54, 0.68);
         run.aliquot = aliquot;
-        run.scan = pulse(read, 0.375, 0.43, 0.832, 0.87);
-        run.scanHeight = 0.5 - 0.5 * cos(4 * PI * smoothstep(read, 0.39, 0.842));
+        run.scan = cycle?.scan ?? pulse(read, 0.375, 0.43, 0.832, 0.87);
+        run.scanHeight =
+            cycle?.scanHeight ?? 0.5 - 0.5 * cos(4 * PI * smoothstep(read, 0.39, 0.842));
         for (let i = 0; i < 3; i++) {
             const side = Math.abs(i - 1);
             // The pilot extracts a single reference cup. The archive
@@ -679,7 +690,17 @@ export function createApparatus(scene, sample, screen, parts) {
         if (pilot) {
             // Reading changes are quantised to keep texture uploads below
             // instrument refresh rate, independent of the display refresh.
+            const readerStatus = !pilot.active
+                ? 'READY'
+                : !cycle.aliquot
+                  ? 'ALIGNING'
+                  : !cycle.scanHeight
+                    ? 'SAMPLING'
+                    : cycle.scan
+                      ? 'SCANNING'
+                      : 'READ';
             const key = [
+                readerStatus,
                 pilot.run,
                 pilot.active,
                 pilot.completed,
@@ -692,7 +713,7 @@ export function createApparatus(scene, sample, screen, parts) {
             ].join('/');
             if (lastScreen !== key) {
                 lastScreen = key;
-                pilotDisplay(screen, pilot);
+                pilotDisplay(screen, pilot, readerStatus);
             }
             return;
         }
@@ -793,7 +814,7 @@ function display(texture, batch, stage, step, measured, history) {
 
 // The pilot measures disappearance of the core and residue after fifteen
 // seconds. Neither taste scores nor forecasts belong on a live instrument.
-function pilotDisplay(texture, state) {
+function pilotDisplay(texture, state, readerStatus) {
     const ctx = texture.image.getContext('2d');
     const { active, completed, run, phase, settings, sample, result } = state;
     const stage = ['grain', 'blend', 'press', 'heat', 'stir', 'assay'][completed];
@@ -804,7 +825,7 @@ function pilotDisplay(texture, state) {
         press: ['COMPRESSION', settings.press + ' MPa'],
         heat: ['TEMPERATURE', settings.heat + ' °C'],
         stir: ['STIRRER', settings.stir + ' rpm'],
-        assay: ['RESIDUE', active ? 'SCANNING' : 'READY'],
+        assay: ['RESIDUE', readerStatus],
     }[stage] ?? ['RESIDUE', result?.residue + ' mg'];
     const text = (value, x, y, size, tint = '#fff6e6') => {
         ctx.fillStyle = tint;

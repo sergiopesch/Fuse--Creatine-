@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Compare completed batches at a shared point in time
+
+Drive the Lab book from validated completed recipes. Use the same clock and sampling model for both readings. Defer the illustration until a completed record is opened. The optical feed, enlarged scan, sound and sensor reading follow the same phase thresholds. The camera holds both samples in view before moving in on Max. On the homepage use the visible viewport for the final room crop and avoid idle renders after the handoff. See [the integrated checks](../../docs/astra-study.md#implementation-results).
+
 ## 2026-12-15 | Follow the sample from the website into the lab
 
 Use the floor’s existing portrait and landscape stills for the homepage transition. Defer the archived interface until requested. During guided mixing, clear the sampling bay before the draw, then aim at the witness vial carried by Pipette. Keep the optical feed separate, give manual control priority and leave simulation time independent of the camera. Use the existing contact targets to lead hand movements with gaze and keep the roots of loose hair fixed. See [the reference study and measurements](../../docs/astra-study.md).

@@ -1,3 +1,4 @@
+import { reader } from './pilot-cycle.js';
 import { sampleTap } from './pilot-transfer.js';
 import { cell } from './pilot-scale.js';
 
@@ -235,7 +236,8 @@ export function navigatorFor(team, footstep, samplePosition) {
         openingTurn = 0;
         pose.pitch = clamp(pose.pitch + pitch, -1.1, 1.21);
     }
-    function move(dt, side, forward, turn, free, reduced, inspection = 0, wet = 0) {
+    function move(dt, side, forward, turn, free, reduced, inspection = 0, state) {
+        const wet = state?.wet || 0;
         if (ride) {
             const r = ride;
             r.time += dt;
@@ -270,7 +272,8 @@ export function navigatorFor(team, footstep, samplePosition) {
             pose.fov += max(0, 60 - pose.fov) * travel;
             pose.short += max(0, 57 - pose.short) * travel;
             pose.tall += max(0, 75 - pose.tall) * travel;
-            if (r.followVial) escort = ramp(progress, 0, 0.055);
+            // Open to the fixed reader and the courier together on approach.
+            if (r.followVial) escort = min(ramp(progress, 0, 0.055), 0.37 + (1 - progress) * 2.5);
             if (progress === 1) {
                 pose = r.end;
                 ride = null;
@@ -284,14 +287,15 @@ export function navigatorFor(team, footstep, samplePosition) {
             for (const key of ['pitch', 'focus', 'fov', 'tall', 'short', 'drop'])
                 pose[key] = lerp(drop[key], surface[key], weight);
         } else if (atScanner && !free && !reduced && (inspection || weight || escort)) {
-            // Shift attention to the actual vial only while Max lifts it.
-            // A visitor moving the camera takes control immediately.
-            weight = lerp(weight, inspection, 1 - Math.exp(-5 * dt));
+            // Let both samples stay in view until the cell is full. Then
+            // follow the lift. Walking or looking takes over immediately.
+            const reveal = state?.active === 'assay' ? ramp(state.phase, reader.full, 0.87) : 1;
+            weight = lerp(weight, inspection * reveal, 1 - Math.exp(-5 * dt));
             if (weight < 0.001 && !inspection) weight = 0;
             for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'focus', 'fov', 'tall', 'short'])
                 pose[key] = lerp(scanner[key], witness[key], weight);
             pose.offset = scanner.offset;
-            escort = max(0, escort - dt * 1.36);
+            escort = max(0, escort - dt * 0.95);
         } else if (free) {
             const { x, z } = pose;
             // Keep the same walking speed through frame drops. Resolve each
@@ -333,13 +337,14 @@ export function navigatorFor(team, footstep, samplePosition) {
         }
         if (escort && !free && !reduced && samplePosition) {
             // Track the real vial, including the turn of its offset spindle.
-            // Ease out to the inspection framing as the operator reaches.
+            // Finish the pan first. Keep the sightline low until the
+            // courier's mast has lifted the bottle clear of the controls.
             const dx = pose.x - samplePosition.x;
             const dz = pose.z - samplePosition.z;
             const dy = pose.y - samplePosition.y;
-            const k = ramp(escort, 0, 1);
+            const k = ramp(escort, 0.37, 1);
             pose.yaw += k * delta(pose.yaw, atan2(dx, dz));
-            pose.pitch = lerp(pose.pitch, atan2(dy, hypot(dx, dz)), k);
+            pose.pitch = lerp(pose.pitch, atan2(dy, hypot(dx, dz)), ramp(escort, 0, 1));
             pose.focus = lerp(pose.focus, hypot(dx, dy, dz), k);
             pose.offset *= 1 - k;
         }

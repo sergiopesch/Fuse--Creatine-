@@ -1,5 +1,7 @@
 // All views sample the same machine clock. Each phase runs from 0 to 1,
 // and the clock stops between operations when the visitor is in control.
+import { scale } from './pilot-scale.js';
+
 const clamp = n => Math.max(0, Math.min(1, n));
 function ease(x, a, b) {
     return smooth(clamp((x - a) / (b - a)));
@@ -16,6 +18,10 @@ export function sampleProgress(wet) {
 export function witness(wet) {
     return smooth(sampleProgress(wet));
 }
+
+// In the five-second Analysis step the courier arrives as the probe docks.
+// Hold the second draw for 790 ms, then read the full cell in one pass.
+export const reader = { draw: 0.6, full: 0.758, end: 0.96 };
 
 // Integral of a smooth speed ramp. The wet clock controls rotation even
 // when the camera changes. At zero rpm only waves and inlet flow remain.
@@ -42,7 +48,9 @@ export function movement({ completed, phase, active, settings, wet = 0 }) {
     const drained = ease(press, 0.017, 0.163);
     const die = ease(press, 0.185, 0.368);
     const fill = ease(heat, 0.24, 0.928);
-    const aliquot = ease(at('assay', 5), 0.39, 0.548);
+    const read = at('assay', 5);
+    const aliquot = ease(read, reader.draw, reader.full);
+    const scanHeight = ease(read, reader.full, reader.end);
     return {
         dose,
         pan: dose - drawn,
@@ -54,7 +62,11 @@ export function movement({ completed, phase, active, settings, wet = 0 }) {
         force,
         squeeze,
         closed: ease(press, 0.37, 0.391) * (1 - ease(press, 0.63, 0.818)),
+        sweep: ease(read, 0.36, 0.5) * (1 - ease(read, 0.87, 0.99)),
+        probe: ease(read, 0.51, reader.draw) * (1 - ease(read, reader.full, 0.86)),
         aliquot,
+        scanHeight,
+        scan: ease(scanHeight, 0, 0.05) * (1 - ease(scanHeight, 0.95, 1)),
         draws: witness(wet) + aliquot,
         turn: 0.002 * settings.stir * (turns(wet, 0.7) - turns(wet - 13.5, 1.5)),
         pressure: squeeze * (1 - ease(press, 0.63, 0.818)),
@@ -101,7 +113,13 @@ export function sensorReading(state, stop, p) {
             );
         case 'assay':
             if (completed === 6) return result.residue + ' mg';
-            if (state.active === 'assay') return 'Scanning · ' + Math.floor(100 * p) + '%';
+            if (state.active === 'assay') {
+                if (cycle.aliquot === 0) return 'Positioning probe';
+                if (!cycle.scanHeight)
+                    return 'Drawing · ' + (scale.aliquot * 1e6 * cycle.aliquot).toFixed(1) + ' mL';
+                if (cycle.scan > 0) return 'Scanning · ' + Math.floor(100 * cycle.scanHeight) + '%';
+                return 'Sample read';
+            }
             return completed === 5 ? 'Sample ready' : 'Awaiting sample';
     }
 }

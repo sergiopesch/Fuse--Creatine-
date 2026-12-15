@@ -686,7 +686,7 @@ function coffee(ctx, lens, p, state, t) {
 // The microscope shows a representative aliquot, not a count of molecules.
 // Stable seed positions let visitors compare residue across successive runs.
 function assay(ctx, lens, p, state, t) {
-    const sample = movement(state).aliquot;
+    const { aliquot: sample, scan, scanHeight } = movement(state);
     const amount = sample * state.result.residue;
     rect(ctx, -330, 0, 660, 400, '#0c0503');
     glow(ctx, 0, 200, 310, '#ad4e08');
@@ -782,8 +782,10 @@ function assay(ctx, lens, p, state, t) {
     ctx.strokeStyle = '#ffe5b896';
     ctx.stroke();
     ctx.restore();
-    if (p > 0.548 && p < 0.87) {
-        const x = -228 + 456 * ramp(p, 0.548, 0.87);
+    if (scan > 0) {
+        const x = -228 + 456 * scanHeight;
+        ctx.save();
+        ctx.globalAlpha = scan;
         rect(
             ctx,
             x - 50,
@@ -793,6 +795,7 @@ function assay(ctx, lens, p, state, t) {
             stripe(ctx, x - 50, 100, '#ff270000', '#ff31046e', '#ff270000')
         );
         rect(ctx, x - 1, 0, 2, 400, '#ff9b62');
+        ctx.restore();
     }
     for (const x of [-267, 267]) {
         cylinder(ctx, lens, x, -10, 54, 420);

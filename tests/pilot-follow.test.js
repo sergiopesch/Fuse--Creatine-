@@ -2,30 +2,39 @@ const { dirname, join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { buildSync } = require('esbuild');
 const { createShift, release, stations } = require('../graphics/pilot-run');
-const { followPour, navigatorFor, createCrew, Group, PerspectiveCamera, Vector3, sampleTap } =
-    runInNewContext(
-        buildSync({
-            stdin: {
-                contents: `export { followPour } from './graphics/pilot-floor.js';
+const {
+    followPour,
+    navigatorFor,
+    createCrew,
+    Group,
+    PerspectiveCamera,
+    Vector3,
+    sampleTap,
+    reader,
+} = runInNewContext(
+    buildSync({
+        stdin: {
+            contents: `export { followPour } from './graphics/pilot-floor.js';
                 export {Group, Vector3, PerspectiveCamera} from 'three';
                 export {createCrew} from './graphics/pilot-crew.js';
+                export {reader} from './graphics/pilot-cycle.js';
                 export {sampleTap} from './graphics/pilot-transfer.js';
                 export { navigatorFor } from './graphics/pilot-nav.js';`,
-                resolveDir: process.cwd(),
-            },
-            alias: {
-                'meshopt-js': join(
-                    dirname(require.resolve('meshoptimizer/decoder')),
-                    'meshopt_decoder_reference.js'
-                ),
-            },
-            bundle: true,
-            format: 'iife',
-            globalName: 'floor',
-            write: false,
-        }).outputFiles[0].text + ';floor',
-        { AbortController, ArrayBuffer, TextDecoder }
-    );
+            resolveDir: process.cwd(),
+        },
+        alias: {
+            'meshopt-js': join(
+                dirname(require.resolve('meshoptimizer/decoder')),
+                'meshopt_decoder_reference.js'
+            ),
+        },
+        bundle: true,
+        format: 'iife',
+        globalName: 'floor',
+        write: false,
+    }).outputFiles[0].text + ';floor',
+    { AbortController, ArrayBuffer, TextDecoder }
+);
 
 test.each([16, 24, 60, 120])('following settles on the die before release at %i fps', fps => {
     const { state, advance } = createShift({
@@ -86,7 +95,8 @@ test('the camera yields to manual viewing, motion preferences and operator conve
 test('the lens holds through impact, follows the core and opens before collection', () => {
     const nav = navigatorFor([]);
     nav.go('stir', true);
-    const look = (wet, reduced = false) => nav.move(1 / 30, 0, 0, 0, false, reduced, 0, wet).fov;
+    const look = (wet, reduced = false) =>
+        nav.move(1 / 30, 0, 0, 0, false, reduced, 0, { wet }).fov;
     const initial = look(0);
     expect(look(0.24)).toBe(initial);
     let previous = initial,
@@ -129,7 +139,8 @@ test.each([
     const dt = 1 / fps;
     let inspection = 0,
         filling = 0,
-        delivery = 0;
+        delivery = 0,
+        drawing = 0;
     shift.start(true);
     s.station = 'grain';
     nav.go('grain', true);
@@ -140,7 +151,7 @@ test.each([
             pour.go(s.active, false);
         }
         pour.update(s, true, false);
-        nav.move(handoff ? 0 : dt, 0, 0, 0, false, false, inspection, s.wet);
+        nav.move(handoff ? 0 : dt, 0, 0, 0, false, false, inspection, s);
         nav.project(camera, width, height);
         inspection = crew(frame * dt, s, camera.position);
         if (s.active === 'stir' && s.wet >= 13.8) {
@@ -151,6 +162,17 @@ test.each([
             expect(sample.y).toBeGreaterThan(sampleTap[1]);
         } else if (s.active === 'assay') {
             delivery++;
+            if (s.phase > reader.draw && s.phase < reader.full) {
+                // Endpoints of the reader's intake, opposite the courier.
+                drawing++;
+                for (const y of [1.32, 1.75]) {
+                    const inlet = new Vector3(5.935, y, -2.78).project(camera);
+                    expect(Math.abs(inlet.x)).toBeLessThan(0.86);
+                    expect(Math.abs(inlet.z)).toBeLessThan(1);
+                    expect(inlet.y).toBeLessThan(0.78);
+                    expect(inlet.y).toBeGreaterThan(-0.48);
+                }
+            }
         } else continue;
         // Keep the sample inside the viewport and above the bottom controls.
         const p = sample.clone().project(camera);
@@ -161,6 +183,7 @@ test.each([
     }
     expect(filling).toBeGreaterThan(fps);
     expect(delivery).toBeGreaterThan(4 * fps);
+    expect(drawing).toBeGreaterThan(0.7 * fps);
 });
 
 test('collection respects user control and never starts a late chase', () => {

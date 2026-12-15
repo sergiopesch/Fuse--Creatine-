@@ -20,7 +20,7 @@ In a compact room view, **Auto-run** leaves the instrument off the floor until t
 
 Use **Auto-run** and inspect the drop in both views. The jaws release about 447 ms into Mixing. Contact follows at 625 ms, after a simulated 156 mm fall. Both views follow the same ballistic path and damped immersion curve. The instrument also samples the Rust wave field when available. Check zero rpm separately from the stirred sample. Only the enlarged instrument should draw while it fills the screen. Compare with the [model notes](pilot-science.md) when changing timing or the mass display.
 
-Stay with the default run through the last seconds of Mixing. Watch the independent witness vial fill at the tap, travel with Pipette and rise into Max’s hand. The camera should stay clear of the courier and yield immediately to walking. Check the head turn before the grip and the settling hair on Nina, Ava and Mira. The [Astra study](astra-study.md) describes the reference material, camera sweep and startup measurements.
+Stay with the default run through the last seconds of Mixing. Watch the independent witness vial fill at the tap, travel with Pipette and rise into Max’s hand. As Max receives the vial, the reader takes a separate sample. Check that the camera frames both the vial and the illuminated intake before it follows Max’s lift. The optical sweep should begin only after the cell is full. The camera should stay clear of the courier and yield immediately to walking. Check the head turn before the grip and the settling hair on Nina, Ava and Mira. The [Astra study](astra-study.md) describes the reference material, camera sweep and startup measurements.
 
 ## Keep the same scale from the die to the reader
 

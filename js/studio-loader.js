@@ -106,6 +106,9 @@
     let reduced = media.matches;
     const motion = document.getElementById('motion');
     const phone = matchMedia('(max-width:820px)');
+    const landscape = matchMedia(
+        '(min-width:560px) and (min-aspect-ratio:3/2) and (max-height:520px)'
+    );
     const clamp = v => Math.max(0, Math.min(1, v));
     function smooth(start, end, t) {
         const s = clamp((t - start) / (end - start));
@@ -129,9 +132,12 @@
         const heroSize = flight.offsetWidth;
         const specimen = select('.specimen').getBoundingClientRect();
         const start = product.getBoundingClientRect();
-        const closeSize = phone.matches
+        const stacked = phone.matches && !landscape.matches;
+        const closeSize = stacked
             ? Math.min(width, specimen.height * 1.41)
-            : Math.min(width * 0.6, height * 1.09);
+            : landscape.matches
+              ? Math.min(specimen.width, height * 0.92)
+              : Math.min(width * 0.6, height * 1.09);
         // These landmarks only change with layout. Reading their viewport
         // positions on every animation tick would force repeated style flushes.
         const y = scrollY;
@@ -152,12 +158,19 @@
             closeSize,
             x: flight.offsetLeft,
             y: flight.offsetTop,
-            endX: phone.matches ? width * 0.5 : width * 0.26,
-            endY: phone.matches ? specimen.top - start.top + specimen.height * 0.5 : height * 0.476,
+            stacked,
+            endX: stacked
+                ? width * 0.5
+                : landscape.matches
+                  ? specimen.left + specimen.width / 2
+                  : width * 0.26,
+            endY: stacked
+                ? specimen.top - start.top + specimen.height * 0.5
+                : height * (landscape.matches ? 0.53 : 0.476),
         };
         dispersed = false;
         renderer?.resize(closeSize);
-        research.measure(width, height);
+        research.measure(width, height, landscape.matches);
         syncCamera(previous);
         schedule();
     }
@@ -166,21 +179,21 @@
     // shader or an image is loading. Both paths sample the same physical pose.
     function pose(first, second, turn, sink, centre) {
         const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
-        const handheld = phone.matches;
+        const stacked = geometry.stacked;
         const arc = Math.sin(turn * Math.PI);
         const wave = Math.sin(sink * Math.PI);
         const toLeft = (endX - x) * turn;
-        const slide = ((handheld ? 0.5 : 0.7) * width - endX) * sink;
+        const slide = ((stacked ? 0.5 : 0.7) * width - endX) * sink;
         // On a narrow screen the image precedes the copy. Let it travel offscreen
         // along with that space as an expanded answer moves up the page.
-        const excess = handheld ? Math.max(0, second - first - height) : 0;
+        const excess = stacked ? Math.max(0, second - first - height) : 0;
         const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
         const lift = (endY - y) * turn - arc * height * 0.045 + offset;
-        const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
+        const fall = ((stacked ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
         // Ease into the close-up without overshooting on the narrow portrait stage.
-        const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
+        const zoom = stacked ? 1 - (1 - turn) ** 2 : turn;
         const size = heroSize + (closeSize - heroSize) * zoom;
-        const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
+        const scale = (size / heroSize) * (1 + (stacked ? 0 : 0.135 * arc) - 0.29 * sink);
         if (centre) {
             centre[0] = (x + toLeft + slide) / width;
             centre[1] = (y + lift + fall) / height;
@@ -206,7 +219,7 @@
         if (
             tracks.length &&
             previous.science - previous.product === length &&
-            ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endY'].every(
+            ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endX', 'endY'].every(
                 key => previous[key] === geometry[key]
             )
         )
@@ -557,7 +570,9 @@
             (scene === 'cup' && vapour !== null) ||
             chapter > 0 ||
             (activeGPU && second > 0);
-        if ((background || velocity || moving) && !idle)
+        // Once the steam has cleared there is no more time-driven motion.
+        // A fresh scroll, resize or reversal schedules its own paint.
+        if (chapter <= 3.68 && (background || velocity || moving) && !idle)
             idle = setTimeout(ambientFrame, interval - 7);
         // At science the tablet has dispersed completely. Leave its last frame
         // cached until the reader crosses back into the coffee.
@@ -574,7 +589,7 @@
         const light = smooth(0.27, 0.78, progress);
         const amber = smooth(0.18, 0.68, dive);
         const dissolve = smooth(0.22, 0.91, dive);
-        const handheld = phone.matches;
+        const stacked = geometry.stacked;
 
         const travel = geometry.first !== first;
         const splash = light < 1;
@@ -643,15 +658,15 @@
             positionCopy(
                 intro,
                 1 - smooth(0.08, 0.4, progress),
-                progress * height * (handheld ? 0.88 : 0.68)
+                progress * height * (phone.matches ? 0.88 : 0.68)
             );
             // A thumb swipe often lands just past the chapter start. Hold
             // the text until the descending block approaches the headline.
-            const productFade = handheld
+            const productFade = stacked
                 ? smooth(0.71, 0.86, progress) * (1 - smooth(0.125, 0.26, dive))
                 : smooth(0.7, 0.9, progress) * (1 - smooth(0.05, 0.39, dive));
-            const arrival = Math.max(0, first) * (handheld ? 0.44 : 0.68);
-            const departure = Math.max(0, height - second) * (handheld ? 1.24 : 0.68);
+            const arrival = Math.max(0, first) * (stacked ? 0.44 : 0.68);
+            const departure = Math.max(0, height - second) * (stacked ? 1.24 : 0.68);
             positionCopy(formula, productFade, departure - arrival);
             if (second > 0) {
                 geometry.copy = null;
@@ -767,6 +782,7 @@
         if (innerWidth !== geometry.viewport || devicePixelRatio !== geometry.ratio) invalidate();
         else {
             // Browser chrome can slide while the scene height stays fixed.
+            research.viewport();
             geometry.range = Math.max(1, geometry.total - innerHeight);
             geometry.lastTop = undefined;
             schedule();

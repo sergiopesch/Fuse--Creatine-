@@ -1961,6 +1961,6 @@
         prepareScene();
     }
 
-    // lab-entry.js is deferred, so both views have their DOM and sound bus.
+    // lab-entry.js waits for the DOM and the deferred sound bus.
     init();
 })();

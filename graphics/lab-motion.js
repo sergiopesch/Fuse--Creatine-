@@ -385,7 +385,7 @@ export function createScientist(model, room, id, index) {
             ? 0
             : robot
               ? smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23))
-              : expression.blink(t, beatTime, !floor && inPair);
+              : expression.blink(t, beatTime, !floor && inPair, floor, viewer);
         if (robot) {
             lids.scale.y = 1 - 0.87 * blink;
             lids.position.x = 0.011 * Math.tanh(3 * sin(t * 1.13));
@@ -700,6 +700,7 @@ export function createScientist(model, room, id, index) {
             // from the neck in torso space, then let the pupils finish
             // the motion in head space. A nod does not break eye contact.
             const direct = visitor && glance > 0.01;
+            let colleague = false;
             let weight = 0;
             if (direct) {
                 target.copy(visitor);
@@ -720,7 +721,11 @@ export function createScientist(model, room, id, index) {
                 weight = inspect;
             } else if (floor.exchange > 0.01 || meeting > 0.01) {
                 const speaker = floor.exchange > 0.01 ? floor.exchangePeer : floor.neighbour;
-                target.set(speaker.x, speaker.eyeHeight, speaker.z);
+                // A speaker leans over the bench and nods. Follow the actual
+                // eye line, reserving the nominal mark for a restored still.
+                colleague = !!speaker.eyePosition && !floor.snap;
+                if (colleague) speaker.eyePosition(target);
+                else target.set(speaker.x, speaker.eyeHeight, speaker.z);
                 weight = Math.max(floor.exchange, meeting);
             }
             // Ease from the working surface onto a hand or a rising
@@ -745,11 +750,23 @@ export function createScientist(model, room, id, index) {
             const bodyDelta = angleDelta(model.rotation.y + spine.rotation.y, previousBody);
             neck.x = followAngle(previousPitch, neck.x, 2.85, 17, floor);
             neck.y = clamp(followAngle(previousYaw - bodyDelta, neck.y, 4.4, 21, floor), -0.9, 0.9);
-            if (weight) expression.attend(target, weight, direct);
+            if (weight) {
+                // A listener briefly reads the lips, returning to the eyes
+                // before the nod. Only the pupils make this short excursion.
+                const mouth = colleague ? listen * envelope(line, 0.24, 0.29, 0.4, 0.44) : 0;
+                expression.attend(target, weight, direct || colleague, mouth);
+            }
             expression.settle(floor);
             sway?.(model.rotation.y + spine.rotation.y + neck.y, spine.rotation.x + neck.x, floor);
         }
         drape?.();
     }
-    return { id, model, height, pose, prop: tablet ?? vessel };
+    return {
+        id,
+        model,
+        height,
+        pose,
+        eyePosition: robot ? null : expression.eyePosition,
+        prop: tablet ?? vessel,
+    };
 }

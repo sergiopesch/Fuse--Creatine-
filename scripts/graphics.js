@@ -71,8 +71,13 @@ function buildGraphics() {
     // make it request the 3D bundle's interop helpers before the first draw.
     const standalone = esbuild.buildSync({
         ...options,
-        entryPoints: ['graphics/bench.js', 'graphics/studio.js', 'graphics/pilot.js'],
-        external: ['/js/generated/pilot-floor.js'],
+        entryPoints: [
+            'graphics/bench.js',
+            'graphics/studio.js',
+            'graphics/pilot.js',
+            'graphics/pilot-replay.js',
+        ],
+        external: ['/js/generated/pilot-floor.js', '/js/generated/pilot-replay.js'],
     });
     outputFiles.push(...standalone.outputFiles);
     fs.mkdirSync(outdir, { recursive: true });

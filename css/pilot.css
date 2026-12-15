@@ -463,7 +463,8 @@ body.on-shift {
     font: 550 1em var(--mono);
     color: #ff996f;
 }
-#p-slider {
+#p-slider,
+#log-seek {
     grid-column: 1/-1;
     display: block;
     width: 100%;
@@ -475,7 +476,8 @@ body.on-shift {
         4px no-repeat;
     font-size: inherit;
 }
-#p-slider::-webkit-slider-thumb {
+#p-slider::-webkit-slider-thumb,
+#log-seek::-webkit-slider-thumb {
     appearance: none;
     border-radius: 50%;
     background: white;
@@ -483,7 +485,8 @@ body.on-shift {
     height: 16px;
     box-shadow: 0 0 8px #0504038a;
 }
-#p-slider::-moz-range-thumb {
+#p-slider::-moz-range-thumb,
+#log-seek::-moz-range-thumb {
     border: 0;
     background: white;
     width: 16px;

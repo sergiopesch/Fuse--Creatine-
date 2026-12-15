@@ -960,7 +960,7 @@ footer .legal {
         --gutter: 3.6vw;
     }
     #journey {
-        --scene: max(350px, 100svh);
+        --scene: max(320px, 100svh);
     }
     .hero {
         align-items: center;
@@ -1485,7 +1485,9 @@ h1 span,
         .tracking .questions article,
         .tracking .questions article:last-child,
         .tracking .lab-entry {
-            padding-bottom: max(12svh, 82px, 100lvh - 100svh + 24px);
+            /* Reserve the browser bars and the remaining chapter travel
+               so the last line stays visible through a short swipe. */
+            padding-bottom: max(12svh, 82px, var(--scene) - 89svh);
         }
     }
 }
@@ -1545,6 +1547,56 @@ h1 span,
     }
     .tracking .evidence summary {
         padding-block: 0.75em;
+    }
+}
+
+/* A short, wide phone needs a clear copy column beside the specimen. */
+@media (min-width: 560px) and (min-aspect-ratio: 3/2) and (max-height: 520px) {
+    #product {
+        padding-block: 48px 3svh;
+    }
+    .concept {
+        display: grid;
+        grid-template-columns: 48% minmax(0, 1fr);
+    }
+    .concept .formula {
+        padding: 0;
+    }
+    .native-copy.moving .formula {
+        --arrival: -0.68;
+        --departure: 0.68;
+    }
+    .formula h2 {
+        font-size: min(6.8vw, 11svh);
+    }
+    .formula h2 br {
+        display: none;
+    }
+    .formula .lead {
+        margin: 0.82em 0;
+        font-size: 15px;
+    }
+    .formula summary {
+        padding-block: min(0.55em, 2.2svh);
+    }
+    .tracking .questions article,
+    .tracking .questions article:last-child {
+        align-items: center;
+        padding-block: 52px 4svh;
+    }
+    .tracking .finding:not(:has(.evidence[open])) {
+        width: min(50vw, 29em);
+    }
+    .tracking .questions .finding > p {
+        font-size: 15px;
+    }
+    .tracking .optics::after {
+        background: linear-gradient(90deg, #0e0101f2, #130200cc 39%, transparent 70%);
+    }
+    .room::after {
+        background:
+            linear-gradient(#090301b0, transparent 26%),
+            radial-gradient(ellipse 68% 78% at 0% 84%, #0c0502fa, #120301d4 53%, transparent 100%);
     }
 }
 

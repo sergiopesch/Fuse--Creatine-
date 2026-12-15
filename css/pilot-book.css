@@ -21,11 +21,11 @@
     letter-spacing: -0.05em;
 }
 .log-report > span,
-.log-report > small {
+.log-results > small {
     color: var(--quiet);
     font-size: 0.875em;
 }
-.log-report > small {
+.log-results > small {
     display: block;
     text-align: center;
     margin-top: 0.7em;
@@ -204,5 +204,110 @@
     }
     .log-readings > div + div {
         padding-left: 0.65em;
+    }
+}
+
+/* The instrument replay stays inside the notebook. Use the full mobile
+   width for the shared clock, with matched sight glasses above it. */
+.log-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    font-size: 0.93em;
+    color: var(--quiet);
+}
+.log-picker select {
+    border: none;
+    background: #17110e;
+    color: var(--apricot);
+    font: inherit;
+    min-height: 44px;
+}
+.log-replay {
+    margin-top: 1.3em;
+    padding-top: 1.05em;
+    border-top: var(--rule);
+}
+.log-subject {
+    font-size: 0.98em;
+    font-weight: 520;
+}
+.log-pair {
+    display: flex;
+    margin: 0.9em 0 1.2em;
+    text-align: center;
+    gap: 0.5em;
+}
+.log-sample {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.94em;
+}
+.log-sample div {
+    font: 500 0.85em/1.6 var(--mono);
+    color: var(--quiet);
+}
+.log-sample strong {
+    display: block;
+    font:
+        540 1.35em/1.35 Inter,
+        sans-serif;
+    color: var(--paper);
+}
+.log-sample canvas {
+    display: block;
+    width: min(95%, 10.2em);
+    height: auto;
+    margin: 0.55em auto;
+}
+.log-sample small {
+    display: block;
+    font-size: 0.9em;
+    color: var(--quiet);
+}
+.log-replay label,
+.log-scale {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 0.9em;
+}
+.log-replay label span {
+    font: 500 1.1em var(--mono);
+    color: var(--apricot);
+}
+#p-log #log-seek {
+    height: 44px;
+}
+#log-seek:focus-visible {
+    outline-offset: -5px;
+    box-shadow: none;
+}
+.log-text canvas {
+    display: none;
+}
+.log-scale {
+    position: relative;
+    color: var(--quiet);
+    font: 0.8em var(--mono);
+    margin-top: -0.32em;
+}
+.log-scale span:nth-child(2) {
+    position: absolute;
+    transform: translateX(-50%);
+}
+@media (max-height: 520px) {
+    #p-log > .p-row {
+        padding-block: 0.32em;
+    }
+    #p-log h2 {
+        font-size: 1.4em;
+    }
+    .log-sample canvas {
+        width: min(32vh, 8em);
+        margin: 0.32em auto;
+    }
+    .log-pair {
+        margin-block: 0.35em;
     }
 }

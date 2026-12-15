@@ -105,11 +105,10 @@ export function createRadio(state) {
         }
         if (!on() || !state.active || now - last < 72) return;
         last = now;
-        const { phase: p, active: id } = state;
+        const { active: id } = state;
         const live = state.station === id;
         const source = state.acoustics?.id === id ? state.acoustics : null;
         const cycle = movement(state);
-        const body = Math.sin(Math.PI * p);
         $('labScene').dispatchEvent(
             new CustomEvent('labmix', {
                 detail: {
@@ -132,7 +131,7 @@ export function createRadio(state) {
                               ? 0.52 * cycle.speed
                               : 0,
                     press: cycle.pressure,
-                    scan: id === 'assay' ? body : 0,
+                    scan: cycle.scan,
                 },
             })
         );

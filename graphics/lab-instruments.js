@@ -179,16 +179,20 @@ function die(scene, sampleMap) {
 function reader(scene, scanners) {
     // Wrap a thin, scattered line around the near wall of each cell.
     const power = { value: 0 };
+    const intake = { value: 0 };
     const light = new THREE.ShaderMaterial({
-        uniforms: { power },
+        uniforms: { power, intake },
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         vertexShader: `
             varying vec2 cell;
+            uniform float intake;
             void main(){
+                vec4 part = instanceMatrix * vec4(position,1.);
                 cell=uv;
-                gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+                if (intake>0.) cell.y=.5+(part.y-intake)/.215;
+                gl_Position=projectionMatrix*modelViewMatrix*part;
             }
         `,
         fragmentShader: `
@@ -210,17 +214,30 @@ function reader(scene, scanners) {
         scene,
         new THREE.CylinderGeometry(0.5, 0.5, 1, 42, 1, true, -PI * 0.5, PI),
         light,
-        2
+        6
     );
     return (run, shaft) => {
         const { probe, sweep, scan, aliquot } = run;
-        beam.mesh.visible = scan > 0.002;
-        power.value = scan;
+        // Reuse the scan arcs for a travelling light along the sample
+        // inlet only. Its position follows the volume delivered to the cell.
+        const feeding = run.pilot && aliquot > 0 && aliquot < 1;
+        power.value = feeding
+            ? smoothstep(aliquot, 0, 0.03) * (1 - smoothstep(aliquot, 0.97, 1))
+            : scan;
+        beam.mesh.visible = power.value > 0.002;
+        intake.value = 0;
         for (let i = 0; i < scanners.length; i++) {
             const basis = scanners[i];
             const angle = -PI * 0.5 + (1 - sweep) * (i ? 1 : -1) * PI * 0.75;
             const x = cos(angle) * 0.17,
                 z = -sin(angle) * 0.17;
+            // The arm couples to an overhead feed when the probe docks.
+            // The second reader has a separate reference supply.
+            if (run.pilot) {
+                shaft(basis, black, 0, 0.68, 0.17, 0.024, 0.14);
+                shaft(basis, copper, 0, 0.739, 0.17, 0.044, 0.021);
+                shaft(basis, chrome, 0, 0.617 - 0.012 * probe, 0.17, 0.034, 0.026);
+            }
             shaft(basis, copper, 0, 0.557, 0, 0.102, 0.043);
             shaft(basis, chrome, x / 2, 0.56, z / 2, 0.036, 0.17, PI / 2, angle);
             shaft(basis, black, x, 0.55, z, 0.065, 0.084);
@@ -239,7 +256,17 @@ function reader(scene, scanners) {
             );
             shaft(basis, 0xe6a86a, 0, 0.278 + h, 0.17, scale.bore, 0.0005);
             const y = 0.284 + 0.037 * run.scanHeight;
-            beam.put(basis, 0xffffff, 0, y, 0.17, 0.021, 0.013, 0.021);
+            if (!feeding) beam.put(basis, 0xffffff, 0, y, 0.17, 0.021, 0.013, 0.021);
+            else if (i === 0) {
+                // Each arc hugs one fitting from the upper feed to the cap.
+                intake.value = basis.elements[13] + 0.73 - 0.394 * aliquot;
+                beam.put(basis, 0xffffff, 0, 0.673, 0.17, 0.025, 0.11, 0.025);
+                beam.put(basis, 0xffffff, 0, 0.605, 0.17, 0.035, 0.026, 0.035);
+                beam.put(basis, 0xffffff, x, 0.55, z, 0.066, 0.084, 0.066);
+                beam.put(basis, 0xffffff, x, 0.453, z, 0.023, 0.109, 0.023);
+                beam.put(basis, 0xffffff, x, 0.372, z, 0.006, 0.053, 0.006);
+                beam.put(basis, 0xffffff, 0, 0.341, 0.17, 0.026, 0.01, 0.026);
+            }
             for (const side of [-1, 1]) {
                 shaft(basis, chrome, side * 0.036, y, 0.17, 0.014, 0.014);
                 shaft(basis, red, side * 0.023, y, 0.17, 0.006, 0.018, PI / 2);

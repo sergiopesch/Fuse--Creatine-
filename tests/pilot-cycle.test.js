@@ -50,3 +50,29 @@ test('recommended settings are valid and give the stated comparison', () => {
         pass: true,
     });
 });
+
+test('the seated reader draws a separate sample before a single optical sweep', () => {
+    const assay = stations.find(stop => stop.id === 'assay');
+    const sample = phase => {
+        const { state } = createShift({ completed: 5, active: 'assay', phase });
+        return { ...movement(state), reading: sensorReading(state, assay, phase) };
+    };
+    expect(sample(0.59)).toMatchObject({ draws: 1, scan: 0, reading: 'Positioning probe' });
+    const halfway = sample(0.679);
+    expect(halfway).toMatchObject({ probe: 1, sweep: 1, scan: 0, reading: 'Drawing · 5.0 mL' });
+    expect(halfway.draws).toBeCloseTo(1.5);
+    expect(sample(0.758)).toMatchObject({ draws: 2, scan: 0, scanHeight: 0 });
+    const scanning = sample(0.859);
+    expect(scanning).toMatchObject({
+        draws: 2,
+        scan: 1,
+        reading: expect.stringContaining('Scanning'),
+    });
+    expect(scanning.scanHeight).toBeCloseTo(0.5);
+    expect(sample(0.97)).toMatchObject({
+        draws: 2,
+        scan: 0,
+        scanHeight: 1,
+        reading: 'Sample read',
+    });
+});

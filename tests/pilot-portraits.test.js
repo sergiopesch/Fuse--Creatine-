@@ -10,6 +10,7 @@ const {
     navigatorFor,
     GLTFLoader,
     MeshoptDecoder,
+    createExpression,
     createHairMotion,
     fitUniform,
     lightCrew,
@@ -21,6 +22,7 @@ const {
         stdin: {
             contents: `export { Group, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
                 export { lightCrew } from './graphics/lab-portrait.js';
+                export { createExpression } from './graphics/lab-performance.js';
                 export { createHairMotion } from './graphics/lab-hair.js';
                 export { fitUniform } from './graphics/lab-garment.js';
                 export { MeshoptDecoder } from 'meshopt-js';
@@ -94,6 +96,66 @@ async function cast(packed) {
     lightCrew(scene);
     return scene;
 }
+
+function performer(id) {
+    const head = new Group();
+    const face = (head.morphTargetInfluences = Array(7).fill(0));
+    const expression = createExpression(id, { head, forearmL: new Group(), forearmR: new Group() });
+    return { head, face, expression };
+}
+
+test('a listener follows the animated face, glances down and avoids tracking through the skull', () => {
+    const { head: speaker, expression: peer } = performer('mira');
+    const { face, expression } = performer('theo');
+    const target = new Vector3();
+    function watch(mouth = 0) {
+        expression.attend(peer.eyePosition(target), 1, true, mouth);
+        expression.settle({ dt: 1 / 60 });
+    }
+    speaker.position.z = 1;
+    watch();
+    expect(face[3]).toBeCloseTo(0);
+    watch(1);
+    expect(face[3]).toBeLessThan(-0.2);
+    speaker.position.y = 0.03;
+    watch();
+    expect(face[3]).toBeGreaterThan(0.1);
+    for (const x of [-0.01, 0.01]) {
+        speaker.position.set(x, 0, -1);
+        watch();
+        expect(face[2]).toBeCloseTo(0);
+    }
+});
+
+test('a large social turn blinks once, with a subtle listening response and no residual motion', () => {
+    const { face, expression } = performer('nina');
+    const floor = {
+        mark: { x: 0, z: 0, yaw: 0 },
+        exchange: 1,
+        exchangePeer: { x: 1, z: 0 },
+        line: 0.49,
+        dt: 1 / 60,
+    };
+    const blink = t => expression.blink(t, 0, false, floor, 0);
+    expect(blink(0)).toBe(0);
+    expect(blink(0.07)).toBe(1);
+    expect(blink(0.24)).toBe(0);
+    expect(blink(0.5)).toBe(0);
+    const listen = lid => expression.speak(0, 0, 0, 1, lid, 0, 0, 0, 0, 0, floor);
+    listen(0);
+    const brow = face[1];
+    expect(face[6]).toBeGreaterThan(0.05);
+    expect(face[6]).toBeLessThan(0.12);
+    expect(face[0]).toBe(0);
+    listen(1);
+    expect(face.slice(2, 4)).toEqual([0, 0]);
+    expect(face[6]).toBe(1);
+    floor.snap = true;
+    listen(0);
+    expression.settle(floor);
+    expect(face[1]).toBeLessThan(brow);
+    expect(face[6]).toBe(0);
+});
 
 test.each(['glb', 'bin'])(
     'loose hair on .%s lags a turn, with fixed roots and no drift',

@@ -1,5 +1,5 @@
 import { stations } from './pilot-run.js';
-import { controls, targets } from './pilot-model.js';
+import { controls, sample, targets } from './pilot-model.js';
 import { icon, num, portrait, who } from './pilot-ui.js';
 
 const metrics = [
@@ -56,12 +56,12 @@ export function findings({ history, settings, result }) {
     return `${setup} ${split} ${clumps}`;
 }
 
-function reading(history, metric) {
+function reading(history, metric, reference) {
     const { id, name, unit, digits } = metric;
     const values = history.map(row => row.result[id]);
     const last = values.at(-1);
     const limit = targets[id];
-    const previous = values.at(-2);
+    const previous = reference?.result[id];
     const delta = difference(metric, last, previous) || (previous !== undefined ? 'Unchanged' : '');
     return `<div>
         <span>${name}</span>
@@ -86,10 +86,102 @@ function recipe(row, previous, canRepeat) {
             : '';
         return `<div><dt>${c.label}</dt><dd>${difference}${settings[c.id]} ${c.unit}</dd></div>`;
     });
-    return `${previous && !changed.length ? '<p>Same settings as the previous batch.</p>' : ''}
+    return `${previous && !changed.length ? `<p>Same settings as batch ${num(previous.run)}.</p>` : ''}
         <dl class="log-settings">${fields.join('')}</dl>
         <p>${escapeText(result.advice)} ${trial}</p>
         ${canRepeat ? `<button class="p-reuse" data-run="${run}">Reuse batch ${num(run)} settings ${icon('arrow')}</button>` : ''}`;
+}
+
+// The replay is derived exclusively from completed settings. While a new
+// batch runs, the book must never reveal its future measurements.
+function comparison(history, rows, canRepeat) {
+    const reference = rows.at(-2);
+    const last = history.at(-1);
+
+    const changed = changes(last.settings, reference);
+    const control = changed.length === 1 ? changed[0] : null;
+    const title = control
+        ? control.label
+        : reference
+          ? changed.length
+              ? `${changed.length} settings changed together`
+              : 'Identical settings'
+          : 'What stays together in the cup?';
+    return `<div class="log-readings">${metrics.map(m => reading(history, m, reference)).join('')}</div>
+        ${history.length >= 3 ? `<small>Batch ${num(history[0].run)} to ${num(last.run)} · Dashed lines mark the targets.</small>` : ''}
+        <div class="log-replay">
+        <div class="log-subject">${title}</div>
+        <div class="log-pair">${rows
+            .map(
+                row => `
+            <div class="log-sample">
+                <div>${reference ? `Batch ${num(row.run)}` : ''}${control ? `<strong>${row.settings[control.id]} ${control.unit}</strong>` : ''}</div>
+                <canvas aria-hidden="true" width="360" height="360"></canvas>
+                <span></span><small></small>
+            </div>`
+            )
+            .join('')}</div>
+        <label for="log-seek">Time in coffee <span></span></label>
+        <input type="range" min="0" max="${targets.window}" step="0.1" id="log-seek" aria-label="Time in coffee" />
+        <div class="log-scale" aria-hidden="true"><span>0 s</span><span style="left:${(100 * targets.seconds) / targets.window}%">${targets.seconds} s target</span><span>${targets.window} s</span></div>
+        </div>
+        ${recipe(last, reference, canRepeat)}`;
+}
+
+export function inspectBatches(pages, state) {
+    const { history } = state;
+    const target = pages.querySelector('.log-results');
+    if (!target) return;
+    const last = history.at(-1);
+    const pick = pages.querySelector('#log-reference');
+    let time = targets.seconds;
+    let paint, draw;
+    function compare() {
+        const reference = pick ? history[Number(pick.value)] : history.at(-2);
+        const rows = reference ? [reference, last] : [last];
+        target.innerHTML = comparison(history, rows, state.completed === stations.length);
+        const slider = target.querySelector('#log-seek');
+        const clock = target.querySelector('label span');
+        const samples = target.querySelectorAll('.log-sample');
+        slider.value = time;
+        draw = () => {
+            time = slider.valueAsNumber;
+            clock.textContent = time.toFixed(1) + ' s';
+            slider.style.setProperty('--p-fill', (100 * time) / targets.window + '%');
+            const spoken = rows.map((row, i) => {
+                const frame = sample(row.settings, time);
+                const status = frame.broken
+                    ? 'Clumps only'
+                    : frame.solid === 1
+                      ? 'Intact core'
+                      : 'Core + clumps';
+                const mass = frame.residue.toLocaleString('en-GB') + ' mg';
+                const node = samples[i];
+                node.querySelector('span').textContent = status;
+                node.querySelector('small').textContent = mass;
+                paint?.(node.querySelector('canvas'), row.settings, frame, time);
+                return `Batch ${row.run}, ${status}, ${mass}`;
+            });
+            slider.setAttribute(
+                'aria-valuetext',
+                time.toFixed(1) + ' seconds. ' + spoken.join('. ')
+            );
+        };
+        slider.oninput = draw;
+        draw();
+    }
+    if (pick) pick.onchange = compare;
+    compare();
+    // Only a completed report needs the illustration. Text and keyboard
+    // comparisons remain usable if this optional download fails.
+    import('/js/generated/pilot-replay.js').then(
+        module => {
+            if (!target.isConnected) return;
+            paint = module.paintSample;
+            draw();
+        },
+        () => target.classList.add('log-text')
+    );
 }
 
 function reports(state) {
@@ -97,8 +189,20 @@ function reports(state) {
     const last = history.at(-1);
     const previous = history.at(-2);
     const canRepeat = state.completed === stations.length;
-    const earlier = history
-        .slice(0, -1)
+    const earlier = history.slice(0, -1);
+    const reference =
+        earlier.length > 1
+            ? `<label class="log-picker">Compare with <select id="log-reference">${earlier
+                  .map(
+                      (row, i) =>
+                          `<option value="${i}" ${row === previous ? 'selected' : ''}>Batch ${num(row.run)}</option>`
+                  )
+                  .reverse()
+                  .join('')}</select></label>`
+            : previous
+              ? `<span>Compared with batch ${num(previous.run)}</span>`
+              : '';
+    const archive = earlier
         .map(
             (row, i) => `
         <details>
@@ -110,12 +214,10 @@ function reports(state) {
     return `<section class="log-report">
         <div class="log-meta">Simulation · ${last.result.pass ? 'Targets met' : 'Revise settings'}</div>
         <h3>Batch ${num(last.run)}</h3>
-        ${previous ? `<span>Compared with batch ${num(previous.run)}</span>` : ''}
-        <div class="log-readings">${metrics.map(m => reading(history, m)).join('')}</div>
-        ${history.length >= 3 ? `<small>Batch ${num(history[0].run)} to ${num(last.run)} · Dashed lines mark the targets.</small>` : ''}
-        ${recipe(last, previous, canRepeat)}
+        ${reference}
+        <div class="log-results"></div>
     </section>
-    ${earlier.length ? `<section class="log-archive"><h3>Earlier batches</h3>${earlier.join('')}</section>` : ''}`;
+    ${archive.length ? `<section class="log-archive"><h3>Earlier batches</h3>${archive.join('')}</section>` : ''}`;
 }
 
 const team = [...stations, { owner: 'Pipette', name: 'Sample transfer' }];
@@ -148,6 +250,7 @@ export function bookPages(state, goal) {
         </details>
         <details><summary>About the model</summary>
           <p>The simulation tracks 3 g of creatine monohydrate as a solid square, loose clumps and dispersed material. A square can break apart and still leave clumps.</p>
+          <p>The replay illustrates the core and loose clumps at the same point in each batch. The mass still together includes both. The specks illustrate the trend. They do not represent individual particles.</p>
           <p>Dry blending is accelerated. The ${targets.window} s clock runs in real time from first contact with coffee. We record when the square breaks up and how much mass remains together at the end.</p>
           <p>The targets and rates are illustrative. Identical settings give identical readings. A real trial would need repeated measurements. Dispersion alone cannot establish solubility, flavour or product performance.</p>
           <p>This tab keeps your ten most recent reports. The crew and voices are fictional.</p>

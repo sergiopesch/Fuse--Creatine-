@@ -3,7 +3,7 @@ import { targets, controls } from './pilot-model.js';
 import { setup, icon, num, who, portrait, benchNote } from './pilot-ui.js';
 import { createRadio, advice } from './pilot-audio.js';
 import { createMarkers } from './pilot-markers.js';
-import { bookPages, findings } from './pilot-book.js';
+import { bookPages, findings, inspectBatches } from './pilot-book.js';
 import { sensorReading } from './pilot-cycle.js';
 import { drawMacro } from './pilot-macro.js';
 
@@ -381,7 +381,9 @@ export function mount() {
     };
     function refreshBook() {
         const previous = document.activeElement?.dataset.person;
-        $('p-pages').innerHTML = bookPages(s, goal);
+        const pages = $('p-pages');
+        pages.innerHTML = bookPages(s, goal);
+        inspectBatches(pages, s);
         if (previous && who[previous]) {
             const personBtn = log.querySelector('[data-person="' + previous + '"]');
             personBtn.focus();
@@ -547,6 +549,7 @@ export function mount() {
         quality();
         render();
     }
+    let modelsWarmed = false;
     async function enter() {
         mode = 'starting';
         quality();
@@ -558,6 +561,19 @@ export function mount() {
                 powerPreference: 'high-performance',
             });
             if (!gl || gl.isContextLost()) throw new Error('No available GPU');
+            // Once walking is confirmed, overlap the two model transfers
+            // with the renderer download. Fetch mode matches models.js.
+            if (!modelsWarmed && typeof DecompressionStream !== 'undefined') {
+                modelsWarmed = true;
+                for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin']) {
+                    const asset = document.createElement('link');
+                    asset.rel = 'preload';
+                    asset.as = 'fetch';
+                    asset.crossOrigin = 'anonymous';
+                    asset.href = file;
+                    document.head.append(asset);
+                }
+            }
             const { mountFloor } = await import('/js/generated/pilot-floor.js');
             floor = await mountFloor(canvas, {
                 state: s,
