@@ -1,0 +1,135 @@
+import { stations } from './pilot-run.js';
+import { controls, targets } from './pilot-model.js';
+import { icon, num, portrait, who } from './pilot-ui.js';
+
+const metrics = [
+    { id: 'seconds', name: 'Break-up', digits: 1, unit: 's', better: 'faster', worse: 'slower' },
+    { id: 'residue', name: 'Clumps at 15 s', digits: 0, unit: 'mg', better: 'less', worse: 'more' },
+];
+// Only the goal and the written advice are free text. createShift validates
+// run numbers and settings and recomputes all readings from those inputs.
+const escapeText = value =>
+    String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+// The latest result and all earlier readings are also available as text.
+// Fit each line to its own range, keeping the target visible even if every
+// batch is above or below it. Earlier batches always run left to right.
+function trace(values, limit) {
+    if (values.length < 3) return '';
+    const low = Math.min(limit, ...values);
+    const high = Math.max(limit, ...values);
+    const y = value => (high === low ? 22 : 38 - (32 * (value - low)) / (high - low));
+    const x = i => 6 + (148 * i) / (values.length - 1);
+    const points = values.map((v, i) => x(i) + ',' + y(v));
+    return `<svg class="log-trace" aria-hidden="true" viewBox="0 0 160 44">
+        <path d="M1 ${y(limit)}H159" stroke-dasharray="3 5" />
+        <polyline points="${points.join(' ')}"/>
+        ${values.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${i === values.length - 1 ? 4 : 2.5}"/>`).join('')}
+    </svg>`;
+}
+
+function reading(history, metric) {
+    const { id, name, unit, digits, better, worse } = metric;
+    const values = history.map(row => row.result[id]);
+    const last = values.at(-1);
+    const limit = targets[id];
+    const previous = values.at(-2);
+    let delta = '';
+    if (previous !== undefined) {
+        const change = Math.abs(last - previous).toFixed(digits);
+        delta =
+            last === previous
+                ? 'Unchanged'
+                : `${change} ${unit} ${last < previous ? better : worse}`;
+    }
+    return `<div>
+        <span>${name}</span>
+        <strong>${last.toFixed(digits)} <small>${unit}</small></strong>
+        <span class="log-limit">${last > limit ? 'Above' : 'Within'} ${limit} ${unit}</span>
+        ${trace(values, limit)}
+        ${delta ? `<span class="log-delta">${delta}</span>` : ''}
+    </div>`;
+}
+
+function recipe(row, previous, canRepeat) {
+    const { settings, result, run } = row;
+    const changed = controls.filter(c => previous && settings[c.id] !== previous.settings[c.id]);
+    const adjustment = controls.find(c => c.id === result.adjust);
+    const trial =
+        adjustment && Number.isFinite(result.value)
+            ? `<span class="log-trial">Set ${adjustment.label.toLowerCase()} to ${result.value} ${adjustment.unit}.</span>`
+            : '';
+    const fields = controls.map(c => {
+        const difference = changed.includes(c)
+            ? `<span class="log-change"><span class="p-read">From </span>${previous.settings[c.id]} <span aria-hidden="true">→ </span><span class="p-read">to </span></span>`
+            : '';
+        return `<div><dt>${c.label}</dt><dd>${difference}${settings[c.id]} ${c.unit}</dd></div>`;
+    });
+    return `${previous && !changed.length ? '<p>Same settings as the previous batch.</p>' : ''}
+        <dl class="log-settings">${fields.join('')}</dl>
+        <p>${escapeText(result.advice)} ${trial}</p>
+        ${canRepeat ? `<button class="p-reuse" data-run="${run}">Reuse batch ${num(run)} settings ${icon('arrow')}</button>` : ''}`;
+}
+
+function reports(state) {
+    const { history } = state;
+    const last = history.at(-1);
+    const previous = history.at(-2);
+    const canRepeat = state.completed === stations.length;
+    const earlier = history
+        .slice(0, -1)
+        .map(
+            (row, i) => `
+        <details>
+            <summary><span>Batch ${num(row.run)}</span><span><span class="p-read">Break-up </span>${row.result.seconds.toFixed(1)} s</span><span><span class="p-read">Clumps at 15 seconds </span>${row.result.residue} mg</span></summary>
+            ${recipe(row, history[i - 1], canRepeat)}
+        </details>`
+        )
+        .reverse();
+    return `<section class="log-report">
+        <div class="log-meta">Simulation · ${last.result.pass ? 'Targets met' : 'Revise settings'}</div>
+        <h3>Batch ${num(last.run)}</h3>
+        ${previous ? `<span>Compared with batch ${num(previous.run)}</span>` : ''}
+        <div class="log-readings">${metrics.map(m => reading(history, m)).join('')}</div>
+        ${history.length >= 3 ? `<small>Batch ${num(history[0].run)} to ${num(last.run)} · Dashed lines mark the targets.</small>` : ''}
+        ${recipe(last, previous, canRepeat)}
+    </section>
+    ${earlier.length ? `<section class="log-archive"><h3>Earlier batches</h3>${earlier.join('')}</section>` : ''}`;
+}
+
+const team = [...stations, { owner: 'Pipette', name: 'Sample transfer' }];
+
+export function bookPages(state, goal) {
+    const roster = team.map(({ owner, name }) => {
+        const id = owner.toLowerCase();
+        const [person, role] = who[id];
+        return `<button class="p-worker" data-person="${id}">
+            <img alt="" src="${portrait(id)}" width="48" height="48">
+            <span>${person}<small>${role} · ${name}</small></span>${icon('arrow')}
+        </button>`;
+    });
+    return `
+      ${
+          state.history.length
+              ? reports(state)
+              : `<section class="log-report">
+        <div class="log-meta">Simulation · 3 g sample</div>
+        <h3>Your first batch</h3>
+        <p>${escapeText(goal)}</p>
+        <p>Adjust any station before it starts. Finish the scan to save your readings here, then change one setting and compare.</p>
+      </section>`
+      }
+      <section class="log-team"><h3>On shift</h3>${roster.join('')}</section>
+      <section class="log-notes">
+        <details><summary>Moving around the lab</summary>
+          <p>Drag to look around. Use WASD, the arrow keys or the thumbstick to walk. Select a researcher for advice or choose a station to go straight there. Esc returns to the floor.</p>
+          <p>Run one operation yourself or let the team finish the batch while you explore. Each setting locks once the operation starts.</p>
+        </details>
+        <details><summary>About the model</summary>
+          <p>The simulation tracks 3 g of creatine monohydrate as a solid square, loose clumps and dispersed material. A square can break apart and still leave clumps.</p>
+          <p>The test clock starts on contact with coffee. Dry blending is accelerated. The targets and rates are illustrative. Dispersion alone cannot establish solubility, flavour or product performance.</p>
+          <p>This tab keeps your ten most recent reports. The crew and voices are fictional.</p>
+        </details>
+        <a href="/research-lab?view=bench">Visit the original six-trial bench ${icon('arrow')}</a>
+      </section>`;
+}

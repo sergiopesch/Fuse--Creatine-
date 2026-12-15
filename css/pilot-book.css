@@ -1,0 +1,208 @@
+/* Keep all comparison scales and units within the book, including at 320px. */
+#p-log {
+    --apricot: #ff9b72;
+    --rule: 1px solid #ffffff25;
+    --quiet: #d1c6bb;
+    font-variant-numeric: tabular-nums;
+    scroll-padding-top: 6em;
+    padding-inline: min(1.6em, 5vw);
+    padding-bottom: max(2em, env(safe-area-inset-bottom));
+}
+#p-log .log-meta {
+    color: var(--apricot);
+    font: 550 0.78em/1.5 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+#p-log .log-report h3 {
+    margin: 0.15em 0 0;
+    font-size: 1.72em;
+    line-height: 1.24;
+    letter-spacing: -0.05em;
+}
+.log-report > span,
+.log-report > small {
+    color: var(--quiet);
+    font-size: 0.875em;
+}
+.log-report > small {
+    display: block;
+    text-align: center;
+    margin-top: 0.7em;
+}
+.log-readings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 1.3em;
+}
+.log-readings > div + div {
+    border-left: var(--rule);
+    padding-left: 1em;
+}
+.log-readings > div:first-child {
+    padding-right: 1em;
+}
+.log-readings span {
+    font-size: 0.91em;
+}
+.log-readings strong {
+    display: block;
+    font-size: 2.15em;
+    line-height: 1.2;
+    font-weight: 510;
+    letter-spacing: -0.065em;
+}
+.log-readings strong small {
+    letter-spacing: -0.03em;
+    font-size: 0.63em;
+    font-weight: 430;
+}
+.log-limit {
+    color: var(--quiet);
+}
+.log-delta {
+    display: block;
+    color: var(--apricot);
+    font-weight: 520;
+    margin-top: 0.35em;
+}
+#p-log .log-trace {
+    display: block;
+    width: 100%;
+    height: auto;
+    color: var(--apricot);
+    margin: 0.35em 0;
+    stroke-width: 1.9px;
+}
+.log-trace path {
+    stroke: #fff9;
+    stroke-width: 1.3px;
+}
+.log-trace circle {
+    fill: currentColor;
+}
+.log-trace circle:last-child {
+    fill: var(--paper);
+    stroke: none;
+}
+.log-settings {
+    margin: 1.1em 0 0;
+    padding-block: 0.65em;
+    border-block: var(--rule);
+    font-size: 0.93em;
+}
+.log-settings div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5em;
+    padding: 0.19em 0;
+}
+.log-settings dt {
+    color: var(--quiet);
+}
+.log-settings dd {
+    margin: 0;
+    text-align: right;
+    font: 500 0.95em/1.5 var(--mono);
+    white-space: nowrap;
+}
+.log-settings dd:has(.log-change),
+.log-trial {
+    color: var(--apricot);
+}
+.log-change {
+    color: var(--quiet);
+}
+#p-log summary {
+    display: flex;
+    align-items: center;
+    min-height: 3.35em;
+    gap: 0.45em;
+    cursor: pointer;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+}
+#p-log summary::-webkit-details-marker {
+    display: none;
+}
+#p-log summary::after {
+    content: '';
+    margin: 0 0.16em 0 0.5em;
+    width: 0.45em;
+    height: 0.45em;
+    border: solid var(--apricot);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+#p-log details[open] summary::after {
+    transform: rotate(225deg);
+}
+#p-log details + details {
+    border-top: var(--rule);
+}
+#p-log details[open] {
+    padding-bottom: 1.2em;
+}
+#p-log summary:hover,
+#p-log a:hover {
+    color: var(--apricot);
+}
+#p-log .p-reuse,
+#p-log a {
+    min-height: 44px;
+    margin-top: 0.55em;
+}
+#p-log .p-reuse svg,
+#p-log a svg,
+#p-log .p-worker svg {
+    flex: none;
+}
+.log-archive summary span:first-child {
+    margin-right: auto;
+}
+.log-archive summary span:not(:first-child) {
+    text-align: right;
+    font-size: 0.93em;
+    font-weight: 430;
+}
+.log-archive summary span:nth-child(3) {
+    min-width: 5.2em;
+}
+#p-log .log-archive h3 {
+    margin-bottom: 0.4em;
+}
+#p-log details .log-settings {
+    margin-top: 0;
+}
+#p-log .log-notes {
+    padding-top: 0.55em;
+}
+.log-notes summary {
+    justify-content: space-between;
+}
+.log-team .p-worker span {
+    font-weight: 510;
+    letter-spacing: -0.02em;
+}
+.log-team .p-worker small {
+    font-weight: 400;
+    font-size: 0.88em;
+    letter-spacing: 0;
+    line-height: 1.4;
+}
+@media (max-width: 360px) {
+    #p-log .p-worker {
+        gap: 0.55em;
+    }
+    #p-log .log-settings,
+    #p-log .log-archive summary {
+        font-size: 0.88em;
+    }
+    .log-readings > div:first-child {
+        padding-right: 0.65em;
+    }
+    .log-readings > div + div {
+        padding-left: 0.65em;
+    }
+}

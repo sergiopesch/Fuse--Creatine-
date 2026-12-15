@@ -1,3 +1,4 @@
+import { movement } from './pilot-cycle.js';
 import * as THREE from 'three';
 import { instruments } from './lab-instruments.js';
 
@@ -289,6 +290,7 @@ function spray(uniforms, random, bar) {
                     dy = .002;
                     d = (.003+.016*z*z)*sin(age*3.1416);
                     tint = vec3(1.,.62,.18);
+                    opacity = smoothstep(0.,.12,fill);
                 } else if(gl_VertexID < 1170) {
                     // Short ballistic splashes at the two inlets.
                     float dt = fract(z + seconds*3.2)*.31;
@@ -435,7 +437,8 @@ export function createApparatus(scene, sample, screen, parts) {
     scene.add(chips);
     const jets = streams(uniforms),
         spouts = streams(uniforms, bar);
-    scene.add(brew(uniforms), ...spray(uniforms, random, bar), jets, spouts, cups(uniforms, bar));
+    const liquid = brew(uniforms);
+    scene.add(liquid, ...spray(uniforms, random, bar), jets, spouts, cups(uniforms, bar));
     const drive = instruments(scene, parts);
     let history = [],
         experiment,
@@ -496,6 +499,7 @@ export function createApparatus(scene, sample, screen, parts) {
     const still = { press: 0.88, release: 0.49, mix: 0.28, analyse: 0.69 };
     function update(time, renderer, cue) {
         const pilot = cue?.pilot;
+        const cycle = pilot && movement(pilot);
         const manual = replay !== null;
         const batch = selected || (cue?.batch?.batchId ? cue.batch : history[0]);
         const trial = cue?.trial || experiment?.trial;
@@ -548,9 +552,13 @@ export function createApparatus(scene, sample, screen, parts) {
                 ? pulse(pilot.wet, 0, 0.7, 13.5, 15)
                 : 0
             : pulse(dissolve, 0, 0.16, 0.71, 1);
-        const inlet = !cue && !manual ? 0.68 : pulse(brewTime, 0.24, 0.29, 0.89, 0.94);
-        const fill = smoothstep(brewTime, 0.21, 0.928);
-        const level = 1.263 + 0.16 * fill - 0.016 * smoothstep(read, 0.4, 0.57);
+        const inlet =
+            cycle?.pour ?? (!cue && !manual ? 0.68 : pulse(brewTime, 0.24, 0.29, 0.89, 0.94));
+        const fill = cycle?.fill ?? smoothstep(brewTime, 0.21, 0.928);
+        liquid.visible = !pilot || fill > 0;
+        const level =
+            (pilot ? lerp(1.21, 1.423, fill) : 1.263 + 0.16 * fill) -
+            0.016 * smoothstep(read, 0.4, 0.57);
         const solid = pilot && drop >= 0.48 ? pilot.sample?.solid : undefined;
         const erosion = solid == null ? smoothstep(dissolve, 0, 1) : 1 - solid;
         // The model reports a mass fraction. At constant bulk density the
@@ -566,13 +574,9 @@ export function createApparatus(scene, sample, screen, parts) {
                 : 1 - smoothstep(prepare, 0.01, 0.1) + smoothstep(drop, 0.45, 0.66);
         run.release = 1 - smoothstep(prepare, 0.01, 0.095) + smoothstep(drop, 0.31, 0.355);
         run.open = 1 - pulse(prepare, 0.015, 0.11, 0.63, 0.818);
-        run.feed = smoothstep(prepare, 0.095, 0.368);
-        const force = pilot ? clamp((pilot.settings.press - 20) / 70, 0, 1) : 0;
-        run.press = smoothstep(
-            prepare,
-            0.391,
-            pilot ? 0.54 + 0.065 * force : 0.605 - 0.006 * (load - 20)
-        );
+        run.feed = cycle?.die ?? smoothstep(prepare, 0.095, 0.368);
+        const force = cycle?.force ?? 0;
+        run.press = cycle?.squeeze ?? smoothstep(prepare, 0.391, 0.605 - 0.006 * (load - 20));
         run.powderDepth = run.feed * lerp(0.261, pilot ? 0.243 - 0.022 * force : 0.232, run.press);
         run.ram =
             1.765 -
@@ -622,7 +626,13 @@ export function createApparatus(scene, sample, screen, parts) {
         uniforms.level.value = level;
         uniforms.fill.value = fill;
         uniforms.warmth.value = clamp((temperature - 49) / 29, 0.25, 1.2);
-        uniforms.dose.value = pulse(prepare, 0.093, 0.113, 0.329, 0.37);
+        uniforms.dose.value = pulse(
+            prepare,
+            pilot ? 0.174 : 0.093,
+            pilot ? 0.19 : 0.113,
+            0.329,
+            0.37
+        );
         uniforms.charge.value = run.powderDepth;
         uniforms.residue.value = pilot
             ? clamp((pilot.sample?.residue ?? 0) / 420, 0, 1)

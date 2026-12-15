@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Follow a physical sample and keep the lab usable without a GPU
+
+Calculate the machine state once from batch progress for both views. Allow manual navigation to release the camera without stopping the team. The courier carries a witness vial for inspection while the automated line measures residue. Keep the model deterministic across visits and frame rates. Use captured room stills for the first frame and the lighter station view, with the full instrument feed available in both modes.
+
 ## 2026-12-15 | Let visitors direct one batch across six stations
 
 Keep the experiment independent of camera travel, rendering speed and crew dialogue. A single local clock drives machine motion, the instrument view and the two simulated readings. Visitors can inspect another station, change future settings and take over between operations. Preserve up to ten runs in session storage and recompute reports on restore. Keep the full controls available without a GPU. The scripted bench and its room retain their original API and visitor cookie under explicit view parameters.

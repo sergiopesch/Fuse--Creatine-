@@ -153,7 +153,7 @@ function suggestion(settings) {
         const loss = score({ seconds: trial.seconds, residue });
         if (loss < best) {
             best = loss;
-            choice = { adjust, advice };
+            choice = { adjust, value, advice };
             if (!loss) break;
         }
     }

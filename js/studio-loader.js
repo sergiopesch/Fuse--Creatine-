@@ -568,7 +568,13 @@
     function warmLab() {
         if (warmed || navigator.connection?.saveData) return;
         warmed = true;
-        for (const href of ['/css/research-lab.css', '/js/research-lab.js']) {
+        for (const href of [
+            '/css/research-lab.css',
+            '/css/pilot.css',
+            '/css/pilot-book.css',
+            '/js/research-lab.js',
+            '/js/generated/pilot.js',
+        ]) {
             const link = document.createElement('link');
             link.rel = 'prefetch';
             link.href = href;

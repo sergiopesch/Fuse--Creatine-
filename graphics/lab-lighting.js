@@ -81,10 +81,10 @@ export function useCompactLighting(scene) {
 // Reuse room pixels only when their projection is unchanged. Keep glass,
 // labels, liquids and people in the live pass. The depth attachment lets a
 // scientist walk behind furniture and a sample disappear under the counter.
-export function createBackdrop(renderer, scene) {
+export function createBackdrop(renderer, scene, displayReady = false) {
     const buffer = new THREE.WebGLRenderTarget(1, 1, {
         depthTexture: new THREE.DepthTexture(1, 1),
-        type: THREE.HalfFloatType,
+        type: displayReady ? THREE.UnsignedByteType : THREE.HalfFloatType,
     });
     const material = new THREE.ShaderMaterial({
         uniforms: { still: { value: buffer.texture }, depth: { value: buffer.depthTexture } },
@@ -100,8 +100,7 @@ export function createBackdrop(renderer, scene) {
             void main() {
                 gl_FragDepth = texture2D(depth,pixels).r;
                 gl_FragColor = texture2D(still,pixels);
-                #include <tonemapping_fragment>
-                #include <colorspace_fragment>
+                ${displayReady ? '' : '#include <tonemapping_fragment>\n#include <colorspace_fragment>'}
             }`,
     });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -113,9 +112,40 @@ export function createBackdrop(renderer, scene) {
     // Keep the default camera and picking layers intact on the regular
     // hardware path. Only the compact renderer separates these objects.
     const fixed = 3;
+    const cached = new Set();
     scene.traverse(node => {
         if (node.isLight) node.layers.enable(fixed);
-        if (node.userData.backdrop) node.layers.set(fixed);
+        const m = node.material;
+        if (displayReady && m?.map) m.map.anisotropy = 1;
+        if (!node.userData.backdrop) return;
+        node.layers.set(fixed);
+        if (!displayReady || cached.has(m)) return;
+        cached.add(m);
+        // This opaque pass only needs colour and depth to occlude the crew.
+        // Store the final sRGB value once in RGBA8, avoiding a half-float
+        // bandwidth penalty and full-screen filmic conversion on each frame.
+        const prepare = m.onBeforeCompile;
+        const key = m.customProgramCacheKey();
+        m.customProgramCacheKey = () => key + ':display';
+        m.onBeforeCompile = (shader, gpu) => {
+            prepare.call(m, shader, gpu);
+            const aces = m.toneMapped
+                ? '#ifndef TONE_MAPPING\n#include <tonemapping_pars_fragment>\n#endif\n'
+                : '';
+            shader.fragmentShader =
+                aces +
+                shader.fragmentShader
+                    .replace(
+                        '#include <tonemapping_fragment>',
+                        m.toneMapped
+                            ? 'gl_FragColor.rgb = ACESFilmicToneMapping(gl_FragColor.rgb);'
+                            : ''
+                    )
+                    .replace(
+                        '#include <colorspace_fragment>',
+                        'gl_FragColor = sRGBTransferOETF(gl_FragColor);'
+                    );
+        };
     });
     return {
         render(camera) {

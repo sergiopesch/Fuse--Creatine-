@@ -35,6 +35,20 @@ CALLS = {
     'askAva': ('ava', 'I check the coffee in the cup. It cools as I pour.'),
     'askMira': ('mira', 'Stirring brings fresh coffee up against the square.'),
     'askMax': ('max', 'The square can break apart and still leave clumps. I check both.'),
+    'askJulesFine': ('jules', 'This cut is very fine. Watch for clumps in the cup.'),
+    'askJulesCoarse': ('jules', 'These larger grains have less surface for the coffee to reach.'),
+    'askNinaShort': ('nina', 'That’s a short blend. I’d give the drum a little longer.'),
+    'askNinaLong': ('nina', 'That’s a long blend. Let’s see if it earns the extra time.'),
+    'askTheoLoose': ('theo', 'Too loose, and the square can shed little clumps.'),
+    'askTheoNext': ('theo', 'Let’s ease the pressure and see if the centre wets sooner.'),
+    'askAvaCool': ('ava', 'This cup is cooler. Let’s check how much stays behind.'),
+    'askAvaHot': ('ava', 'A hotter cup could help. We’d still have to check the flavour.'),
+    'askMiraStill': ('mira', 'No stirring this time. Watch the edges of the square.'),
+    'askMiraFast': ('mira', 'A strong swirl. Try less stirring on the next batch.'),
+    'splitEarly': ('mira', 'It broke up in time. Max, check for clumps.'),
+    'splitLate': ('mira', 'There it goes. We’re past the time limit.'),
+    'sampleReady': ('pipette', 'Sample collected. On my way to analysis.'),
+    'retry': ('jules', 'Fresh sample. Let’s compare it with the last one.'),
 }
 
 

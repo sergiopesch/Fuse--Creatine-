@@ -1,10 +1,11 @@
 // Preparation line. Coordinates and dimensions are in metres. The collection
 // vessel feeds the tumbler through a clear vacuum line over the work surface.
+import { movement } from './pilot-cycle.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const { sin, cos, PI } = Math;
-const { smoothstep, clamp } = THREE.MathUtils;
+const { smoothstep } = THREE.MathUtils;
 const graphite = 0x292422,
     black = 0x130f0c,
     brass = 0xba855c,
@@ -121,7 +122,7 @@ function plaques(scene, part) {
             const ink = live ? '#ff5229' : i < completed ? '#9adcbe' : '#b99f87';
             const value =
                 key === 'assay'
-                    ? live || completed === 6
+                    ? completed === 6
                         ? Math.round(sample.residue)
                         : '—'
                     : settings[key];
@@ -508,22 +509,13 @@ export function createEquipment(scene) {
             response.instanceMatrix.needsUpdate = response.instanceColor.needsUpdate = true;
             const dosing = active === 'grain' ? phase : completed >= 1 ? 1 : 0;
             const filling = active === 'blend' ? phase : completed >= 2 ? 1 : 0;
-            const dose = smoothstep(dosing, 0.25, 0.825),
-                charge = smoothstep(filling, 0.24, 0.416);
-            const feed = smoothstep(filling, 0.43, 0.576);
-            const mass = dose * (1 - charge);
+            const { dose, pan: mass, drum, angle, speed } = movement(state);
             supply(1.662, 0.178 - 0.051 * dose);
             pan(1.177, 0.078 * mass);
             pile(1.177 + 0.078 * mass, 0.041 * mass);
             grains(dosing, filling, 0.0028 + 0.000018 * settings.grain, mass);
-            const spin = clamp((filling - 0.485) / 0.489, 0, 1);
-            const turns = 1.5 + 0.035 * settings.blend;
-            const theta = 2 * PI * turns * smoothstep(spin, 0, 1);
-            const speed = 4 * spin * (1 - spin);
-            rotor.rotation.z = -theta;
-            const transferred =
-                active === 'press' ? smoothstep(phase, 0.017, 0.294) : completed >= 3 ? 1 : 0;
-            churn(feed * (1 - transferred), theta, speed);
+            rotor.rotation.z = -angle;
+            churn(drum, angle, speed);
         },
     };
 }

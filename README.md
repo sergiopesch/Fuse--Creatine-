@@ -29,11 +29,11 @@ Scroll down the homepage to follow a single 3D block from a red-lit espresso wav
 
 [Enter the lab](http://127.0.0.1:3000/research-lab) to test a 3 g square in coffee. Try to break it up within six seconds and leave at most 50 mg in clumps after 15 seconds. Both targets are fictional. See [how the model works](docs/pilot-science.md) for the assumptions and limitations.
 
-- Drag to look. Walk with WASD, the arrow keys or the phone stick. Select a researcher for advice. Use the bottom bar or keys 1–6 to visit a station. Escape backs out of a close-up or returns to the floor.
+- Drag to look. Walk with WASD, the arrow keys or the phone stick. Select a researcher for advice on your settings. Press **E** near a highlighted machine, use the bottom bar or press 1–6 to visit a station. Escape backs out of a close-up or returns to the floor.
 - Choose the grain size, blending time, compaction pressure, coffee temperature and stirring speed. Each operation locks its own setting. You can set up the next machine while the team works. Select the instrument's expand icon for a close-up.
-- Run one operation at a time or use **Auto-run** and explore. The progress indicator takes you to the active station. **Take over** lets the current operation finish before handing control back to you.
-- Check the report after analysis. Try changing one setting and run again. The **Lab book** keeps up to ten reports in this tab, highlights changed settings and lets you reuse a recipe after finishing a batch.
-- Sound is optional. Captions work while muted. Without WebGL 2, choose stations and use the same live instruments, controls and reports on the photographic background.
+- Use **Auto-run** on the floor to follow the sample from the scales to the scanner. Walk away or choose another station at any time. **Follow** rejoins the sample. **Take over** lets the current operation finish and hands control back to you.
+- Check the report after analysis. Try the recommended change or copy a previous recipe. The **Lab book** keeps up to ten reports in this tab. It compares the last two runs and shows trends from the third batch onwards.
+- Sound is optional. Captions work while muted. For a lighter experience, choose **Lab book → Room graphics → Use station view**. The live instruments and batch still run. Station view starts automatically with Data Saver or without WebGL 2. Room images in this mode show each station before use.
 
 ### Earlier trials
 
@@ -48,6 +48,8 @@ See [directing the lab](docs/lab-direction.md) for voice and animation reference
 ### Regenerating the models
 
 The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. Run `npm run images` after editing artwork listed in [the image script](scripts/images.js). The separate bench images in `assets/lab/bench/` ship as checked in.
+
+To refresh the station backgrounds after a room change, run `npm run graphics` and then `node scripts/pilot-stills.cjs` with Playwright Chromium installed. See [the capture notes](docs/lab-rendering.md).
 
 Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to regenerate the product and team, then rebuild the site.
 

@@ -1,3 +1,10 @@
+@font-face {
+    font-family: 'Instrument Serif';
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+    src: url('../assets/fonts/instrument-serif-latin-400-italic.woff2') format('woff2');
+}
 /* The interactive shift shares the wordmark and sound bus with the archived bench. */
 body.on-shift {
     --rim: clamp(18px, 3.2vw, 94px);
@@ -51,13 +58,16 @@ body.on-shift {
 #skyline,
 .on-shift:before {
     content: '';
-    background: center / cover no-repeat url(../assets/lab/studio.avif);
-    transition:
-        background-position 0.85s ease,
-        scale 0.85s ease;
+    background: center / cover no-repeat url(../assets/lab/floor/home.avif);
 }
-.p-near #skyline {
-    scale: 1.22;
+@media (max-aspect-ratio: 23/25) {
+    #skyline,
+    .on-shift:before {
+        background-image: url(../assets/lab/floor/home-portrait.avif);
+    }
+}
+.p-main[data-view='flat'] #skyline {
+    transition: background-image 0.24s ease;
 }
 .on-shift #labScene {
     opacity: 0;
@@ -144,7 +154,7 @@ body.on-shift {
     left: auto;
     right: 98%;
 }
-.p-pin:is(:hover, :focus, .p-next) i {
+.p-pin:is(:hover, :focus, .p-next, .p-reach) i {
     width: 31px;
     height: 31px;
     background: var(--hot);
@@ -153,8 +163,25 @@ body.on-shift {
         0 0 0 5px #ff632342,
         0 0 25px #ff4d2b77;
 }
-.p-pin:is(:hover, :focus, .p-next) span {
+.p-pin:is(:hover, :focus, .p-next, .p-reach) span {
     opacity: 1;
+}
+.p-pin.p-reach {
+    z-index: 2;
+}
+.p-pin.p-reach span {
+    display: block;
+}
+@media (pointer: fine) {
+    .p-pin.p-reach span:before {
+        content: 'E';
+        color: #ff9067;
+        font: 600 0.84em var(--mono);
+        margin-right: 0.65em;
+    }
+}
+.p-free .p-pin.p-next:not(.p-reach, :hover) span {
+    opacity: 0;
 }
 .p-head,
 .p-row,
@@ -306,6 +333,18 @@ body.on-shift {
     line-height: 1.03;
     text-wrap: balance;
 }
+#p-title em {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 1.14em;
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.028em;
+    color: #ff6537;
+}
+.p-intro #p-title {
+    line-height: 1.09;
+    white-space: nowrap;
+}
 #p-description {
     font-size: 1.055em;
     margin-top: 1.05em;
@@ -329,7 +368,7 @@ body.on-shift {
     height: max(46px, 3.28em);
     padding: 0 1.48em;
     color: #180a04;
-    background: #ff6035;
+    background: linear-gradient(108deg, #ff552f, #ff732e);
     overflow: hidden;
     font-weight: 650;
     border-radius: 100px;
@@ -559,6 +598,19 @@ body.on-shift {
     padding: 0 1.42em;
     font-size: 0.9em;
 }
+#p-follow {
+    font-size: 0.94em;
+    letter-spacing: -0.01em;
+    border-left: 1px solid #fff4;
+    padding-left: 1em;
+    font-weight: 520;
+}
+#p-track[aria-pressed='true'] #p-follow {
+    color: #ff9067;
+}
+#p-track:hover {
+    background: #ffffff13;
+}
 #p-track b {
     color: #ff986e;
     font: 500 0.89em var(--mono);
@@ -748,6 +800,7 @@ body.on-shift {
         gap: 0.35em;
     }
     #p-job {
+        max-width: 49vw;
         top: calc(var(--pad) + 56px);
         left: auto;
         right: var(--rim);
@@ -796,6 +849,10 @@ body.on-shift {
         top: calc(var(--pad) + 50px);
         max-width: 96vw;
         height: 34px;
+    }
+    #p-track {
+        gap: 0.65em;
+        padding: 0 1em;
     }
     .p-main #p-guide {
         top: calc(var(--pad) + 62px);
@@ -1111,6 +1168,27 @@ body.on-shift {
         display: none;
     }
 }
+#p-graphics {
+    font-size: 0.95em;
+}
+#p-graphics p {
+    margin: 0.6em 0;
+}
+#p-change-view {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+}
+@media (min-width: 761px) and (min-height: 611px) {
+    .p-intro #p-title {
+        font-size: clamp(38px, min(5.08vw, 9dvh), 140px);
+    }
+}
+@media (max-width: 510px) {
+    .p-intro #p-title {
+        font-size: 9.45vw;
+    }
+}
 .p-zoomed .p-dashboard {
     position: static;
     display: block;
@@ -1152,5 +1230,92 @@ body.on-shift {
     .p-main * {
         transition: none !important;
         animation: none !important;
+    }
+}
+
+/* The operator is available in place, without opening the book. */
+#p-ask {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48em;
+    border-left: 1px solid #ffffff59;
+    padding-left: 0.85em;
+    color: #ff986f;
+    font:
+        550 1.12em Inter,
+        sans-serif;
+    text-transform: none;
+    letter-spacing: -0.015em;
+    position: relative;
+}
+#p-ask::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+}
+#p-ask:hover span {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+#p-ask img {
+    width: 1.8em;
+    height: 1.8em;
+    object-fit: cover;
+    border-radius: 50%;
+}
+#p-ask[hidden] {
+    display: none;
+}
+.p-intro .p-dashboard {
+    width: min(65vw, 48em);
+}
+@media (max-width: 760px) {
+    .p-intro .p-dashboard {
+        width: auto;
+    }
+    #p-ask {
+        font-size: 12px;
+    }
+}
+@media (max-height: 610px) and (min-width: 511px) {
+    #p-ask img {
+        display: none;
+    }
+    .p-intro .p-dashboard {
+        width: min(420px, 62%);
+    }
+}
+/* Keep a live instrument at the centre of station view. The background
+   is an establishing still and cannot show the progress of a job. */
+[data-view='flat'].p-near #skyline {
+    filter: blur(7px) brightness(0.64);
+    scale: 1.04;
+}
+@media (min-width: 941px) and (min-height: 611px) {
+    [data-view='flat'].p-near:not(.p-zoomed) #p-camera {
+        position: fixed;
+        width: min(51vw, 88dvh);
+        right: var(--rim);
+        top: 47%;
+        transform: translateY(-50%);
+        margin: 0;
+        border-radius: 18px;
+    }
+    [data-view='flat'].p-near:not(.p-zoomed) .p-dashboard {
+        width: 36vw;
+        bottom: max(var(--below), 23dvh);
+    }
+}
+@media (max-width: 760px) and (min-height: 660px) and (max-aspect-ratio: 0.8) {
+    [data-view='flat'].p-near:not(.p-zoomed) #p-camera {
+        position: fixed;
+        width: min(90vw, 57dvh);
+        margin: 0;
+        left: 50%;
+        top: 39%;
+        transform: translate(-50%, -50%);
+    }
+    [data-view='flat'].p-near:not(.p-zoomed) .p-dashboard #p-description {
+        grid-column: 1/-1;
     }
 }

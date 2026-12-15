@@ -116,18 +116,20 @@ export async function mountFloor(canvas, options) {
             scene.add(model);
             return createScientist(model, room, stationIds[i], i);
         });
-        if (renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
+        // SwiftShader turns each multi-draw into a sequence of software
+        // draws plus a texture lookup per vertex for the joint transforms.
+        if (!software && renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
     } catch (error) {
         disposeScene(scene);
         environment?.dispose();
         renderer.dispose();
         throw error;
     }
+    const updateCrew = createCrew(team);
     if (software) useCompactLighting(scene);
     const float = gl.getExtension('EXT_color_buffer_float');
-    const backdrop = software && float ? createBackdrop(renderer, scene) : null;
+    const backdrop = software ? createBackdrop(renderer, scene, true) : null;
     const lens = !software && float ? createLens(renderer) : null;
-    const updateCrew = createCrew(team);
     const nav = navigatorFor(team, side =>
         canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side }))
     );
@@ -145,10 +147,12 @@ export async function mountFloor(canvas, options) {
     const events = new AbortController();
     const { signal } = events;
     const listen = (target, event, handler) => target.addEventListener(event, handler, { signal });
-    const uhd = 3840 * 2160;
-    let fence;
-    let budget = software ? 480000 : uhd,
-        slow = 0;
+    const ceiling = software ? 480000 : 3840 * 2160;
+    let fence,
+        inspection = 0;
+    let budget = ceiling,
+        slow = 0,
+        quick = 0;
     let stickX = 0,
         stickZ = 0,
         frame = 0,
@@ -196,18 +200,26 @@ export async function mountFloor(canvas, options) {
         // Full UHD on capable GPUs. Reduce fill cost only after sustained
         // missed frames. Ignore a cold compile or an idle tab wake-up.
         if (delta > 0 && delta < 0.5 && !motion.matches && !(software && moving)) {
-            slow = max(0, slow + (delta > (software ? 0.13 : 0.055) ? 1 : -1));
+            const late = delta > (software ? 0.13 : moving || state.active ? 0.036 : 0.055);
+            slow = max(0, slow + (late ? 1 : -1));
+            // The idle renderer deliberately runs at a lower cadence.
+            quick = delta <= interval * 1.25 ? quick + 1 : 0;
             if (slow >= 5) {
-                budget = max(
-                    software ? 285000 : 950000,
-                    Math.floor(canvas.width * canvas.height * 0.72)
+                budget = min(
+                    budget,
+                    max(software ? 285000 : 780000, Math.floor(canvas.width * canvas.height * 0.72))
                 );
                 slow = 0;
+            } else if (quick >= 90) {
+                // Recover detail gradually after a spell of GPU contention.
+                budget = min(ceiling, Math.floor(budget * 1.18));
+                quick = 0;
             }
         }
-        // The room's depth plate is reusable at rest. While walking on a
-        // software GPU the entire room is redrawn, so prioritise response.
-        const pixels = software && moving ? min(195000, budget) : budget;
+        // The room's depth plate is reusable at rest. Hold a separate
+        // moving budget so that stopping immediately restores detail.
+        const pixels =
+            moving && !motion.matches ? min(software ? 162000 : 2560 * 1440, budget) : budget;
         const density = min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));
         if (canvas.width !== Math.round(w * density) || canvas.height !== Math.round(h * density))
             renderer.setSize(Math.round(w * density), Math.round(h * density), false);
@@ -219,7 +231,8 @@ export async function mountFloor(canvas, options) {
                 Number(down('KeyS') || down('ArrowDown')),
             Number(down('ArrowRight')) - Number(down('ArrowLeft')),
             free,
-            motion.matches
+            motion.matches,
+            inspection
         );
         taps.clear();
         nav.project(camera, w, h);
@@ -237,7 +250,7 @@ export async function mountFloor(canvas, options) {
         }
         fill.position.copy(camera.position).addScaledVector(direction, 0.35);
         fill.position.y += 0.48;
-        updateCrew(time, state, camera.position);
+        inspection = updateCrew(time, state, camera.position);
         equipment.update(time, state);
         room.update(time, camera, renderer, instrumentFrame(cue, state));
         if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);
@@ -245,10 +258,12 @@ export async function mountFloor(canvas, options) {
         else renderer.render(scene, camera);
         if (software) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         for (const [id, anchor] of hotspots) {
-            point.fromArray(anchor).project(camera);
+            point.fromArray(anchor);
+            const range = point.distanceTo(camera.position);
+            point.project(camera);
             const visible =
                 point.z >= -1 && point.z <= 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1;
-            options.project?.(id, ((1 + point.x) * w) / 2, ((1 - point.y) * h) / 2, visible);
+            options.project?.(id, ((1 + point.x) * w) / 2, ((1 - point.y) * h) / 2, visible, range);
         }
         if (!motion.matches || moving || state.active) queue();
     }

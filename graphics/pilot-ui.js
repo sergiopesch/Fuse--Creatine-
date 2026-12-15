@@ -23,12 +23,12 @@ export const icon = id =>
 export const num = n => String(n).padStart(2, '0');
 export const portrait = id => '/assets/lab/portraits/' + id + '.webp';
 export const who = {
-    jules: ['Jules Batch', 'Manufacturing engineer'],
-    nina: ['Dr Nina Claims', 'Regulatory scientist'],
-    theo: ['Dr Theo Roast', 'Coffee chemist'],
-    ava: ['Dr Ava Palate', 'Sensory scientist'],
-    mira: ['Dr Mira Solvay', 'Encapsulation scientist'],
-    max: ['Dr Max Flux', 'Evidence lead'],
+    jules: ['Jules', 'Process engineer'],
+    nina: ['Dr Nina', 'Formulation scientist'],
+    theo: ['Dr Theo', 'Materials scientist'],
+    ava: ['Dr Ava', 'Coffee chemist'],
+    mira: ['Dr Mira', 'Encapsulation scientist'],
+    max: ['Dr Max', 'Analytical scientist'],
     pipette: ['Pipette', 'Sample courier'],
 };
 const button = (id, label, symbol, extra = '') =>
@@ -69,7 +69,7 @@ export function setup() {
  <div class="p-shading" aria-hidden="true"></div>
  <div id="p-guide" class="p-guide"></div>
  <div class="p-dashboard" id="p-panel">
-    <div id="p-eyebrow"><i></i> <span id="p-batch"></span> <span id="p-section"></span></div>
+    <div id="p-eyebrow"><i></i> <span id="p-batch"></span> <span id="p-section"></span><button id="p-ask" hidden><img alt=""><span></span></button></div>
     <div class="p-row"><h2 id="p-title"></h2>${button('p-back', 'Return to lab floor', 'close')}</div>
     <div id="p-description"></div>
     <div id="p-camera" hidden>
@@ -96,12 +96,17 @@ export function setup() {
     <nav aria-label="Workstations">${stations.map(s => `<button data-stop="${s.id}" aria-label="${s.name}"><i>${icon(s.id)}</i><span>${s.name}</span></button>`).join('')}</nav>
  </div>
  <div class="p-job" id="p-job" hidden>
-   <button id="p-track"><span></span><b></b><i></i></button>
+   <button id="p-track"><span></span><b></b><i></i><small id="p-follow" hidden></small></button>
  </div>
  <div id="p-notice" role="status" class="p-read"></div>
  <dialog id="p-log" aria-labelledby="p-log-title">
     <div class="p-row"><h2 id="p-log-title">Lab book</h2>${button('p-close', 'Close lab book', 'close')}</div>
     <div id="p-pages"></div>
+    <section id="p-graphics" hidden>
+      <h3>Room graphics</h3>
+      <p id="p-quality"></p>
+      <button class="p-reuse" id="p-change-view"></button>
+    </section>
  </dialog>
  `;
     main.insertBefore(canvas, get('skyline').nextSibling);

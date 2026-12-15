@@ -331,9 +331,10 @@ export function createScientist(model, room, id, index) {
                 ? envelope(beatTime, 0.51, 0.64, 0.86, 0.98)
                 : 0;
         const delivering =
-            (stage === 'release' || stage === 'mix') && robot
+            floor?.present ||
+            ((stage === 'release' || stage === 'mix') && robot
                 ? envelope(beatTime, 0.05, 0.21, 0.67, 0.94)
-                : 0;
+                : 0);
         const deciding =
             stage === 'decide' && (id === 'mira' || id === 'nina')
                 ? envelope(beatTime, 0.27, 0.4, 0.715, 0.8)
@@ -421,6 +422,11 @@ export function createScientist(model, room, id, index) {
                 focus = Math.max(focus, delivery);
             }
         }
+        if (floor?.exchangePeer && floor.exchange > 0.01) {
+            const exchange = floor.exchange * (1 - operating);
+            turn = lerp(turn, gazeAt(floor.exchangePeer, location), exchange);
+            focus = Math.max(focus, exchange);
+        }
         // Acknowledge a visitor in front of the bench between tasks. Taper
         // attention at the edge of the field of view to avoid abrupt turns.
         if (visitor && !inPair && !operating) {
@@ -430,6 +436,7 @@ export function createScientist(model, room, id, index) {
                 (1 - smoothstep(range, 1.15, 2.65)) *
                 (1 - smoothstep(Math.abs(angle), 1.18, 2.12)) *
                 (1 - delivery) *
+                (1 - (floor?.exchange ?? 0)) *
                 still;
             turn = lerp(turn, angle, notice);
             focus = Math.max(focus, notice);
@@ -495,7 +502,12 @@ export function createScientist(model, room, id, index) {
               0.5 * delivery;
         const head = clamp(turn * 0.42 + 0.15 * sin(0.74 * t) * (1 - focus), -0.84, 0.84);
         joints.head.rotation.set(
-            lerp(lerp(still * tilt, robot ? -0.19 : 0.36, working), -0.11, sip) * (1 - glance) +
+            lerp(
+                lerp(still * tilt, robot ? -0.19 : 0.36 - 0.18 * (floor?.lift ?? 0), working),
+                -0.11,
+                sip
+            ) *
+                (1 - glance) +
                 0.02 * glance +
                 (1 - sip) * (nod + 0.018 * breath),
             lerp(
@@ -505,6 +517,19 @@ export function createScientist(model, room, id, index) {
             ),
             0.035 * sin(0.96 * t) + 0.032 * listen
         );
+        // Trace the moving meniscus as Max lifts the vial to eye level.
+        // Resolve in local space so the head follows his turn at the scanner.
+        if (floor?.hold) {
+            const local = model.worldToLocal(palmLocal.copy(floor.witness));
+            const neck = joints.head.rotation;
+            const yaw = clamp(Math.atan2(local.x, local.z), -0.79, 0.79);
+            neck.y = lerp(neck.y, yaw - spine.rotation.y, floor.hold);
+            const pitch = Math.atan2(
+                (height - 0.126) / model.scale.y - local.y,
+                Math.hypot(local.x, local.z)
+            );
+            neck.x = lerp(neck.x, clamp(pitch - spine.rotation.x, -0.12, 0.61), floor.hold);
+        }
         for (let sign = -1; sign <= 1; sign += 2) {
             const upper = sign === 1 ? joints.armL : joints.armR;
             const lower = sign === 1 ? joints.forearmL : joints.forearmR;
@@ -569,6 +594,10 @@ export function createScientist(model, room, id, index) {
         if (floor) {
             contacts.instrument(floor.switch, trigger);
             contacts.review(floor.prop, floor.point);
+            if (floor.hold) {
+                expression.grip(1, 0, floor.hold);
+                contacts.witness(floor.witness, floor.hold);
+            }
         } else contacts.trigger(trigger, beatTime);
         if (id === 'theo' && stage === 'brief') {
             contacts.indicate(

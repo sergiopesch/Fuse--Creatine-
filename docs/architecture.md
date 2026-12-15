@@ -47,6 +47,10 @@ The default `/research-lab` and `?view=room` start [the interactive pilot](../gr
 
 The interface and [instrument views](../graphics/pilot-macro.js) load before the [Three.js floor](../graphics/pilot-floor.js). The same controller drives both views. A missing or lost WebGL 2 context leaves the stations and reports usable. [Navigation](../graphics/pilot-nav.js) resolves walking and station routes. [Crew motion](../graphics/pilot-crew.js) and [equipment](../graphics/pilot-equipment.js) follow the active operation. [Audio](../graphics/pilot-audio.js) plays local dialogue only after opt-in. Rebuild the captions, recordings and jaw envelopes together with [the offline voice script](../scripts/pilot-voices.py).
 
+[Machine timing](../graphics/pilot-cycle.js) drives the scale, transfer hoses, tumbler, die pressure and liquid fill in the room and close-ups. The optical assay follows the timed cup model. Pipette's [witness vial](../graphics/pilot-transfer.js) gives Max an independent visual check of that batch. Visiting a machine, asking the operator, switching renderers or blocking the courier cannot change the calculated assay.
+
+**Auto-run** at the current operation follows the next handoff. The first deliberate navigation ends following while the clock keeps running. [The Lab book](../graphics/pilot-book.js) compares stored runs in order. An explicit retry from a failed report changes just the one suggested setting. Reusing a recipe from the book copies the stored settings unchanged. The new run always starts at weighing.
+
 #### Earlier visits
 
 `/research-lab?view=bench` opens at the coffee bench. [The page controller](../js/research-lab.js) shares one visitor clock across the bench, notebook, optional Three.js room and 2D map. Each exchange lasts 8.5 seconds. The speaker changes halfway through and the next step requires an API request. The clock stops when paused, while the tab is hidden, during requests and during chamber replays. At the bench, scrubbing or opening the notebook also suspends playback.

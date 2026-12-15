@@ -171,6 +171,7 @@ export function createContacts(model, id, spine, joints, vessel) {
     const reach = createReach(spine);
     const fingertip = new Vector3(0.015, -0.421, 0.173);
     const grip = new Vector3(0.05, -0.353, 0.13);
+    const witnessGrip = new Vector3(-0.041, -0.353, 0.13);
     const target = new Vector3(),
         lip = new Vector3(),
         carry = new Vector3();
@@ -181,6 +182,12 @@ export function createContacts(model, id, spine, joints, vessel) {
             target.set(x, y + 0.12 * (1 - amount), z);
             model.worldToLocal(target);
             reach(joints.armL, joints.forearmL, 1, fingertip, target, amount);
+        },
+        witness(sample, amount) {
+            target.copy(sample);
+            target.y += (1 - amount) * 0.12;
+            model.worldToLocal(target);
+            reach(joints.armL, joints.forearmL, 1, witnessGrip, target, amount);
         },
         review(prop, amount) {
             if (!amount || !prop) return;

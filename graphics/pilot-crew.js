@@ -2,6 +2,7 @@
 // working mark. A task calls them back to the controls, even halfway through
 // the walk. Neither the job clock nor a change of view rewinds a person's stride.
 import { MathUtils } from 'three';
+import { createTransfer, pickup, delivery } from './pilot-transfer.js';
 import { angleDelta, envelope } from './lab-blocking.js';
 
 const { clamp, smoothstep } = MathUtils;
@@ -55,8 +56,8 @@ const deliveries = [
     [2.84, 1.01, 'nina'],
     [1.93, 0.2, 'theo'],
     [0.67, -3.15, 'ava'],
-    [1.99, -0.6, 'mira'],
-    [4, -2.35, 'max'],
+    pickup,
+    delivery,
 ];
 const jobs = ['grain', 'blend', 'press', 'heat', 'stir', 'assay'];
 
@@ -101,8 +102,8 @@ function drive(robot, destination, receiver, visitor, dt) {
     const dx = stop[0] - mark.x;
     const dz = stop[1] - mark.z;
     const range = hypot(dx, dz);
-    const speed = Math.min(1.38, Math.sqrt(3.3 * range));
-    robot.speed += clamp(speed - robot.speed, -1.9 * dt, 1.9 * dt);
+    const speed = Math.min(1.68, Math.sqrt(4.9 * range));
+    robot.speed += clamp(speed - robot.speed, -2.55 * dt, 2.55 * dt);
     const fraction = Math.min(1, (robot.speed * dt) / Math.max(0.0001, range));
     const x = mark.x + dx * fraction;
     const z = mark.z + dz * fraction;
@@ -117,7 +118,9 @@ function drive(robot, destination, receiver, visitor, dt) {
         mark.z = z;
     }
     const heading = range > 0.18 ? atan2(dx, dz) : atan2(receiver.x - x, receiver.z - z);
-    mark.yaw += clamp(angleDelta(heading, mark.yaw), -3.1 * dt, 3.1 * dt);
+    const docking = destination[3] !== undefined && !via ? 1 - smoothstep(range, 0.28, 1.14) : 0;
+    const bearing = docking ? heading + docking * angleDelta(destination[3], heading) : heading;
+    mark.yaw += clamp(angleDelta(bearing, mark.yaw), -3.1 * dt, 3.1 * dt);
     mark.facing = mark.yaw;
     mark.walk = clamp(robot.speed, 0, 1);
     mark.partner = destination[2];
@@ -163,6 +166,7 @@ export function createCrew(team) {
         members[id] = actor;
     }
     const { mira, theo, jules, nina, ava, max, pipette } = members;
+    const transfer = createTransfer(pipette.rig.model.parent);
     const order = [mira, theo, jules, nina, ava, max, pipette];
     const partners = [theo, mira, nina, jules, pipette, pipette, null];
     for (const [i, actor] of order.entries()) {
@@ -173,15 +177,16 @@ export function createCrew(team) {
     theo.prop = mira.rig.prop;
     nina.prop = jules.rig.prop;
     let previous;
-    let lastSpeaker;
+    let lastCall;
     let speakingSince = 0;
 
     return function update(time, state, visitor) {
+        const snap = previous === undefined || time === 0;
         const dt = previous === undefined ? 0 : clamp(time - previous, 0, 0.18);
         previous = time;
         const { talking, active, station, phase, settings, result, completed } = state;
-        if (lastSpeaker !== talking) {
-            lastSpeaker = talking;
+        if (lastCall !== state.call) {
+            lastCall = state.call;
             speakingSince = time;
         }
         const target = active ? jobs.indexOf(active) : Math.min(5, completed);
@@ -210,12 +215,47 @@ export function createCrew(team) {
         walk(theo, pairAtPress, dt, visitor);
         walk(mira, pairAtPress, dt, visitor);
         walk(ava, focus !== 'heat' && talking !== 'ava' && bar < 6.3, dt, visitor);
-        walk(max, focus !== 'assay' && talking !== 'max' && scan < 8.5, dt, visitor);
+        walk(
+            max,
+            focus !== 'assay' && talking !== 'max' && scan < 8.5 && state.wet < 12,
+            dt,
+            visitor
+        );
+        // A restored batch and a reduced-motion frame enter at the correct
+        // station even when the original trip happened off screen.
+        if (snap && target >= 4) {
+            pipette.mark.x = destination[0];
+            pipette.mark.z = destination[1];
+            pipette.mark.yaw = destination[3];
+        }
         drive(pipette, destination, receiver.mark, visitor, dt);
         pipette.neighbour = receiver.mark;
+        transfer(state, pipette, max, dt, snap);
+        // Turn from the scan control to the arriving sample. Keep the reach
+        // in front of the body and delay the gaze until the cart has stopped.
+        max.mark.facing = max.mark.yaw += max.present * 1.74;
+        pipette.mark.meeting *= 1 - max.present;
         confer(jules, nina, powders, dt, !pairAtScale);
         confer(mira, theo, formula, dt, !pairAtPress);
 
+        // During a spoken handoff both operators look along the same line.
+        // A direct question at another station still goes to the visitor.
+        const sender =
+            state.call === 'sampleReady' ? pipette : members[deliveries[target - 1]?.[2]];
+        const handoff =
+            sender &&
+            completed < 6 &&
+            (state.call === jobs[target - 1] + 'Done' || state.call === 'sampleReady');
+        for (const actor of order) {
+            const peer = actor === receiver ? sender : actor === sender ? receiver : null;
+            const exchanging = Boolean(handoff && peer && time - speakingSince < 2.3);
+            if (exchanging) actor.exchangePeer = peer.mark;
+            actor.exchange = MathUtils.damp(actor.exchange ?? 0, exchanging ? 1 : 0, 7, dt);
+            if (actor === receiver && exchanging) {
+                actor.listen = actor.exchange;
+                actor.line = Math.min(1, (time - speakingSince) / 2.2);
+            }
+        }
         // Lift the reference cup and inspect it against the window between jobs.
         // The grip is solved in world space. Only leave the counter once it is down.
         if (!ava.travel && bar > 9) ava.cup = 4.45 + 2.35 * smoothstep(bar, 10.3, 16.3);
@@ -239,7 +279,11 @@ export function createCrew(team) {
             );
             const dx = visitor ? visitor.x - mark.x : 0;
             const dz = visitor ? visitor.z - mark.z : 0;
-            const welcome = address || (owner === station && !active);
+            const welcome =
+                ((address && state.call?.startsWith('ask')) ||
+                    (owner === station && !active && !handoff)) &&
+                !actor.present &&
+                actor.exchange < 0.1;
             actor.attention = MathUtils.damp(actor.attention, welcome ? 1 : 0, 5, dt);
             if (address) {
                 const elapsed = time - speakingSince;
@@ -264,5 +308,6 @@ export function createCrew(team) {
             cue.progress = active ? phase : completed / 6;
             rig.pose(time, address, onDuty, actor.attention, atan2(dx, dz), cue, visitor);
         }
+        return max.present;
     };
 }

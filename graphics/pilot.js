@@ -1,7 +1,10 @@
 import { createShift, stations } from './pilot-run.js';
 import { targets, controls } from './pilot-model.js';
-import { setup, icon, num, portrait, who } from './pilot-ui.js';
-import { createRadio } from './pilot-audio.js';
+import { setup, icon, num, who, portrait } from './pilot-ui.js';
+import { createRadio, advice } from './pilot-audio.js';
+import { createMarkers } from './pilot-markers.js';
+import { bookPages } from './pilot-book.js';
+import { sensorReading } from './pilot-cycle.js';
 import { drawMacro } from './pilot-macro.js';
 
 const $ = id => document.getElementById(id);
@@ -10,11 +13,11 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const names = Object.fromEntries(stations.map(s => [s.id, s]));
 const focus = el => el.focus({ preventScroll: true });
 const goal =
-    'Break up in 6 seconds or less. Leave at most 50 mg of clumps after 15 seconds in coffee.';
+    'Get a 3 g capsule to break up in coffee within 6 seconds. Leave no more than 50 mg in clumps after 15 seconds.';
 const text = (el, value) => {
     if (el.textContent !== value) el.textContent = value;
 };
-const caps = s => s[0].toUpperCase() + s.slice(1);
+
 function report({ seconds, residue }) {
     return (
         '<div><strong>' +
@@ -65,57 +68,26 @@ export function mount() {
     const selected = () => names[s.station];
     const notice = msg => text($('p-notice'), msg);
 
-    // The photographic view remains usable before the first GPU frame and on
-    // devices that cannot create a WebGL context.
-    const pins = [
-        [0.22, 0.65],
-        [0.294, 0.53],
-        [0.568, 0.434],
-        [0.69, 0.364],
-        [0.62, 0.6],
-        [0.91, 0.49],
-    ];
-    function project(id, x, y, visible) {
-        const stop = names[id];
-        if (!stop) return;
-        const mark = marks[stop.index];
-        const w = stage.clientWidth,
-            h = stage.clientHeight;
-        const safe =
-            visible &&
-            x > 22 &&
-            x < w - 22 &&
-            y > 75 &&
-            y < h - 85 &&
-            !(x < Math.min(w * 0.45, 515) && y > h - 348 && !free);
-        mark.hidden = !safe || !!s.station;
-        if (!mark.hidden) {
-            mark.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
-            mark.classList.toggle('pin-left', x > w - 170);
-        }
-    }
-    function flat() {
-        if (mode === 'room') return;
-        const w = stage.clientWidth,
-            h = stage.clientHeight,
-            unit = Math.max(w / 1.778, h);
-        const stop = selected();
-        const x = stop ? pins[stop.index][0] : 0.5;
-        const offset = Math.min(0, Math.max(w - unit * 1.778, w * 0.56 - x * unit * 1.778));
-        // Percentage positioning stays inside the photograph throughout
-        // a portrait-to-landscape resize, including during the transition.
-        const overflow = unit * 1.778 - w;
-        $('skyline').style.backgroundPositionX =
-            (overflow > 1 ? (-100 * offset) / overflow : 50) + '%';
-        $('skyline').style.transformOrigin = x * 100 + '% 50%';
-        for (const st of stations) {
-            const [a, b] = pins[st.index];
-            project(
-                st.id,
-                a * unit * 1.778 + offset,
-                (b - 0.5) * unit + h / 2,
-                w >= 700 || st.index === 2 || st.index === 3
-            );
+    const markers = createMarkers(stage, s, marks);
+    const track = $('p-track');
+    const follow = $('p-follow');
+    let following = false;
+    const flat = () => {
+        if (mode !== 'room') markers.flat();
+    };
+    const canFollow = () => s.auto && !!s.active;
+    function followMode(value) {
+        following = value && canFollow();
+        follow.hidden = !canFollow();
+        text(follow, following ? 'Following' : 'Follow');
+        if (canFollow()) {
+            track.setAttribute('aria-pressed', String(following));
+            track.title = following
+                ? 'Stay at this station'
+                : 'Follow the sample through each station';
+        } else {
+            track.removeAttribute('aria-pressed');
+            track.title = 'Visit the current station';
         }
     }
     function updateGuide() {
@@ -124,7 +96,9 @@ export function mount() {
             mode === 'room'
                 ? matchMedia('(pointer:coarse)').matches
                     ? 'Drag to look · Use the stick to walk'
-                    : 'W A S D to move   ·   Drag to look   ·   Select a researcher'
+                    : free
+                      ? 'Look at a station and press E to inspect'
+                      : 'W A S D to move   ·   Drag to look   ·   Select a researcher'
                 : mode === 'flat'
                   ? 'Station view · Choose a workspace'
                   : 'Choose a workstation'
@@ -136,10 +110,12 @@ export function mount() {
         $('p-zoom').setAttribute('aria-label', label);
         $('p-zoom').title = label;
         $('p-zoom').innerHTML = icon(zoomed ? 'shrink' : 'expand');
-        floor?.pause(zoomed || document.hidden);
+        floor?.pause(zoomed || log.open || document.hidden);
         drawn = 0;
     }
-    function go(id, manual = false) {
+    function go(id, manual = false, linked = false) {
+        followMode(linked);
+        markers.clear();
         s.station = id;
         free = manual;
         cameraMoved = true;
@@ -159,7 +135,7 @@ export function mount() {
         }
         const station = stations.find(st => st.owner.toLowerCase() === id);
         if (station && s.station !== station.id) go(station.id);
-        radio.say('ask' + caps(id));
+        radio.say(advice(id, s.settings));
     }
     function render() {
         const stop = selected(),
@@ -170,6 +146,7 @@ export function mount() {
         const reportOpen = done && (!stop || stop.id === 'assay');
         const c = stop?.control;
         const lock = i < s.completed || s.active === s.station;
+        followMode(following);
         stage.dataset.station = s.station || 'floor';
         stage.dataset.job = s.active || 'idle';
         stage.dataset.completed = s.completed;
@@ -184,17 +161,30 @@ export function mount() {
         $('p-section').textContent = reportOpen
             ? 'Simulated report'
             : stop
-              ? 'Station ' + num(i + 1) + ' / 06'
+              ? num(i + 1) + ' / 06'
               : 'Simulation';
-        $('p-title').textContent = reportOpen
-            ? s.result.pass
-                ? 'Targets met.'
-                : 'Refine the capsule.'
-            : stop
-              ? stop.name
-              : s.completed || active
-                ? 'On the lab floor.'
-                : 'Build a FUSE capsule.';
+        const ask = $('p-ask');
+        ask.hidden = !stop || reportOpen;
+        if (!ask.hidden) {
+            const id = stop.owner.toLowerCase();
+            ask.firstElementChild.src = portrait(id);
+            text(ask.lastElementChild, 'Ask ' + stop.owner);
+            ask.onclick = () => person(id);
+        }
+        const title = $('p-title');
+        const start = !stop && !active && !s.completed;
+        stage.classList.toggle('p-intro', start);
+        if (start) title.innerHTML = 'Build a FUSE <em>capsule.</em>';
+        else
+            title.textContent = reportOpen
+                ? s.result.pass
+                    ? 'Targets met.'
+                    : 'Refine the capsule.'
+                : stop
+                  ? stop.name
+                  : active
+                    ? active.name
+                    : next.name;
         let copy = goal;
         if (reportOpen) copy = s.result.reason + ' ' + s.result.advice;
         else if (stop)
@@ -225,8 +215,11 @@ export function mount() {
         if (reportOpen) readings.innerHTML = report(s.result);
         primary.disabled = false;
         let action;
-        if (reportOpen) action = s.result.pass ? 'Test another batch' : 'Try another batch';
-        else if (done) action = 'See report';
+        if (reportOpen) {
+            const control = controls.find(c => c.id === s.result.adjust);
+            action = control ? 'Try ' + s.result.value + ' ' + control.unit : 'Test another batch';
+        } else if (done) action = 'See report';
+        else if (start) action = 'Start at the scales';
         else if (!stop || i !== s.completed)
             action = (active ? 'Watch ' : 'Go to ') + next.name.toLowerCase();
         else if (active) {
@@ -270,8 +263,7 @@ export function mount() {
     function tickUI() {
         const stop = selected(),
             job = current(),
-            working = names[s.active],
-            track = $('p-track');
+            working = names[s.active];
         if (!$('p-job').hidden) {
             text(
                 track.firstElementChild,
@@ -293,50 +285,18 @@ export function mount() {
         if (running)
             text(primary.firstElementChild, stop.action + ' · ' + Math.floor(p * 100) + '%');
         primary.style.setProperty('--p-pct', (running ? p * 100 : 0) + '%');
-        const cfg = s.settings;
-        const readings = {
-            grain: (3 * Math.min(1, p * 1.14)).toFixed(2) + ' g',
-            blend: Math.round(cfg.blend * p) + ' s · ' + cfg.blend / 5 + '×',
-            press:
-                p === 1
-                    ? cfg.press + ' MPa peak'
-                    : (running
-                          ? Math.round(
-                                cfg.press *
-                                    Math.min(
-                                        1,
-                                        Math.max(0, Math.min((p - 0.18) * 4, (0.88 - p) * 5))
-                                    )
-                            )
-                          : 0) + ' MPa',
-            heat:
-                p === 1
-                    ? s.sample.temperature.toFixed(1) + ' °C'
-                    : Math.round(21 + (cfg.heat - 21) * Math.min(1, p * 1.1)) + ' °C',
-            stir:
-                s.wet.toFixed(1) +
-                ' s · ' +
-                (s.sample.broken
-                    ? 'Split at ' + s.result.seconds.toFixed(1) + ' s'
-                    : s.wet
-                      ? 'Intact'
-                      : 'Ready'),
-            assay: complete()
-                ? s.result.residue + ' mg'
-                : running
-                  ? 'Scanning · ' + Math.floor(100 * p) + '%'
-                  : s.completed === 5
-                    ? 'Sample ready'
-                    : 'Awaiting sample',
-        };
-        text($('p-sensor'), readings[stop.id]);
+        text($('p-sensor'), sensorReading(s, stop, p));
     }
     function begin(auto) {
         if (!shift.start(auto)) return;
-        radio.say(s.active);
+        radio.say(s.active === 'grain' && s.history.length ? 'retry' : s.active);
         last = performance.now();
         save();
-        render();
+        if (auto && !s.station) go(s.active, false, true);
+        else {
+            followMode(auto && s.station === s.active);
+            render();
+        }
     }
     function finish(id) {
         const r = s.result;
@@ -347,22 +307,32 @@ export function mount() {
               : r.residue <= targets.residue
                 ? 'slow'
                 : 'both';
-        radio.say(complete() ? verdict : id + 'Done');
+        radio.say(complete() ? verdict : id === 'stir' && s.auto ? 'sampleReady' : id + 'Done');
         save();
-        render();
+        if (following && !zoomed && (s.active || s.station !== 'assay'))
+            go(s.active || 'assay', false, true);
+        else render();
+        if (complete() && log.open) refreshBook();
         notice(complete() ? r.reason : names[id].name + ' complete. Next, ' + current().name);
     }
-    function repeat(record) {
+    function repeat(record, suggested = false) {
         if (!shift.repeat(record)) return;
+        const { adjust, value } = record.result;
+        const changed = suggested && adjust && shift.configure(adjust, value);
         save();
-        go(record.result.adjust || 'grain');
+        go(adjust || 'grain');
         notice(
-            'Batch ' + s.run + ' copies batch ' + record.run + '. Change a setting before starting.'
+            'Batch ' +
+                s.run +
+                ' uses batch ' +
+                record.run +
+                (changed ? ' with one new setting.' : ' settings.')
         );
+        if (changed) focus(slider);
     }
     primary.onclick = () => {
         if (complete()) {
-            if (!s.station || s.station === 'assay') repeat(s.history.at(-1));
+            if (!s.station || s.station === 'assay') repeat(s.history.at(-1), true);
             else go('assay');
         } else if (selected() !== current()) go(current().id);
         else begin(false);
@@ -371,6 +341,7 @@ export function mount() {
         if (complete()) openLog();
         else if (s.active) {
             s.auto = !s.auto;
+            followMode(s.auto && selected() === current());
             save();
             render();
         } else begin(true);
@@ -385,49 +356,34 @@ export function mount() {
     };
     slider.onchange = save;
     for (const button of [...nav, ...marks]) button.onclick = () => go(button.dataset.stop);
-    $('p-track').onclick = () => go(current()?.id || 'assay');
+    track.onclick = () => {
+        if (following) followMode(false);
+        else go(current()?.id || 'assay', false, canFollow());
+    };
     $('p-return').onclick = $('p-back').onclick = () => go(null);
     $('p-zoom').onclick = () => {
         zoomed = !zoomed;
+        if (zoomed) followMode(false);
         focusView();
     };
+    function refreshBook() {
+        const previous = document.activeElement?.dataset.person;
+        $('p-pages').innerHTML = bookPages(s, goal);
+        if (previous && who[previous]) {
+            const personBtn = log.querySelector('[data-person="' + previous + '"]');
+            personBtn.focus();
+            personBtn.scrollIntoView({ block: 'nearest' });
+        }
+    }
     function openLog() {
-        const rows = s.history
-            .slice()
-            .reverse()
-            .map(r => {
-                const { settings, run, result } = r;
-                const previous = s.history.find(h => h.run === run - 1);
-                return `<section><div class="p-row"><h3>Batch ${num(run)}</h3><b>${result.pass ? 'Targets met' : 'Revise'}</b></div>
-      <div class="p-results">${report(result)}</div>
-      <p>${controls.map(c => `<span class="${previous && previous.settings[c.id] !== settings[c.id] ? 'diff' : ''}">${c.label} ${settings[c.id]} ${c.unit}</span>`).join(' · ')}</p>
-      <p>${result.advice}</p>
-      ${complete() ? '<button class="p-reuse" data-run="' + run + '">Use these settings ' + icon('arrow') + '</button>' : ''}</section>`;
-            })
-            .join('');
-        $('p-pages').innerHTML = `
-      <section><h3>Screen a prototype</h3><p>${goal}</p>
-      <p>Set up any station in advance. Each operation locks its setting. Run one step yourself or let the team handle the remaining steps while you explore.</p>
-      <p>Drag to look and use WASD, the arrow keys or the thumbstick to move. Select a researcher to hear their advice. Esc returns to the floor.</p></section>
-      <section><h3>On shift</h3>${[
-          ...stations,
-          { id: 'pipette', owner: 'Pipette', name: 'Sample transfer' },
-      ]
-          .map(st => {
-              const id = st.owner.toLowerCase();
-              return `<button class="p-worker" data-person="${id}"><img alt="" src="${portrait(id)}"><span>${who[id][0]}<small>${who[id][1]} · ${st.name}</small></span>${icon('arrow')}</button>`;
-          })
-          .join('')}</section>
-      ${rows || '<section><h3>Batch history</h3><p>Complete a scan to save your first readings here.</p></section>'}
-      <section><h3>About the model</h3><p>This is a simulation. The sample is 3 g of creatine monohydrate. The model tracks material in the square, loose clumps and the dispersed fraction. The square can break apart and still leave clumps.</p>
-      <p>The test clock starts on contact. Dry blending is accelerated. The targets and rates are illustrative. Dispersal alone cannot establish solubility, flavour or product performance.</p>
-      <p>Up to ten reports are kept in this tab. Orange values changed from the previous run. The crew and voices are fictional.</p>
-      <a href="/research-lab?view=bench">Visit the original six-trial bench ↗</a></section>`;
+        refreshBook();
+        floor?.pause(true);
         log.showModal();
         log.scrollTop = 0;
     }
     $('openRecord').onclick = openLog;
     $('p-close').onclick = () => log.close();
+    log.onclose = () => floor?.pause(document.hidden || zoomed);
     log.onclick = e => {
         const personBtn = e.target.closest('[data-person]'),
             reuse = e.target.closest('[data-run]');
@@ -440,6 +396,10 @@ export function mount() {
     };
     document.addEventListener('keydown', e => {
         if (log.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (free && e.code === 'KeyE' && !e.repeat && markers.nearby()) {
+            go(markers.nearby());
+            focus(slider.disabled || $('p-setting').hidden ? $('p-back') : slider);
+        }
         if (e.key === 'Escape') {
             if (zoomed) {
                 zoomed = false;
@@ -489,6 +449,7 @@ export function mount() {
         floor?.move(0, 0);
     };
     const observer = new ResizeObserver(() => {
+        markers.resize();
         drawn = 0;
         flat();
         updateGuide();
@@ -510,10 +471,15 @@ export function mount() {
             }
         }
         radio.update(now);
-        if (
-            !cam.hidden &&
-            (!drawn || now - drawn >= (reduced.matches ? 240 : s.active ? 32 : 66))
-        ) {
+        const steam = s.completed >= 4 && (s.station === 'heat' || s.station === 'stir');
+        const interval = s.active
+            ? reduced.matches
+                ? 240
+                : 32
+            : steam && !reduced.matches
+              ? 66
+              : 450;
+        if (!cam.hidden && !log.open && (!drawn || now - drawn >= interval)) {
             const w = Math.min(
                 3840,
                 Math.round(cam.clientWidth * Math.min(3, devicePixelRatio || 1))
@@ -534,31 +500,84 @@ export function mount() {
     document.addEventListener('visibilitychange', () => {
         last = performance.now();
         if (document.hidden) save();
-        floor?.pause(zoomed || document.hidden);
+        floor?.pause(zoomed || log.open || document.hidden);
     });
+    // A tab can opt out before Three.js, the GPU and the cast are requested.
+    // Switching views preserves the open station, recipe and running clock.
+    const preference = 'fuse.floor';
+    const change = $('p-change-view');
+    function quality() {
+        const live = mode === 'room';
+        $('p-graphics').hidden = mode === 'starting';
+        text(
+            $('p-quality'),
+            live
+                ? 'Walk freely in the live room. Station view uses less power and keeps every experiment available.'
+                : 'Station view uses stills from the room with live instruments. Walking requires WebGL 2.'
+        );
+        text(change, live ? 'Use station view' : 'Enable walking');
+    }
     function fallback() {
         mode = stage.dataset.view = 'flat';
         s.acoustics = null;
         free = false;
         floor?.dispose();
         floor = null;
+        quality();
         render();
     }
-    render();
-    requestAnimationFrame(frame);
-    import('/js/generated/pilot-floor.js')
-        .then(async ({ mountFloor }) => {
-            floor = await mountFloor($('labScene'), {
+    async function enter() {
+        mode = 'starting';
+        quality();
+        const canvas = $('labScene');
+        try {
+            const gl = canvas.getContext('webgl2', {
+                alpha: false,
+                antialias: false,
+                powerPreference: 'high-performance',
+            });
+            if (!gl || gl.isContextLost()) throw new Error('No available GPU');
+            const { mountFloor } = await import('/js/generated/pilot-floor.js');
+            floor = await mountFloor(canvas, {
                 state: s,
-                project,
+                project: markers.project,
                 person,
                 loss: fallback,
                 free: () => go(null, true),
             });
             mode = stage.dataset.view = 'room';
             if (cameraMoved && !free) floor.go(s.station);
-            floor.pause(document.hidden || zoomed);
+            floor.pause(document.hidden || zoomed || log.open);
+            quality();
             render();
-        })
-        .catch(fallback);
+        } catch {
+            fallback();
+            text(
+                $('p-quality'),
+                'Walking is unavailable on this device. The instruments and experiments are still live.'
+            );
+            change.hidden = true;
+        }
+    }
+    change.onclick = () => {
+        const simplify = mode === 'room';
+        try {
+            sessionStorage.setItem(preference, simplify ? 'flat' : 'room');
+        } catch {
+            /* Private tab */
+        }
+        log.close();
+        if (simplify) fallback();
+        else enter();
+    };
+    let choice;
+    try {
+        choice = sessionStorage.getItem(preference);
+    } catch {
+        /* Private tab */
+    }
+    render();
+    requestAnimationFrame(frame);
+    if (choice === 'flat' || (!choice && navigator.connection?.saveData)) fallback();
+    else enter();
 }

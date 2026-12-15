@@ -9,6 +9,7 @@ const destinations = {
     press: [0.55, 1.58, 1.92, 0, 1.57, 0, 38],
     heat: [0.81, 1.6, -2.36, 0.28, 1.47, -4.98, 40],
     stir: [1.59, 1.62, -0.93, 0, 1.43, 0, 34],
+    witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36],
     assay: [3.68, 1.63, -3.67, 5.82, 1.46, -2.57, 38],
 };
 export const pins = {
@@ -124,6 +125,10 @@ function frame(id) {
 export function navigatorFor(team, footstep) {
     let pose = frame(null),
         ride;
+    const scanner = frame('assay'),
+        witness = frame('witness');
+    let atScanner = false,
+        weight = 0;
     let stride = 0,
         footfall = 0,
         amplitude = 0;
@@ -141,6 +146,8 @@ export function navigatorFor(team, footstep) {
     }
     function go(id, instant) {
         const end = frame(id);
+        atScanner = id === 'assay';
+        weight = 0;
         if (instant) {
             ride = null;
             pose = end;
@@ -162,7 +169,7 @@ export function navigatorFor(team, footstep) {
         pose.yaw += yaw;
         pose.pitch = clamp(pose.pitch + pitch, -1.1, 1.21);
     }
-    function move(dt, side, forward, turn, free, reduced) {
+    function move(dt, side, forward, turn, free, reduced, inspection = 0) {
         if (ride) {
             const r = ride;
             r.time += dt;
@@ -187,6 +194,13 @@ export function navigatorFor(team, footstep) {
                 pose = r.end;
                 ride = null;
             }
+        } else if (atScanner && !free && !reduced && (inspection || weight)) {
+            // Shift attention to the actual vial only while Max lifts it.
+            // A visitor moving the camera takes control immediately.
+            weight = lerp(weight, inspection, 1 - Math.exp(-5 * dt));
+            if (weight < 0.001 && !inspection) weight = 0;
+            for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'focus', 'fov'])
+                pose[key] = lerp(scanner[key], witness[key], weight);
         } else if (free) {
             const { x, z } = pose;
             // Keep the same walking speed through frame drops. Resolve each

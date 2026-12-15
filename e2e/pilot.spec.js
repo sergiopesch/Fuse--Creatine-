@@ -76,6 +76,10 @@ test('walk the floor and inspect a different station during a live operation', a
     await expect(page.locator('#p-return')).toBeVisible();
     await page.locator('#p-return').click();
     await page.locator('#p-primary').click();
+    await page.keyboard.press('w');
+    await expect(page.locator('.p-pin.p-reach')).toHaveAttribute('data-stop', 'grain');
+    await page.keyboard.press('e');
+    await expect(main).toHaveAttribute('data-station', 'grain');
     await page.locator('#p-primary').click();
     await page.getByRole('button', { name: 'Temperature', exact: true }).click();
     await expect(main).toHaveAttribute('data-station', 'heat');
@@ -93,6 +97,16 @@ test('walk the floor and inspect a different station during a live operation', a
     await expect(main).toHaveAttribute('data-station', 'heat');
     await expect(main).toHaveAttribute('data-completed', '1');
     await expect(page.locator('#p-slider')).toBeEnabled();
+    await page.locator('#openRecord').click();
+    await page.locator('#p-change-view').click();
+    await expect(main).toHaveAttribute('data-view', 'room', { timeout: 30000 });
+    await expect(main).toHaveAttribute('data-station', 'heat');
+    await page.locator('#openRecord').click();
+    await page.locator('#p-change-view').click();
+    await expect(main).toHaveAttribute('data-view', 'flat');
+    await page.reload();
+    await expect(main).toHaveAttribute('data-view', 'flat');
+    await expect(main).toHaveAttribute('data-completed', '1');
 });
 
 test.describe('touch navigation', () => {
@@ -156,4 +170,52 @@ test('researcher calls have captions and only play sound after opt-in', async ({
     await expect.poll(() => voices.some(url => url.endsWith('/askMira.mp3'))).toBe(true);
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('data saver follows the sample until a visitor branches off and compares a new pressure', async ({
+    page,
+}) => {
+    const requests = [];
+    page.on('request', req => requests.push(req.url()));
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+    });
+    await page.clock.install({ time: new Date('2026-12-15T08:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-15T08:00:02Z'));
+    await page.goto('/research-lab');
+    const stage = page.locator('main');
+    const follow = page.locator('#p-track');
+    await expect(stage).toHaveAttribute('data-view', 'flat');
+    await page.locator('#p-delegate').click();
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await page.clock.fastForward(4500);
+    await expect(stage).toHaveAttribute('data-station', 'blend');
+    await page.keyboard.press('4');
+    await page.clock.fastForward(5000);
+    await expect(stage).toHaveAttribute('data-station', 'heat');
+    await expect(follow).toHaveAttribute('aria-pressed', 'false');
+    await expect(stage).toHaveAttribute('data-job', 'press');
+    await follow.click();
+    await expect(stage).toHaveAttribute('data-station', 'press');
+    await page.clock.fastForward(12000);
+    await expect(stage).toHaveAttribute('data-station', 'stir');
+    await page.clock.fastForward(4000);
+    await expect(page.locator('#p-line')).toContainText('past the time limit');
+    await page.clock.fastForward(20000);
+    await expect(stage).toHaveAttribute('data-station', 'assay');
+    await expect(page.locator('#p-reading')).toContainText('56 mg');
+    await page.getByRole('button', { name: 'Try 45 MPa' }).click();
+    await expect(page.locator('#p-slider')).toHaveValue('45');
+    await page.locator('#p-ask').click();
+    await expect(page.locator('#p-line')).toContainText('ease the pressure');
+    await page.locator('#p-delegate').click();
+    await page.locator('#openRecord').click();
+    await page.clock.fastForward(41000);
+    const book = page.locator('#p-log');
+    await expect(book).toContainText('7 mg less');
+    await expect(book).toContainText('0.5 s faster');
+    expect(
+        requests.some(url => url.includes('pilot-floor.js') || /\.(glb|bin|mp3)$/.test(url))
+    ).toBe(false);
+    expect(requests.some(url => url.includes('/lab/floor/home'))).toBe(true);
 });

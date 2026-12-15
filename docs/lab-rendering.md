@@ -8,6 +8,17 @@ Cold-load `/research-lab`. Check that you can adjust a setting before the team a
 
 Use **Auto-run** and inspect the drop in both views. The jaws release about 447 ms into Mixing. Contact follows at 625 ms, after a simulated 156 mm fall. The close-up uses the ballistic path until contact, then samples the Rust wave and buoyancy solver. Check zero rpm separately from the stirred sample. Only the enlarged instrument should draw while it fills the screen. Compare with the [model notes](pilot-science.md) when changing timing or the mass display.
 
+## Regenerate the station views
+
+The opening image and each of the six empty stations come from the real floor, with separate portrait and landscape cameras. Run the commands below from the repository root with Chromium installed for Playwright. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if using a system binary.
+
+```sh
+npm run graphics
+node scripts/pilot-stills.cjs
+```
+
+The [capture script](../scripts/pilot-stills.cjs) runs the full lighting path in an isolated local page and encodes 14 AVIFs. Verify the normalised home coordinates against [the pin placement](../graphics/pilot-markers.js) after changing the camera or equipment. The fallback uses one crop at a time. Select **Lab book → Room graphics** to switch renderers mid-batch. Data Saver and browsers without WebGL 2 use the matched stills without downloading the 3D cast. Only the live instrument inset represents the batch on a static background.
+
 The original scripted shot sequence is available under `?view=bench`. Its directed room is at `?view=archive`.
 
 ## Start with a Blender reference
