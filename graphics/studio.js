@@ -259,11 +259,15 @@ export async function createStudio(mount, onFailure, retry) {
     mount.append(viewport);
     let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve;
     let edge = 0,
-        region = 0;
+        region = 0,
+        motionEdge = 0;
     function resize(size) {
         // A single buffer covers both shots. No layout read or reallocation
         // while crossing the hero in either direction, including on phones
         // where the browser toolbar can make the viewport change with scroll.
+        // A 390 px close-up only needs a 544 px movement pass. Keep the
+        // full backing store for inspection after the gesture ends.
+        motionEdge = Math.min(736, Math.ceil((size * 1.375) / 32) * 32);
         const ratio = Math.min(2, Math.max(1.25, window.devicePixelRatio));
         const cap = !hardware ? 480 : compact ? 896 : 2048;
         const next = Math.min(cap, Math.ceil((size * ratio) / 32) * 32);
@@ -303,7 +307,7 @@ export async function createStudio(mount, onFailure, retry) {
             lastDissolve = lastSink = 1;
             return true;
         }
-        const cap = hardware ? (busy ? 384 : 736) : 352;
+        const cap = hardware ? (busy ? 384 : motionEdge) : 352;
         const size = moving ? Math.min(edge, cap) : edge;
         if (
             size === region &&

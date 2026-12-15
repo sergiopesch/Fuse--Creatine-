@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Keep a clear view of the working bench on phones
+
+Keep a single live view in the compact lab. Auto-run follows the transfer to the mixing vessel. Visitors can open the instrument, ask a question or take over. Subtitles follow sound, requested answers and results. The static fallback needs the visible instrument for feedback. Match the portrait and landscape stills to the same cameras as the room.
+
+Fit the rear hairline and neck together. Recover each lock’s direction from the exported mesh and resolve eye reflections in the portrait shader. The existing crew decoder supports Meshopt colour filtering, leaving room for the extra contours without changing the model transfer budget. Confirm the raw and packed exports both blink, speak, reach and keep contact with the controls.
+
 ## 2026-12-15 | Keep text in step with native scrolling
 
 Use the browser’s view timelines for chapter text where available. Keep the same translation curves in JavaScript for older browsers. Render the moving block into a smaller viewport inside a fixed buffer. Move the coffee canvas across shots without reallocating its colour buffer. Sample actual animation frames to manage quality, since a slow wheel can also produce widely spaced events.

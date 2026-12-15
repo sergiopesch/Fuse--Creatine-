@@ -273,6 +273,9 @@ h1 span,
         --arrival: -0.44;
         --departure: 1.24;
     }
+    .native-copy.moving .science-head {
+        --departure: 0.96;
+    }
 }
 @keyframes chapter-travel {
     entry 0% {
@@ -1462,6 +1465,27 @@ h1 span,
     }
     .tracking .lab-entry .lead {
         margin-block: 1em;
+    }
+}
+/* The address bar can retract during a swipe. Cover the largest viewport
+   from the start, and leave room for the bars when they come back. Keep
+   text and the block sized against the smaller, stable reading area. */
+@media (max-width: 820px) and (orientation: portrait) {
+    @supports (height: 100lvh) {
+        #journey.moving {
+            --scene: max(540px, 100lvh);
+        }
+        .moving .flight {
+            top: calc(66% - (100lvh - 100svh) * 0.4);
+        }
+        .moving #product {
+            padding-bottom: max(3svh, 100lvh - 100svh);
+        }
+        .tracking .questions article,
+        .tracking .questions article:last-child,
+        .tracking .lab-entry {
+            padding-bottom: max(12svh, 82px, 100lvh - 100svh + 24px);
+        }
     }
 }
 /* Compact screens need a clear path below the fixed header, including

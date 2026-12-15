@@ -22,7 +22,7 @@ const walkKeys = new Set([
 ]);
 
 // The tablet leaves the jaws less than half a second into mixing. Start
-// crossing the aisle during the last 800 ms of the pour, keeping the
+// crossing the aisle during the last second of the pour, keeping the
 // instrument and batch clock at the coffee station until the handoff.
 export function followPour(nav) {
     let leading = false;
@@ -34,7 +34,7 @@ export function followPour(nav) {
                 state.auto &&
                 state.station === 'heat' &&
                 state.active === 'heat' &&
-                state.phase >= 0.8;
+                state.phase >= 0.75;
             if (lead === leading) return;
             leading = lead;
             nav.go(lead ? 'stir' : state.station, reduced);

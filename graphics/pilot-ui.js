@@ -109,7 +109,7 @@ export function setup() {
     header.insertAdjacentHTML(
         'beforeend',
         button('wideView', 'Full screen', 'expand') +
-            '<button class="p-book" id="openRecord" aria-haspopup="dialog">' +
+            '<button class="p-book" id="openRecord" aria-label="Lab book" aria-haspopup="dialog">' +
             icon('book') +
             '<span>Lab book</span></button>'
     );
@@ -119,6 +119,7 @@ export function setup() {
  <div id="p-marks">${stations.map(s => `<button class="p-pin" data-stop="${s.id}" aria-label="Visit ${s.name.toLowerCase()}" tabindex="-1"><i></i><span>${s.name}</span></button>`).join('')}</div>
  <div class="p-shading" aria-hidden="true"></div>
  <div id="p-guide" class="p-guide"></div>
+ <div class="p-dock">
  <div class="p-dashboard" id="p-panel">
     <div id="p-eyebrow"><i></i> <span id="p-batch"></span> <span id="p-section"></span><button id="p-ask" hidden><img alt=""><span></span></button></div>
     <div class="p-row"><h2 id="p-title"></h2>${button('p-back', 'Return to lab floor', 'close')}</div>
@@ -140,6 +141,7 @@ export function setup() {
  </div>
  <div id="p-speech" role="status" hidden>
     <img alt="" id="p-face"><div><b id="p-speaker"></b><span id="p-line"></span></div>
+ </div>
  </div>
  <div id="p-stick" aria-hidden="true"><i></i></div>
  <button id="p-return" hidden>${icon('home')} Lab floor</button>

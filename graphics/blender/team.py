@@ -354,40 +354,58 @@ def arm(root, name, side, suffix, width, trim):
             height = exp(-((v.z-1.327)/.061)**2) + exp(-((v.z-.919)/.058)**2)
             bias = height*sin(96*v.z+36*v.x*side+14*v.y)
             v.z += .007*bias
-            v.x += side*.0032*bias
-            occlusion = 1 - .17*roll*(1+sin(t)) + .052*bias
+            v.x += side*.0023*bias
+            # The cutting line tucks under the deltoid. The deepest
+            # part of this compressed fold faces the chest.
+            x = side*v.x / width
+            pinch = v.z-1.32 - .63*(x-.18) + .30*v.y
+            fold = exp(-(pinch/.021)**2) - .64*exp(-((pinch-.029)/.023)**2)
+            fold *= min(1, max(0, (.251-x)/.058)) * min(1, abs(v.y)/.044)
+            # Cotton draws back from the bend to the biceps at an angle.
+            tension = v.z - 1.204 - .51 * v.y - .56 * (x-.223)
+            twist = exp(-(tension/.023)**2) - .7*exp(-((tension+.026)/.02)**2)
+            twist *= min(1,max(0,(x-.170)/.085))
+            v.y -= (.009*fold + .004*twist)*(1 if v.y>0 else -1)
+            v.x -= side*(.003*fold + .003*twist)
+            # The deltoid drops away from the neck along the outside
+            # of the shoulder. Seat the sleeve under the yoke at this seam.
+            slope = min(1, max(0, (v.z-1.372)/.086))
+            v.z -= .010*slope*min(1, max(0, (x-.13)/.076))
+            shadow = exp(-((v.z-1.368)/.085)**2-((x-.153)/.025)**2)
+            occlusion = 1 - .17*roll*(1+sin(t)) + .052*bias - .15*fold - .19*shadow - .09*twist
             shade = round(part.colors[i][0]*occlusion*18)/18
             part.colors[i] = (shade, shade+.016, shade+.026,1)
 
     # The cuff to sleeve cap is one uninterrupted surface. In the browser
     # the centre rows rotate around a half-angle joint inside the elbow.
     cloth(sleeve, [
-        (.861,.263,-.099,.037,.041), (.875,.263,-.094,.044,.048),
+        (.866,.263,-.099,.037,.041), (.878,.263,-.094,.044,.048),
         (.890,.261,-.088,.047,.051), (.906,.261,-.081,.045,.050),
         (.923,.259,-.077,.050,.053), (.949,.258,-.068,.048,.051),
         (.998,.254,-.048,.051,.056), (1.036,.250,-.032,.053,.059),
         (1.067,.247,-.018,.054,.058), (1.09,.245,-.010,.055,.061),
         (1.105,.243,-.003,.053,.060), (1.12,.241,.001,.055,.063),
         (1.136,.236,.002,.056,.062), (1.153,.232,.002,.054,.061),
-        (1.178,.226,.002,.055,.060), (1.207,.223,.001,.056,.063),
-        (1.246,.217,.002,.057,.067), (1.275,.209,.003,.056,.066),
-        (1.304,.201,.004,.058,.069), (1.345,.192,.003,.061,.073),
-        (1.373,.185,.000,.064,.073), (1.399,.178,-.003,.065,.071),
-        (1.418,.172,-.005,.064,.067), (1.435,.164,-.006,.058,.062),
-        (1.449,.152,-.006,.047,.051), (1.46,.137,-.006,.039,.044),
-        (1.468,.117,-.006,.023,.03)], 16)
+        (1.178,.226,.002,.055,.060), (1.207,.223,.002,.056,.064),
+        (1.246,.217,.005,.058,.068), (1.275,.209,.006,.057,.069),
+        (1.304,.201,.007,.056,.067), (1.345,.191,.006,.059,.069),
+        (1.373,.185,.004,.061,.070), (1.399,.178,.002,.062,.071),
+        (1.418,.171,.000,.063,.069), (1.435,.164,-.002,.059,.064),
+        (1.449,.157,-.003,.053,.056), (1.46,.146,-.005,.043,.046),
+        (1.468,.126,-.006,.026,.034)], 16)
     # Flat-felled seam. A turn under the back of the arm catches rim light.
-    edge = [sleeve.verts[i*16 + (6 if side>0 else 10)] for i in range(2,23)]
-    sleeve.cord(edge,.0017,SEAM,4)
+    edge = [sleeve.verts[i*16 + (6 if side>0 else 10)] for i in range(1,26)]
+    sleeve.cord(edge,.0017,SEAM,3)
     # Preserve the wrist socket. The sleeve must hit the cuff in every pose.
     fit_garment(name, width, [v for v in sleeve.verts if v.z>1.23])
     upper = node(name+'_arm'+suffix, root, (shoulder, -.01, 1.428))
     sleeve.build(name+'_sleeve'+suffix, upper, (shoulder, -.01, 1.428))
     fore = Part()
     # Rib-knit cuffs hold the fabric in, with the nitrile drawn over the hem.
-    fore.loft([(.846,wrist,-.105,.034,.039),(.858,wrist,-.102,.036,.041),
-               (.873,wrist,-.097,.039,.043),(.879,wrist,-.094,.038,.044)],SEAM,14)
-    fore.loft([(.869,wrist,-.099,.040,.044), (.873,wrist,-.098,.039,.044)],trim,14)
+    fore.loft([(.846,wrist,-.105,.034,.040),(.858,wrist,-.102,.036,.043),
+               (.877,wrist,-.095,.039,.044)],SEAM,14)
+    # Keep the trim clear of the gathered hem even on the largest sleeve.
+    fore.loft([(.854,wrist,-.103,.037,.044), (.858,wrist,-.102,.038,.045)],trim,14)
     start = len(fore.verts)
     glove(fore, name, side, wrist, elbow, 0)
     lower = fore.build(name+'_forearm'+suffix, upper, (elbow, .0, 1.12))
@@ -416,9 +434,9 @@ def coat(root, name, width, skin, trim):
         (1.115,.170,.120,.003), (1.133,.167,.116,.002), (1.162,.171,.121,.002),
         (1.198,.172,.124,.000), (1.247,.174,.126,-.003),
         (1.290,.173,.130,-.007), (1.323,.170,.131,-.009),
-        (1.363,.169,.129,-.009), (1.403,.167,.118,-.006),
-        (1.438,.164,.102,-.003), (1.456,.141,.088,.000),
-        (1.471,.118,.079,.001), (1.483,.091,.071,.002),
+        (1.363,.164,.129,-.009), (1.403,.165,.118,-.006),
+        (1.438,.164,.104,-.003), (1.456,.154,.093,.000),
+        (1.471,.131,.081,.001), (1.483,.100,.071,.002),
         (1.496,.067,.058,.002)]
     fit = {'mira':.089, 'ava':.055, 'nina':.076, 'max':.038,
            'theo':.012, 'jules':.023}[name]
@@ -443,6 +461,19 @@ def coat(root, name, width, skin, trim):
             # Cast shade of the lapels, placket and inset pocket rims.
             tone -= .15*exp(-((abs(x)-(.041+.36*(z-1.308)))/.021)**2-((z-1.378)/.098)**2)
             tone -= .109*exp(-((abs(x)-.101)/.044)**2-((z-1.252)/.061)**2)
+        elif y>0:
+            # The coat bridges two shoulder blades. Leave a shallow
+            # channel at the spine and carry the cloth diagonally down
+            # from each armhole towards the lower ribs.
+            u = abs(x)/width
+            scapula = exp(-((u-.094)/.047)**2-((z-1.356)/.094)**2)
+            channel = exp(-(u/.037)**2-((z-1.33)/.179)**2)
+            tension = z-1.28-.9*(u-.109)
+            wrinkle = (exp(-(tension/.022)**2)-.78*exp(-((tension-.036)/.03)**2))
+            wrinkle *= exp(-((u-.115)/.047)**2)
+            collar = exp(-((z-1.472+.42*u)/.019)**2-(u/.088)**4)
+            v.y += min(1,y/.059)*(.011*scapula-.006*channel-.007*wrinkle-.003*collar)
+            tone += .036*scapula-.066*channel-.105*wrinkle-.21*collar
         shade = round(cotton*tone*24)/24
         body.colors[i] = (shade,shade+.016,shade+.026,1)
 
@@ -486,49 +517,79 @@ def coat(root, name, width, skin, trim):
     strip([[surface(x,z,h) for x,h in [(-.016,.002),(.011,.004),(.014,.001)]]
            for z in hem], WHITE)
     body.cord([surface(.014,z,.003) for z in hem],.0016,EDGE,4)
-    body.cord([surface(0,z,.002,True) for z, *_ in profile],.0014,SEAM,4)
+    # End the centre seam under a curved back yoke. A turned hem
+    # follows the actual fitted cotton instead of floating over it.
+    body.cord([surface(0,z,.002,True) for z, *_ in profile if z<=1.363],.0014,SEAM,4)
+    yoke = [(u,1.363+.036*(u/.158)**2) for u in
+            (-.158,-.148,-.135,-.115,-.09,-.063,-.032,0,.032,.063,.09,.115,.135,.148,.158)]
+    shadow = len(body.verts)
+    strip([[surface(u,z+dz,h,True) for u,z in yoke] for dz,h in
+           [(-.002,.002),(.000,.004),(.006,.002)]],WHITE,True)
+    body.colors[shadow:shadow+len(yoke)] = [color(EDGE)]*len(yoke)
     for z in (.89,.998,1.115,1.198):
         body.oval(surface(.002,z,.005),(.0055,.002,.0055),ALLOY,n=6,m=4)
 
-    # The sternocleidomastoid ridges converge at the clavicles. The nape
-    # narrows into the skull, so the back stays covered as the jaw turns.
+    # The throat passes behind the jaw while the splenius muscles fan
+    # outward to the mastoid, just below each ear. Continue the nape
+    # *inside* the occiput so head turns never expose a flat end cap.
     neck_start = len(body.verts)
     body.loft([(1.420,0,-.010,.075*width,.072), (1.469,0,-.006,.058*width,.060),
-               (1.485,0,-.007,.054*width,.056), (1.496,0,-.007,.052*width,.053),
-               (1.505,0,-.008,.051*width,.052), (1.515,0,-.009,.050*width,.052),
-               (1.525,0,-.010,.050*width,.053), (1.535,0,-.011,.049*width,.051),
-               (1.544,0,-.014,.048*width,.050), (1.565,0,-.021,.046*width,.049),
-               (1.583,0,-.026,.039*width,.043), (1.600,0,-.027,.023*width,.032)],
-               skin, 20)
+               (1.485,0,-.005,.055*width,.057), (1.496,0,-.005,.052*width,.055),
+               (1.505,0,-.005,.051*width,.054), (1.515,0,-.005,.050*width,.053),
+               (1.525,0,-.006,.050*width,.053), (1.535,0,-.007,.050*width,.053),
+               (1.545,0,-.008,.051*width,.054), (1.557,0,-.009,.052*width,.056),
+               (1.568,0,-.011,.053*width,.057), (1.583,0,-.015,.052*width,.055),
+               (1.602,0,-.019,.043*width,.045), (1.618,0,-.020,.026*width,.030)],
+               skin, 24)
     neck_end = len(body.verts)
-    # Bake the beard shadow and colour of the actual portrait at the throat.
-    # Skin the upper neck into the head pivot below the jaw.
     photo = bpy.data.images.load(str(DEST.parent/'portraits'/(name+'.webp')),check_existing=True)
     pixels = photo.pixels[:]
     cx,top,span = {'jules':(226,286,61), 'mira':(225,305,37),
                    'ava':(218,305,49), 'nina':(224,290,46),
                    'theo':(223,307,54), 'max':(222,287,52)}[name]
 
+    # The photograph shows the beard and the shadow under the chin.
+    # Keep those at the throat only. The back uses the same samples
+    # as the temple shader, drawn from both sides to remove key lighting.
+    patches = [4*(412*(411-y)+x) for y in range(191,208)
+               for centre in (164,272) for x in range(centre-8,centre+9)]
+    complexion = [(sum(pixels[j+k]**2.2 for j in patches)/len(patches))**(.91/2.2)
+                  for k in range(3)]
     for i in range(neck_start,neck_end):
         v = body.verts[i]
         x,y,z = v
-        front = min(1,max(0,-y/.058))
+        front = min(1,max(0,(-y-.011)/.047))
+        front = front*front*(3-2*front)
+        rear = min(1,max(0,(y+.009)/.049))
         tendon = front*exp(-((abs(x)-.011-.38*(z-1.467))/.011)**2)
-        v.y -= .003*tendon
+        muscle = rear*exp(-((abs(x)-.015-.16*(z-1.50))/.016)**2)
+        v.y += .0035*muscle - .003*tendon
+        # Roll into the mastoid behind the jaw, keeping the centre of
+        # the throat narrower than the sternocleidomastoid on each side.
+        flank = max(0,1-abs(y+.013)/.043)
+        v.x *= 1 + flank*(.092*exp(-((z-1.578)/.028)**2)-.051*exp(-((z-1.532)/.030)**2))
         height = min(1,max(0,(1.527-z)/.058))
         px = round(cx+span*x/(.059*width))
         py = round(top+4+height*span-6*abs(x)/.059)
         samples = [(412*(411-py+dy)+px+dx)*4 for dx,dy in ((2,-2),(-2,-2),(0,0),(2,2),(-2,2))]
         rgb = [sum(pixels[j+k] for j in samples)/len(samples) for k in range(3)]
-        # Jaw casts a soft band over the larynx. Collar occlusion starts
-        # higher at the nape. A small lift catches the two neck tendons.
-        shade = 1.03-.27*exp(-((z-1.534)/.022)**2) + .085*tendon
-        shade -= .16*exp(-((z-1.494+.022*front)/.012)**2)
-        body.colors[i] = tuple(c*shade for c in rgb)+(1,)
+        shade = .885 + .10*front + .017*muscle - .035*rear*exp(-(x/.009)**2)
+        shade += front*(.085*tendon-.20*exp(-((z-1.534)/.022)**2))
+        shade -= .18*exp(-((z-1.496-.011*rear+.024*front)/.010)**2)
+        # Soft occlusion from the mandible and the hair above the nape.
+        shade -= (.13+.092*rear)*min(1,max(0,(z-1.531)/.04))
+        body.colors[i] = tuple(min(1, (c+(f-c)*front)*shade) for c,f in zip(complexion,rgb))+(1,)
 
     # Standing shirt collar rolled inside a white, softly pressed lapel.
+    shirt = len(body.verts)
     body.loft([(1.469,0,-.005,.081*width,.084), (1.486,0,-.004,.073*width,.074),
                (1.498,0,-.006,.067*width,.071), (1.500,0,-.006,.058*width,.061)],shirt_tint,16)
+    # Tuck the shirt under the stand at the back. The tighter radius
+    # prevents the dark lower layer breaking through a raised collar.
+    for v in body.verts[shirt:]:
+        rear = min(1,max(0,(v.y+.031)/.047))
+        v.y -= rear * .015
+        v.x *= 1-.117*rear
     opening = [(1.247,.003), (1.290,.016), (1.323,.026), (1.363,.037),
                (1.403,.045), (1.438,.051), (1.456,.054), (1.471,.056),
                (1.483,.057), (1.496,.061)]
@@ -551,8 +612,8 @@ def coat(root, name, width, skin, trim):
             edges.append([front(w,z,.009),front(.74*w+.26*outer,z,.014),
                           front(outer,z,.008),front(outer,z,.001)])
         strip(edges, SNOW, side<0)
-        body.cord([row[2] for row in edges], .0015,SEAM,5)
-        body.cord([row[0] for row in edges], .002,SNOW,5)
+        body.cord([row[2] for row in edges], .0015,SEAM,4)
+        body.cord([row[0] for row in edges], .002,SNOW,4)
 
         # Fold the two collar leaves around the neckline. A taller stand
         # against the nape softens the transition into the hairline.
@@ -563,9 +624,11 @@ def coat(root, name, width, skin, trim):
             x = side*width*.07*sin(a)
             z = 1.491+.011*(1-cos(a))
             dent = exp(-((a-.76)/.43)**2)
-            gather.append([(x*1.18,y*1.27-.017, z-.029),
-                           (x*1.09,y*1.05-.012, z+.002*dent),
-                           (x*.96,y-.008,z-.002)])
+            nape = max(0,-cos(a))
+            gather.append([(x*1.26,y*1.24-.017+.018*nape, z-.032),
+                           (x*1.32,y*1.27-.017+.022*nape, z-.029),
+                           (x*1.10,y*1.05-.012+.008*nape, z+.002*dent),
+                           (x*.95,y-.008,z-.002)])
         strip(gather,WHITE,side>0)
 
         # Angled welt pockets.
@@ -698,17 +761,37 @@ def hairstyle(skull, name):
     hull = BVHTree.FromPolygons([v.co+pivot for v in skull.data.vertices],
                                 [p.vertices[:] for p in skull.data.polygons])
 
+    # Inclination in radians, measured down from the vertex of the skull.
+    # Clear the upper ear, then vary the cut across the mastoid and nape.
+    # The close crops follow the skull further up than the two updos.
+    nape, temple, taper, pull, taper_volume = {
+        'theo':  (2.51, 1.85, .59, 0, .20),
+        'max':   (2.45, 1.76, .56, 0, .14),
+        'jules': (2.60, 1.82, .28, 0, .76),
+        'nina':  (2.47, 1.75, .31, 0, .46),
+        'mira':  (2.48, 1.78, .45, .82, .32),
+        'ava':   (2.42, 1.85, .43, .67, .43),
+    }[name]
+
+    # Width, depth and height follow the neck into the occiput. The
+    # cranium alone turns under the jaw above the real hairline.
+    _,_,neck,skin,*_ = next(row for row in PEOPLE if row[0]==name)
+    line = [(1.70,.081,.006,1.641),(1.89,.079,.014,1.611),
+            (2.13,.058,.018,1.586),(2.40,.045,.031,1.569),
+            (2.72,.030,.043,1.556),(pi,.0,.047,1.56)]
+
     def scalp(a, t, offset=0):
-        # Grow up from the temples toward the part, clearing the helix.
         front = max(0,cos(a))
+        rear = max(0,-cos(a))
         angle = abs((a+pi)%(2*pi)-pi)
         edge = interpolate(angle,[(0,.94),(.42,.97),(.78,1.09),(.98,1.33),
-                                  (1.14,1.54),(1.24,1.71),(1.35,1.52),
-                                  (1.51,1.46),(1.83,1.61),(2.16,2.12),
-                                  (2.59,2.27),(pi,2.33)])
+                                  (1.14,1.54),(1.18,temple),(1.31,1.54),
+                                  (1.48,1.46),(1.72,1.62),(1.86,1.97),
+                                  (2.23,nape-.24),(2.68,nape),(pi,nape-.035)])
         fall = sin(a)-sin(part)
         ridge = exp(-(fall/.16)**2)*front
         edge += fringe*front-.057*ridge+.021*sin(10*a+.7)+.017*cos(13*a+part)
+        edge += rear*(.029*cos(17*a+freq)+.016*sin(25*a+part))
         if long or wave:
             edge += .14*front*exp(-((fall+.76)/.47)**2)
         if name=='max':
@@ -716,33 +799,90 @@ def hairstyle(skull, name):
         b = (1-t)*edge + t*.035
         a += (sweep-.4*fall)*sin(pi*t)*(.27+.64*front)
         turn = (.051*sin(5*a+7*t)+.035*cos(11*a-9*t))*sin(t*pi)
-        a += turn if not tied else turn*.4
+        a += turn*(.34 if tied else .72)
         curl = .35*sin(12*a+freq*t)+.21*cos(7*a-1.6*freq*t)+.12*cos(21*a-9*t)
-        root = max(0,1-t)**7
         w = .18 if not freq else .75
-        d = volume*(1-.67*root+w*curl-.35*ridge) + .0022*sin(a*15-t*8)
+        d = volume*(1-.67*max(0,1-t)**7+w*curl-.35*ridge) + .0022*sin(a*15-t*8)
         bulk = .009*front*exp(-((fall+.6)/.71)**2)*sin(pi*t)
         if tied:
             bulk *= .36
-        width = .099 + d - .004*root
+        width = .098 + d + .004*sin(a)**2
         depth = .108 + d + .016*front + bulk
-        height = .132 + d + bulk
+        height = .127 + d + bulk
         if name=='theo':
             width += .002
             height += .003
+            width += .009*front*exp(-((t-.49)/.31)**2)
+            height += .006*front*exp(-((fall+.42)/.75)**2)
+        if name=='max':
+            height += .006*front*exp(-((fall-.38)/.53)**2)
         if wave:
-            width += .011
-            height += .009
-        v = Vector((width*sin(b)*sin(a),-depth*sin(b)*cos(a),
-                    height*cos(b)+.002*front*sin(t*pi)))
+            dimple = .008*cos(12*a+freq*t)*sin(t*pi)
+            width += dimple+.011
+            height += dimple+.009
+        # Tilt the meridians towards the actual gathering point so the
+        # comb flows backwards over the crown and up into the band.
+        tilt = pull*t*(.62+.38*t)
+        y,z = -sin(b)*cos(a), cos(b)
+        v = Vector((width*sin(b)*sin(a), depth*(y*cos(tilt)+z*sin(tilt)),
+                    height*(z*cos(tilt)-y*sin(tilt))+.002*front*sin(t*pi)))
         direction = v.normalized()
-        if t<.57:
-            skin, _, _, depth = hull.ray_cast(cranium,direction)
-            if skin is not None:
-                reach = min(1,max(0,(t+.005)/.17))
-                span = max(depth+.001,v.length)
-                v = direction*(depth+(span-depth)*reach+.0016)
+        _, _, _, dist = hull.ray_cast(cranium,direction)
+        if dist is not None:
+            # Taper against the occiput. Keep flyaway ends close to
+            # the roots, especially behind the ears.
+            span = max(.002, v.length-dist)
+            rear_fit = max(0,min(1,(angle-1.64)*2.4))
+            reach = min(1,max(0,t/(.20+rear_fit*(taper-.20))))
+            reach = reach*reach*(3-2*reach)
+            clip = rear_fit*(1-taper_volume)*(1-min(1,max(0,t/.38))**2)
+            v = direction*(dist+.0017+span*reach*(1-clip))
+            if rear_fit and t<.38 and not long:
+                x,y,z = (interpolate(angle, [(q[0],q[i]) for q in line]) for i in (1,2,3))
+                x *= 1 if sin(a)>0 else -1
+                x *= 1+(neck-1)*.67
+                z += .0045*sin(a*7+part)+.0024*sin(a*24)+.08*(2.46-nape)
+                if name=='theo':
+                    z += .005*rear-.005*sin(a)**2
+                if tied:
+                    z += .010*(1-rear)+.005
+                    x *= .93
+                if wave:
+                    z -= .008*cos(4*a+1)
+                if name=='max':
+                    z += .005*rear
+                # Extend the short fibres down the nape. The upper edge
+                # rolls back over the mastoid before it clears the ear.
+                base = Vector((x,y,z))-cranium
+                goal = Vector((x*1.41,y*1.88+.01,1.626 if tied else 1.666))-cranium
+                u = t/.38
+                arc = base.lerp(goal,u)
+                arc.y += (.006 if tied else .005)*sin(pi*u)
+                v = v.lerp(arc,rear_fit*(1-u**3))
+            if rear_fit and not long:
+                # Tether short locks to a continuous arc between the
+                # nape and the widest point of the head in profile.
+                y_max = .052+.61*max(0,v.z+.095)-4.25*v.x*v.x
+                v.y -= rear_fit*max(0,v.y-y_max)
+            if t>0:
+                # The last few millimetres of curvature around the crown
+                # and between the ears can cut a coarse chord into skin.
+                ray = v.normalized()
+                _,_,_,depth = hull.ray_cast(cranium,ray)
+                clearance = .0008+min(.0045,t*.025)
+                if depth is not None and v.length<depth+clearance:
+                    v = ray*(depth+clearance)
+            offset *= .55+.45*reach
         return cranium+v+direction*offset
+
+    # Store a mirrored cross-lock coordinate in the blue tint. At load
+    # time lab-hair.js recovers the growth direction from these edges.
+    # This avoids a second UV set and a separate flow texture per person.
+    comb = []
+    def comb_rows(count, columns):
+        for _ in range(count):
+            for i in range(columns):
+                comb.append(abs((i%4)-2)*.5)
 
     def patch(rows, tint):
         # Open ribbons share normals across their length. Running the strip
@@ -770,20 +910,26 @@ def hairstyle(skull, name):
             rows.append([p-strip,p+strip])
             uv.extend(swatch(u+x*half,t*end,lit) for x in (-1,1))
         patch(rows, 'f5f3f1')
+        side = min(.49,width*47)
+        comb.extend([.5-side,.5+side]*len(rows))
 
-    n = 48
+    n = 52
     front_uv = {}
     rows = []
-    for t in (0,.039,.082,.20,.31,.43,.57,.73,.86,.96,1):
+    for t in (0,.023,.06,.108,.20,.28,.36,.45,.57,.73,.86,.96,1):
         row = []
         for i in range(n):
             a = 2*pi*i/n
             if t <= .57 and abs((a+pi)%(2*pi)-pi) < 1.10:
                 front_uv[len(uv)] = root_map((a+pi)%(2*pi)-pi,t)
-            row.append(scalp(a,t,-.0035 if t==0 else 0))
+            row.append(scalp(a,t,-.007 if t==0 else 0))
             uv.append(swatch(.5+.49*sin(5*a+.25),t))
         rows.append(row)
     surface.rings(rows,'f7f5ef')
+    comb_rows(len(rows),n)
+    # The jaw and the neck are the underside of this volume. Never
+    # triangulate a flat cap across the temples or behind an ear.
+    surface.faces.pop(-2)
     # Reduce the amber key baked into the portraits at the left temple.
     # The room lights will pick it up again as the subject turns.
     for i in front_uv:
@@ -793,27 +939,41 @@ def hairstyle(skull, name):
             spill = .6+.4*spill
         r = 1-.46*spill
         surface.colors[i] = (r,1-.34*spill,1-.18*spill,1)
+    # On the cropped styles, extend the stubble higher towards the
+    # occiput. Red tracks coverage, green carries the skin value.
+    tone = .74+.22*int(skin[:2],16)/255
+    for j in range(7):
+        for i in range(n):
+            a = i*2*pi/n
+            coverage = max(0, min(1,(-cos(a)+.34)*3))
+            if coverage:
+                depth = (4.8 if name in ('max','theo') else 3.25) + .25*sin(17*a)
+                amount = max(0,1-(j/depth)**1.22)
+                # Corrugation along the edge prevents a uniform fade.
+                amount *= .93+.055*cos(14*a+freq)
+                r = .95-.89*coverage*amount
+                surface.colors[j*n+i] = (r,tone,.9,1)
     # Project onto the nearest segment for a continuous, soft contact
     # shadow between roots, even on the sparsely sampled forehead.
     root = [v-pivot for v in rows[1]]
     segments = [(root[i-1], v-root[i-1]) for i,v in enumerate(root)]
     colors = skull.data.color_attributes['Palette'].data
     for i,v in enumerate(skull.data.vertices):
-        if v.co.z < .083:
+        if v.co.z < -.002:
             continue
         d2 = .0016
         for pt,axis in segments:
             delta = v.co-pt
             u = min(1,max(0,delta.dot(axis)/axis.length_squared))
             d2 = min(d2,(delta-u*axis).length_squared)
-        scale = 1-.48*exp(-d2/.00053)
+        scale = 1-.58*exp(-d2/.00038)
         r,g,b,a = colors[i].color
         colors[i].color = (r*scale,g*scale,b*scale,a)
 
     # Offset the ends below the scalp so neighbouring cards emerge at
     # different heights. Give the individual hairs a longer free tip.
-    for k in range(40):
-        a = k*2*pi/40 + rng.uniform(-.042,.042)
+    for k in range(29):
+        a = k*2*pi/29 + rng.uniform(-.042,.042)
         length = rng.uniform(.45,1.02)
         width = rng.uniform(.002,.005)
         pts = []
@@ -821,53 +981,76 @@ def hairstyle(skull, name):
             t = i/8
             drift = (.074*sin(t*6+.93*k)+.079*t)*sin(pi*t)
             h = .003*sin(t*pi)-.008*(2*t-1)**6
-            pts.append(scalp(a+drift,t*length,h))
+            q = t*length
+            if cos(a)<-.23 and not long:
+                q += .235*(1-t)
+            pts.append(scalp(a+drift,q,h))
         card(pts,width*(.5 if cos(a)>.51 else 1),lit=(k%4==0))
 
+    # Nape wisps soften the outline behind the ears. Their taper is
+    # geometric, so they write depth like the rest of the undercoat.
+    if not long:
+        wisps = 48 if name in ('max','theo') else 35
+        for j in range(wisps):
+            a = 1.82+(2*pi-3.64)*(j+rng.random())/wisps
+            drift = rng.uniform(-.095,.095)+.054*sin(3*a+part)
+            low = rng.uniform(-.045,-.009)
+            pts = []
+            for u in (0,.19,.48,.77,1):
+                q = low+(.16-low)*u
+                h = -.0018 if u==0 else .004*sin(pi*u)
+                pts.append(scalp(a+drift*(1-u),q,h))
+            card(pts,rng.uniform(.00024,.00056),base=.015)
     bun_start = len(surface.verts)
     if tied:
         # Gather the swept hair behind the occiput. The chignon sits low
         # enough to expose Mira's crown. Ava's curls lift clear of the band.
-        center = Vector((-.007,.073,1.775) if puff else (.004,.1,1.754))
-        radii = Vector((.096,.082,.076) if puff else (.061,.054,.054))
+        center = Vector((-.007,.073,1.775) if puff else (.004,.106,1.735))
+        radii = Vector((.096,.082,.076) if puff else (.061,.048,.049))
         def coil(a, b, r):
-            size = 1+.034*sin(8*a+b*4)+.021*sin(7*b-5*a)+.019*sin(9*b+13*a)
+            # The pinched centre of the chignon exposes its winding.
+            # Tighter coils push unevenly against the puff silhouette.
+            a += (.2 if puff else .53)*sin(1.37*b)
+            size = 1+.067*sin(8*a+b*4)+.046*sin(7*b-5*a)+.033*sin(9*b+13*a)
+            if not puff:
+                size -= .32*max(0,-cos(a)*cos(b))**17
             return center+r*size*radii*Vector((sin(a)*cos(b),-cos(a)*cos(b),sin(b)))
         rows = []
         for j in range(10):
             b = (j/9-.5)*2.95
             row = []
-            for i in range(22):
-                a = 2*pi*i/22
+            for i in range(28):
+                a = 2*pi*i/28
                 row.append(coil(a,b,1))
                 uv.append(swatch(.5+.47*sin(4*a+b),.04+.101*j))
             rows.append(row)
         surface.rings(rows,'ece9e4')
-        for j in range(36 if puff else 10):
+        comb_rows(len(rows),28)
+        for j in range(32 if puff else 16):
             a = j*2.4
             pts = []
             for k in range(10):
                 t = k/9
                 if puff:
-                    b = (j/36-.5)*2.75+.21*cos(t*10)
-                    theta = a+.22*sin(t*10)
-                    r = 1.022+.057*sin(t*7+a)
+                    b = (j/32-.5)*2.75+.15*cos(t*10)
+                    theta = a+.17*sin(t*10)
+                    r = 1.036+.06*sin(t*7+a)
                 else:
                     b = (t-.5)*3.1
                     theta = a+t*1.6
                     r = 1.04
                 pts.append(coil(theta,b,r))
-            card(pts,.002 if puff else .006,lit=1,center=center)
+            card(pts,.0028 if puff else .006,lit=1,center=center)
     else:
         # Overlapping waves around the part. Make the free edge of the
         # fringe irregular with shorter locks breaking up the silhouette.
-        for j in range(20):
-            a = -1.18+2.36*j/19
+        for j in range(14):
+            a = -1.18+2.36*j/13
             direct = -1 if a>part else 1
             drop = rng.uniform(-.057,.007)
             pts = []
-            for i in range(11):
-                t = i/10
+            for i in range(10):
+                t = i/9
                 k = .15*sin(t*7+j) if wave else direct*.47*t
                 h = .004*sin(t*pi)-.008*(2*t-1)**6
                 v = t*.51 - (drop if not wave else .08*sin(7*t+j))
@@ -889,9 +1072,9 @@ def hairstyle(skull, name):
         def bob(a, t):
             slope = .116*sin(7*t+3*a)-.14*(1-t)**4-.053*sin(pi*t)
             theta = a+slope
-            end = 1.492+.017*sin(7*a)+.033*abs(sin(a))**5
+            end = 1.50+.007*sin(7*a)+.008*cos(3*a)+.022*abs(sin(a))**5
             z = 1.788+(end-1.788)*t
-            r = 1-.70*(1-t)**6-.16*t**8+.061*sin(t*10+3*a)
+            r = 1-.66*(1-t)**5-.085*t**8+.045*sin(t*10+3*a)
             return Vector((.126*sin(theta)*r,-.006-.143*cos(theta)*r,z))
         rows = []
         for i in range(13):
@@ -903,33 +1086,35 @@ def hairstyle(skull, name):
                 uv.append(swatch(.5+.48*sin(5*a),1-t))
             rows.append(row)
         patch(rows,'ffffff')
+        comb_rows(len(rows),22)
         for i in range(27):
             a = .95+i*(2*pi-1.9)/26
             pts = []
             for j in range(12):
                 t = j/11
-                p = bob(a+.074*sin(9*t+i),t)
+                p = bob(a+.038*sin(9*t+i),t)
+                p.z -= t**8*(.002+.005*sin(i*3.4))
                 p += Vector((sin(a),-cos(a),0))*.008*sin(t*pi)
                 pts.append(p)
-            card(pts,.01 if i>1 else .004,base=.12)
+            card(pts,.01 if i>1 else .004,base=.035)
     for d in (-1,1):
-        for k in range(10):
-            a = .08+k*.138+rng.uniform(-.054,.054)
+        for k in range(7):
+            a = .08+k*.19+rng.uniform(-.054,.054)
             length = rng.uniform(.22,.39)
             pts = []
             for i in range(7):
                 t = i/6
                 q = -.022+length*t
                 angle = d*(a-.3*t+.053*sin(t*5+k))
-                if k>=8:
-                    angle = d*(1.19+.046*(k-8)-.082*t)
+                if k>=5:
+                    angle = d*(1.19+.046*(k-5)-.082*t)
                     q += .043
                 pts.append(scalp(angle,q,.001+.002*sin(7*t+k)))
             card(pts,.0008,lit=k%2)
     # Fine hairs break the hard contour around the hairline, emerging
     # just under the skin and flattening against the undercoat.
-    for j in range(19):
-        a = -1.1+2.2*(j+rng.random())/19
+    for j in range(14):
+        a = -1.1+2.2*(j+rng.random())/14
         tilt = -.055 if a>part else .055
         drift = rng.uniform(-.053,.053)+tilt
         start_q = rng.uniform(-.037,-.012)
@@ -941,8 +1126,8 @@ def hairstyle(skull, name):
     if puff or wave:
         # Coil wisps over the larger wavy clusters, especially near the
         # silhouette where the curls float clear of the undercoat.
-        for j in range(21):
-            a = (j/21-.5)*pi*1.17
+        for j in range(19):
+            a = (j/19-.5)*pi*1.68
             path = []
             for i in range(11):
                 u = i/10
@@ -952,6 +1137,10 @@ def hairstyle(skull, name):
                 else:
                     path.append(scalp(a+.13*sin(q),.09+.27*u+.11*cos(q),.009*sin(u*pi)-.003*(2*u-1)**4))
             card(path,.0017 if puff else .0037,lit=True,center=center if puff else None)
+    assert len(comb)==len(surface.verts)
+    for i,u in enumerate(comb):
+        r,g,_,a = surface.colors[i]
+        surface.colors[i] = (r,g,.72+.28*u,a)
     mat = skull.data.materials[0].copy()
     mat.name = name+' hair'
     mat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .91
@@ -1104,7 +1293,12 @@ def sculpt_face(root, name):
             v = p.lerp(target,1-(1-t)**5)
             v.y = p.y+(target.y-p.y)*(1-(1-t)**(1.27+2.1*lower))
             v.y -= .009*crown**2*sin(2*pi*t)*max(0,1-2*t)
-            v.z -= .014*lower*sin(t*4)
+            # Lift the angle of the jaw toward the ear and hollow the
+            # underside behind it, leaving room for the neck at the nape.
+            hollow = lower**2 * sin(pi*t)
+            v.x *= 1 - .25*hollow
+            v.z += .002*hollow - .008*lower*sin(t*4)
+            v.y -= .005*hollow
             uv = cheek + Vector((.023*cos(4*a+10*t), .022*sin(6*a-11*t)))
             if crown>.6:
                 uv = coords[10].lerp(coords[9],.55+.3*sin(a+t*5))
@@ -1112,14 +1306,14 @@ def sculpt_face(root, name):
                 uv = coords[172 if j<18 else 397]+Vector((.009*sin(6*a),.022*sin(6*a-11*t)))
             if step==1:
                 uv = coords[index].lerp(uv,.55)
-            current.append(vertex(v,uv,'d4bfb2' if lower>.45 else 'dfcaba'))
+            current.append(vertex(v,uv,'f7eeea' if lower>.45 else 'fff6f2'))
         for j in range(len(OVAL)):
             surface.faces.append((ring[j-1],current[j-1],current[j],ring[j]))
         ring = current
     # Fan the last skull ring towards its centre. Ear-clipping this shallow
     # arc leaves slivers that collapse under position quantization.
     centre = sum((surface.verts[i] for i in ring),Vector())/len(ring)
-    cap = vertex(centre, coords[9], 'dfcaba')
+    cap = vertex(centre, coords[9], 'fff6f2')
     for j, index in enumerate(ring):
         surface.faces.append((cap, index, ring[j-1]))
 
@@ -1257,43 +1451,74 @@ def sculpt_face(root, name):
                 quad = (bottom[j-1],bottom[j],top[j],top[j-1])
                 surface.faces.append(tuple(dict.fromkeys(quad)))
 
-    # A pinpoint catchlight travels with each cornea and flattens against
-    # the eyelid during a blink. The white coat supplies a neutral texel.
-    for side,(upper,lower) in enumerate(LASHES):
-        hi,lo = upper[4],lower[4]
-        middle = points[lo].lerp(points[hi],.56)
-        middle += Vector((-.002,-.0028,.001))
-        end = points[lo]+movements['Blink'][lo]
-        anchor = vertex(middle,(.105,.074), Blink=end-middle,
-                        GazeX=Vector((.0044,0,0)),GazeY=Vector((0,0,.003)))
-        for j in range(7):
-            a = j*pi/3
-            v = middle + Vector((.00065*cos(a),.00025*cos(a)*(side*2-1),.00057*sin(a)))
-            n = vertex(v,(.105,.074), Blink=end-v,
-                       GazeX=movements['GazeX'][anchor],GazeY=movements['GazeY'][anchor])
-            if j:
-                surface.faces.append((anchor,n-1,n))
-
-    # Helix, concha and tragus. Tilt the ear slightly back from the temple.
+    # A rolled helix, branching antihelix and soft lobule. Each row
+    # traces a different anatomical contour, in mm in the ear plane.
+    # A shallow root behind the rim closes the silhouette from behind.
+    ear_size, cant, lobe = {
+        'mira': (.94,.19,1), 'theo': (1.04,.26,3), 'nina': (1,.22,2),
+        'jules': (.97,.18,0), 'ava': (.94,.24,2), 'max': (1.02,.20,1)
+    }[name]
+    outline = [(17,4),(17,13),(15,22),(10,28),(2,31),(-6,30),(-12,26),
+               (-15,20),(-15,12),(-13,6),(-14,0),(-12,-7),(-10,-14),
+               (-8,-22),(-5,-28-lobe),(1,-29-lobe),(6,-26),(10,-19),
+               (13,-11),(16,-4)]
+    bowl = [(6,1),(7,7),(5,12),(2,15),(-1,16),(-4,14),(-6,12),
+            (-8,9),(-9,6),(-7,4),(-8,1),(-9,-3),(-8,-7),(-5,-10),
+            (-4,-12),(-1,-13),(2,-12),(4,-8),(5,-5),(6,-2)]
     for side in (-1,1):
+        def cartilage(d, y, z, tint):
+            outward = d+.25*y+.074*z-.005*z*z
+            p = Vector((side*outward*.001, -.021+(y+cant*z)*ear_size*.001,
+                        1.627+z*ear_size*.001))
+            uv = cheeks[int(side>0)]+Vector((.0004*y,.0004*z))
+            return vertex(p,uv,tint)
+
         previous = []
-        for r, width, tint in [(1,.077,'a88276'),(.94,.094,'fff4ee'),(.79,.097,'f6d9cb'),
-                               (.65,.092,'bb8e7c'),(.48,.094,'efc8ae'),(.27,.087,'965d4d'),(.05,.084,'804739')]:
+        for step,(r,depth,tint) in enumerate([
+            (.70,70,'af8275'), (1,84,'ca9587'), (1,92,'ebc0af'),
+            (.88,97,'ffefe4'), (.69,96,'f1cbbd'), (.57,91,'ba8577'),
+            (.30,93,'e3ae9e'), (.11,95,'ffddcf'), (0,91,'c08b7a'),
+            (-.32,84,'995848')]):
             row = []
-            for j in range(14):
-                a = side*j*pi/7
-                z = sin(a)*r
-                y = cos(a)*r*(1+.19*z)
-                p = Vector((side*(width+.005*y+.003*z-.006*z*z),
-                            -.021+.018*y+.007*z,1.627+.030*z))
-                uv = cheeks[int(side>0)]+Vector((.008*y,.012*z))
-                row.append(vertex(p,uv,tint))
+            for j,((u,v),(a,b)) in enumerate(zip(outline,bowl)):
+                # The rim tapers away on the lobe and sweeps inward
+                # above the canal. Keep a notch above the antitragus.
+                y, z = a+(u-a)*r, b+(v-b)*r
+                flesh = max(0, min(1,(-v-11)/13))
+                d = depth - (3 if step in (3,4,5) else 0)*flesh
+                if step in (5,6,7):
+                    d += 3.4*flesh - (3 if j in (8,9,12,13) else 0)
+                if step == 9:
+                    d += 2.8 if j in (6,7,8) else 0
+                row.append(cartilage(d,y,z,'f1c7b7' if step in (4,5,6) and flesh>.5 else tint))
             if previous:
                 for j in range(len(row)):
-                    surface.faces.append((previous[j-1],previous[j],row[j],row[j-1]))
+                    tile = (previous[j-1],previous[j],row[j],row[j-1])
+                    surface.faces.append(tile if side>0 else tile[::-1])
+            else:
+                surface.faces.append(row[::-1] if side>0 else row)
             previous = row
-        surface.faces.append(previous)
+        canal = cartilage(81,-4,-3,'642e26')
+        for j in range(len(row)):
+            tri = (row[j-1],row[j],canal)
+            surface.faces.append(tri if side>0 else tri[::-1])
 
+        # Ridges terminate inside the shell, so no loose edge can be
+        # seen through the pinna when the camera circles an operator.
+        for axis, fold in enumerate((
+            [(88,-13,4,2),(93,-10,-1,3.7),(93,-9,-5,3.3),(86,-10,-9,2)],
+            [(91,7,7,2),(94,2,9,2.2),(95,-4,10,2),(91,-9,12,1.6)],
+            [(91,4,9,2),(94,2,14,2.2),(93,1,19,1.6),(89,-1,22,1)])):
+            prev = []
+            for d,y,z,r in fold:
+                row = [cartilage(d+r*cos(a),y+(r*sin(a) if axis!=1 else 0),
+                                 z+(r*sin(a) if axis==1 else 0),'f5cabd')
+                       for a in (i*pi/3 for i in range(6))]
+                if prev:
+                    for j in range(6):
+                        tile = (prev[j-1],prev[j],row[j],row[j-1])
+                        surface.faces.append(tile if side*(fold[-1][2]-fold[0][2])>0 else tile[::-1])
+                prev = row
     mat = bpy.data.materials.new(name+' complexion')
     mat.use_nodes = True
     tree = mat.node_tree

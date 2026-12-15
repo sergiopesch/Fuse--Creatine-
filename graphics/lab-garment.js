@@ -6,23 +6,37 @@ const { smoothstep } = THREE.MathUtils;
 // the working arm pivots. A half-angle joint preserves the elbow's cross-section
 // when a researcher folds a forearm over the bench or lifts a vial.
 export function fitUniform(model, id, spine, joints) {
-    function elbow(arm, forearm) {
+    // The clavicle translates with a reach, while the sleeve rotates
+    // more than the fabric over the shoulder blade. Intermediate bones
+    // let the cloth roll around both joints without changing hand IK.
+    function roll(joint) {
         const pivot = new THREE.Bone();
-        pivot.position.copy(forearm.position);
-        arm.add(pivot);
+        pivot.position.copy(joint.position);
+        joint.parent.add(pivot);
         return pivot;
     }
-    const left = elbow(joints.armL, joints.forearmL);
-    const right = elbow(joints.armR, joints.forearmR);
     const bones = [];
     const bone = joint => bones.push(joint) - 1;
     const back = bone(spine);
     const neck = bone(joints.head);
     const pelvis = bone(model);
-    const sleeves = [
-        { arm: bone(joints.armL), bend: bone(left), forearm: bone(joints.forearmL) },
-        { arm: bone(joints.armR), bend: bone(right), forearm: bone(joints.forearmR) },
-    ];
+    function sleeve(upper, lower) {
+        const shoulder = roll(upper);
+        const elbow = roll(lower);
+        return {
+            arm: bone(upper),
+            bend: bone(elbow),
+            forearm: bone(lower),
+            cap: bone(shoulder),
+            width: Math.abs(upper.position.x) / 0.187,
+            drape() {
+                shoulder.position.copy(upper.position);
+                shoulder.quaternion.identity().slerp(upper.quaternion, 0.31);
+                elbow.quaternion.identity().slerp(lower.quaternion, 0.5);
+            },
+        };
+    }
+    const sleeves = [sleeve(joints.armL, joints.forearmL), sleeve(joints.armR, joints.forearmR)];
     const trousers = [
         { thigh: bone(joints.legL), shin: bone(joints.shinL) },
         { thigh: bone(joints.legR), shin: bone(joints.shinR) },
@@ -49,21 +63,31 @@ export function fitUniform(model, id, spine, joints) {
         weights[i] = 1 - t;
         weights[i + 1] = t;
     }
-    function fit(i, panel, x, y) {
+    function fit(i, panel, x, y, z) {
         if (panel?.shin !== undefined) {
             // Distribute the bend through one continuous knee panel.
             bind(i, panel.shin, panel.thigh, smoothstep(y, 0.4, 0.55));
         } else if (panel) {
-            const { arm, bend, forearm } = panel;
-            if (y < 1.12) bind(i, forearm, bend, smoothstep(y, 1.036, 1.12));
-            else if (y < 1.21) bind(i, bend, arm, smoothstep(y, 1.12, 1.21));
-            else
-                bind(
-                    i,
-                    arm,
-                    back,
-                    smoothstep(y, 1.351, 1.474) * (1 - smoothstep(Math.abs(x), 0.13, 0.237))
-                );
+            const { arm, bend, forearm, cap, width } = panel;
+            if (y < 1.225) {
+                // Let the outside seam round the elbow. Fabric at the
+                // inside of the bend folds into a narrower band.
+                const span = 0.1 - 0.034 * smoothstep(z, -0.047, 0.054);
+                if (y < 1.12) bind(i, forearm, bend, smoothstep(y, 1.12 - span, 1.12));
+                else bind(i, bend, arm, smoothstep(y, 1.12, 1.12 + span));
+            } else {
+                const lateral = Math.abs(x) / width;
+                const crest = smoothstep(y, 1.309, 1.447);
+                const anchor = 1 - smoothstep(lateral, 0.111, 0.168);
+                const turn = smoothstep(lateral, 0.19, 0.257);
+                jointIndices[i] = arm;
+                jointIndices[i + 1] = cap;
+                jointIndices[i + 2] = back;
+                const raised = crest * (1 - 0.65 * turn);
+                weights[i] = 1 - raised;
+                weights[i + 1] = raised * (1 - anchor);
+                weights[i + 2] = raised * anchor;
+            }
         } else if (y < 1.02) {
             // The waist follows the pelvis. Split the skirt's weight across
             // both thighs at the placket so a leading knee can lift the hem.
@@ -78,9 +102,15 @@ export function fitUniform(model, id, spine, joints) {
         } else if (y > 1.49) {
             bind(i, back, neck, 0.75 * smoothstep(y, 1.49, 1.56));
         } else {
+            // A reaching shoulder draws the back yoke forward. Keep the
+            // lapels and centre seam anchored around the top of the spine.
+            const { cap, width } = sleeves[x > 0 ? 0 : 1];
             const shoulder =
-                0.13 * smoothstep(Math.abs(x), 0.106, 0.191) * smoothstep(y, 1.266, 1.427);
-            bind(i, back, sleeves[x > 0 ? 0 : 1].arm, shoulder * (1 - smoothstep(y, 1.427, 1.49)));
+                smoothstep(Math.abs(x) / width, 0.074, 0.174) *
+                smoothstep(y, 1.21, 1.422) *
+                (1 - smoothstep(y, 1.44, 1.49));
+            const blade = 0.88 - 0.4 * smoothstep(z, 0.02, 0.12);
+            bind(i, back, cap, shoulder * blade);
         }
     }
 
@@ -100,7 +130,7 @@ export function fitUniform(model, id, spine, joints) {
             v.fromBufferAttribute(a.position, j)
                 .applyMatrix4(transform)
                 .toArray(positions, 3 * i);
-            fit(4 * i, bindings[panel], v.x, v.y);
+            fit(4 * i, bindings[panel], v.x, v.y, v.z);
             v.fromBufferAttribute(a.normal, j)
                 .applyNormalMatrix(normalMatrix)
                 .toArray(normals, 3 * i);
@@ -126,7 +156,7 @@ export function fitUniform(model, id, spine, joints) {
     coat.bind(new THREE.Skeleton(bones), model.matrixWorld);
     coat.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.1);
     return () => {
-        left.quaternion.identity().slerp(joints.forearmL.quaternion, 0.5);
-        right.quaternion.identity().slerp(joints.forearmR.quaternion, 0.5);
+        sleeves[0].drape();
+        sleeves[1].drape();
     };
 }

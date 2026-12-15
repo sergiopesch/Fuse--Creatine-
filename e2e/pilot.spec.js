@@ -114,6 +114,38 @@ test('walk the floor and inspect a different station during a live operation', a
 
 test.describe('touch navigation', () => {
     test.use({ hasTouch: true, viewport: { width: 320, height: 640 } });
+    test('watching a batch leaves the bench clear until a visitor requests detail', async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60000);
+        const landscape = testInfo.project.name === 'desktop';
+        await page.setViewportSize(
+            landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }
+        );
+        await page.clock.install({ time: new Date('2026-12-15T08:00:00Z') });
+        await page.clock.pauseAt(new Date('2026-12-15T08:00:02Z'));
+        await page.goto('/research-lab');
+        const main = page.locator('#world-main');
+        await expect(main).toHaveAttribute('data-view', 'room', { timeout: 35000 });
+        await page.locator('#p-delegate').tap();
+        await page.clock.fastForward(1000);
+        await expect(main).toHaveAttribute('data-job', 'grain');
+        await expect(page.locator('#p-macro')).toBeHidden();
+        await expect(page.locator('#p-line')).toBeHidden();
+        await expect(page.locator('#p-slider')).toBeHidden();
+        const box = await page.locator('#p-panel').boundingBox();
+        expect(box.height).toBeLessThanOrEqual(landscape ? 48 : 96);
+        await page.getByRole('button', { name: 'Ask Jules' }).tap();
+        await expect(page.locator('#p-line')).toBeVisible();
+        await page.locator('#p-zoom').tap();
+        await page.clock.fastForward(200);
+        await expect(page.locator('#p-macro')).toBeVisible();
+        await page.locator('#p-zoom').tap();
+        await expect(page.locator('#p-macro')).toBeHidden();
+        await page.getByRole('button', { name: 'Lab book', exact: true }).tap();
+        await expect(page.locator('#p-log')).toBeVisible();
+    });
+
     test('walking control clears the brief and action buttons on small screens', async ({
         page,
     }, testInfo) => {

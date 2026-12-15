@@ -17,8 +17,10 @@ function packModels() {
     const packed = path.join(dir, 'packed.glb');
     try {
         for (const [name, flags] of [
-            ['lab/team', []],
-            ['models/fuse', ['-vpf']],
+            // Three.js supports KHR_meshopt_compression and its colour filter.
+            // The standalone tablet loader reads EXT_meshopt_compression only.
+            ['lab/team', ['-cz']],
+            ['models/fuse', ['-cc', '-vpf']],
         ]) {
             const source = path.join(root, 'assets', name);
             execFileSync(process.execPath, [
@@ -30,7 +32,6 @@ function packModels() {
                 '-kn',
                 '-km',
                 '-tr',
-                '-cc',
                 ...flags,
             ]);
             const binary = gzipSync(fs.readFileSync(packed), { level: 9 });

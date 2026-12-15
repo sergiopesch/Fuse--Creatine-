@@ -125,6 +125,7 @@
         // positions on every animation tick would force repeated style flushes.
         const y = scrollY;
         const total = document.documentElement.scrollHeight;
+        const previous = geometry;
         geometry = {
             total,
             viewport: innerWidth,
@@ -146,11 +147,115 @@
         dispersed = false;
         renderer?.resize(closeSize);
         research.measure(width, height);
+        syncCamera(previous);
         schedule();
+    }
+    // The block and the two backplates share the product chapter's native
+    // view timeline on phones. Compositing can follow a fling even while a
+    // shader or an image is loading. Both paths sample the same physical pose.
+    function pose(first, second, turn, sink, centre) {
+        const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
+        const handheld = phone.matches;
+        const arc = Math.sin(turn * Math.PI);
+        const wave = Math.sin(sink * Math.PI);
+        const toLeft = (endX - x) * turn;
+        const slide = ((handheld ? 0.5 : 0.7) * width - endX) * sink;
+        // On a narrow screen the image precedes the copy. Let it travel offscreen
+        // along with that space as an expanded answer moves up the page.
+        const excess = handheld ? Math.max(0, second - first - height) : 0;
+        const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
+        const lift = (endY - y) * turn - arc * height * 0.045 + offset;
+        const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
+        // Ease into the close-up without overshooting on the narrow portrait stage.
+        const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
+        const size = heroSize + (closeSize - heroSize) * zoom;
+        const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
+        if (centre) {
+            centre[0] = (x + toLeft + slide) / width;
+            centre[1] = (y + lift + fall) / height;
+        }
+        return (
+            'translate3d(' + (toLeft + slide) + 'px,' + (lift + fall) + 'px,0) scale(' + scale + ')'
+        );
+    }
+    const tracks = [];
+    function stopCamera() {
+        for (const animation of tracks) animation.cancel();
+        tracks.length = 0;
+    }
+    function syncCamera(previous) {
+        if (reduced || !phone.matches || !nativeCopy || !renderer || !window.ViewTimeline) {
+            stopCamera();
+            return;
+        }
+        // Header/FAQ resizes do not change the camera path. In particular,
+        // keep the animation attached when the address bar retracts.
+        const { height, science, product: start } = geometry;
+        const length = science - start;
+        if (
+            tracks.length &&
+            previous.science - previous.product === length &&
+            ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endY'].every(
+                key => previous[key] === geometry[key]
+            )
+        )
+            return;
+        stopCamera();
+        const span = height + length;
+        const block = [],
+            powder = [],
+            coffee = [];
+        function sample(distance) {
+            const offset = distance / span;
+            const first = height - distance;
+            const second = first + length;
+            const progress = clamp(distance / height);
+            const dive = clamp((distance - length) / height);
+            const turn = smooth(0.03, 0.97, progress);
+            const sink = smooth(0.03, 0.99, dive);
+            block.push({ offset, transform: pose(first, second, turn, sink) });
+            powder.push({
+                offset,
+                opacity: smooth(0.27, 0.78, progress),
+                transform: 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')',
+            });
+            coffee.push({
+                offset,
+                opacity: smooth(0.18, 0.68, dive),
+                transform: 'scale(' + (1 + 0.2 * (1 - sink)) + ')',
+            });
+        }
+        // Include both sides of an expanded answer. Its middle section
+        // tracks the document linearly while the camera holds its angle.
+        // Sample at roughly 20 CSS pixel intervals. Interpolation between
+        // poses is native and independent of the display refresh rate.
+        const steps = Math.ceil(height / 20);
+        for (let i = 0; i < steps; i++) sample((Math.min(length, height) * i) / steps);
+        if (length > height) sample(height);
+        for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
+        try {
+            const timeline = new ViewTimeline({
+                subject: product,
+                inset: '0px calc(100% - ' + height + 'px)',
+            });
+            for (const [target, frames] of [
+                [flight, block],
+                [paper, powder],
+                [liquid, coffee],
+            ]) {
+                const animation = target.animate(frames, { timeline, fill: 'both' });
+                tracks.push(animation);
+                if (animation.timeline !== timeline) return stopCamera();
+            }
+        } catch {
+            // Some engines expose ViewTimeline without supporting inset.
+            stopCamera();
+        }
     }
     function showIllustration() {
         flight.classList.remove('lit');
         renderer = null;
+        stopCamera();
         if (geometry) geometry.first = undefined;
         dispersed = false;
         schedule();
@@ -255,7 +360,8 @@
         lastScene;
     let dispersed = false,
         roll = false;
-    let lightTime = 0;
+    let lightTime = 0,
+        lastLight = 0;
     // At rest the surface gets its own low-frequency clock. Scrolling and
     // focus changes always bypass that cap and paint on the next display frame.
     let idle;
@@ -332,7 +438,7 @@
         const first = geometry.product - top;
         const second = geometry.science - top;
         const labTop = geometry.lab - top;
-        const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
+        const { height } = geometry;
         if (geometry.lastTop !== top) {
             geometry.lastTop = top;
             if (first < Math.max(height, innerHeight) - 1)
@@ -379,6 +485,16 @@
         const moving = budget(now, delta);
         const busy = moving && (slowGPU || congested);
         const activeGPU = renderer?.hardware && !slowGPU;
+        // Finish a touch gesture at display cadence. Otherwise a 66 ms
+        // ambient timer steps the remaining parallax after finger lift.
+        if (
+            phone.matches &&
+            !slowGPU &&
+            !congested &&
+            Math.abs(velocity) > 0.06 &&
+            labTop > height * 0.8
+        )
+            schedule();
         const interval = busy ? 84 : activeGPU ? 40 : 66;
         const sinceAmbient = now - lastAmbient;
         const ambient = sinceAmbient >= interval;
@@ -411,7 +527,11 @@
         // Hand off to the first microscope shot at the same speed as the copy.
         if (second <= 0 && geometry.copy !== Math.min(0.8, chapter)) {
             geometry.copy = Math.min(0.8, chapter);
-            positionCopy(copy, 1 - smooth(0.06, 0.43, chapter), chapter * height * 0.68);
+            positionCopy(
+                copy,
+                1 - (phone.matches ? smooth(0.18, 0.46, chapter) : smooth(0.06, 0.43, chapter)),
+                chapter * height * (phone.matches ? 0.96 : 0.68)
+            );
             liquid.classList.toggle('off-camera', chapter >= 0.8);
         }
         if (paintWater && second <= 0)
@@ -443,8 +563,6 @@
         const light = smooth(0.27, 0.78, progress);
         const amber = smooth(0.18, 0.68, dive);
         const dissolve = smooth(0.22, 0.91, dive);
-        const arc = Math.sin(turn * Math.PI);
-        const wave = Math.sin(sink * Math.PI);
         const handheld = phone.matches;
 
         const travel = geometry.first !== first;
@@ -492,36 +610,19 @@
             flight.classList.toggle('off-camera', dispersed);
             if (splash) mist.style.opacity = 1 - smooth(0.02, 0.32, progress);
             story.classList.toggle('resting', progress === 0);
-            paper.style.opacity = light;
             paper.style.visibility = amber === 1 ? 'hidden' : '';
-            if (light && amber < 1)
-                paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
-            liquid.style.opacity = amber;
-            liquid.classList.toggle('off-camera', !amber || chapter >= 0.8);
-            if (amber) liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
+            liquid.classList.toggle('off-camera', !dive || chapter >= 0.8);
             shadow.style.opacity = smooth(0.67, 0.98, progress) * (1 - smooth(0, 0.24, dive));
-            const toLeft = (endX - x) * turn;
-            const slide = ((handheld ? 0.5 : 0.7) * width - endX) * sink;
-            // On a narrow screen the image precedes the copy. Let it travel offscreen
-            // along with that space as an expanded answer moves up the page.
-            const excess = handheld ? Math.max(0, second - first - height) : 0;
-            const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
-            const lift = (endY - y) * turn - arc * height * 0.045 + offset;
-            const fall = ((handheld ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
-            // Ease into the close-up without overshooting on the narrow portrait stage.
-            const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
-            const size = heroSize + (closeSize - heroSize) * zoom;
-            const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
-            tablet[0] = (x + toLeft + slide) / width;
-            tablet[1] = (y + lift + fall) / height;
-            flight.style.transform =
-                'translate3d(' +
-                (toLeft + slide) +
-                'px,' +
-                (lift + fall) +
-                'px,0) scale(' +
-                scale +
-                ')';
+            if (!tracks.length) {
+                paper.style.opacity = light;
+                if (light && amber < 1)
+                    paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
+                liquid.style.opacity = amber;
+                if (amber) liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
+                flight.style.transform = pose(first, second, turn, sink, tablet);
+            } else if (espresso && scene === 'liquid') {
+                pose(first, second, turn, sink, tablet);
+            }
             if (!flight.classList.contains('lit')) {
                 fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
                 fallback.style.opacity = 1 - dissolve;
@@ -533,8 +634,10 @@
                 1 - smooth(0.08, 0.4, progress),
                 progress * height * (handheld ? 0.88 : 0.68)
             );
+            // A thumb swipe often lands just past the chapter start. Hold
+            // the text until the descending block approaches the headline.
             const productFade = handheld
-                ? smooth(0.75, 0.96, progress) * (1 - smooth(0.025, 0.23, dive))
+                ? smooth(0.71, 0.86, progress) * (1 - smooth(0.125, 0.26, dive))
                 : smooth(0.7, 0.9, progress) * (1 - smooth(0.05, 0.39, dive));
             const arrival = Math.max(0, first) * (handheld ? 0.44 : 0.68);
             const departure = Math.max(0, height - second) * (handheld ? 1.24 : 0.68);
@@ -547,7 +650,10 @@
         if (paintWater && second > 0) waterFrame(scene, now, scene === 'cup' ? progress : dive);
         // Product orientation tracks scroll. Keep slow light changes on
         // their own clock so repeated samples of a settled shot are free.
-        if (activeGPU && ambient) lightTime += Math.min(sinceAmbient, 100) * 0.001;
+        if (activeGPU && (ambient || moving)) {
+            lightTime += Math.min(now - lastLight, 100) * 0.001;
+            lastLight = now;
+        }
         const lean = activeGPU ? velocity : 0;
         if (
             renderer &&
@@ -649,7 +755,7 @@
     window.addEventListener('resize', () => {
         if (innerWidth !== geometry.viewport || devicePixelRatio !== geometry.ratio) invalidate();
         else {
-            // Browser chrome can slide while the 100svh stage stays fixed.
+            // Browser chrome can slide while the scene height stays fixed.
             geometry.range = Math.max(1, geometry.total - innerHeight);
             geometry.lastTop = undefined;
             schedule();
@@ -682,9 +788,12 @@
         const top = subject.getBoundingClientRect().top;
         reduced = still;
         mode();
-        if (index >= 3) {
+        // The large viewport can add a toolbar's height per preceding
+        // chapter. Preserve the reading position through that change too.
+        if (index > 0) {
             const offset = subject.getBoundingClientRect().top;
-            window.scrollBy({ top: offset - (index >= 6 ? top : 0), behavior: 'instant' });
+            const target = index >= 3 && index < 6 ? 0 : top;
+            if (offset !== target) window.scrollBy({ top: offset - target, behavior: 'instant' });
         }
     }
     media.addEventListener('change', () => changeMotion(media.matches));

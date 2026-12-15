@@ -46,6 +46,12 @@ export function mount() {
         description = $('p-description'),
         lens = $('p-macro'),
         slider = $('p-slider');
+    // On a phone the instrument is a close-up the visitor opens. Keep the
+    // simulation clock running while the preview canvas is out of sight.
+    const compact = matchMedia('(max-width: 760px), (max-height: 610px)');
+    compact.addEventListener('change', () => {
+        drawn = 0;
+    });
     const nav = Array.from(document.querySelectorAll('#p-floor-nav button'));
     const marks = Array.from(document.querySelectorAll('.p-pin'));
     const primary = $('p-primary'),
@@ -149,6 +155,7 @@ export function mount() {
         stage.dataset.job = s.active || 'idle';
         stage.dataset.completed = s.completed;
         stage.classList.toggle('p-free', free);
+        stage.classList.toggle('p-running', !!active && stop === active);
         stage.classList.toggle('p-near', !!stop);
         stage.classList.toggle('p-finish', reportOpen);
         $('p-back').hidden = !stop;
@@ -492,7 +499,8 @@ export function mount() {
             : steam && !reduced.matches
               ? 66
               : 450;
-        if (!cam.hidden && !log.open && (!drawn || now - drawn >= interval)) {
+        const showInstrument = zoomed || mode !== 'room' || !compact.matches;
+        if (showInstrument && !cam.hidden && !log.open && (!drawn || now - drawn >= interval)) {
             const w = Math.min(
                 3840,
                 Math.round(cam.clientWidth * Math.min(3, devicePixelRatio || 1))

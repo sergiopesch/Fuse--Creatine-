@@ -186,8 +186,9 @@ test.each([true, false])(
                 this.paused = true;
             }
         };
+        const caption = { classList: { toggle: jest.fn() } };
         studio.document = {
-            getElementById: id => (id === 'sound' ? sound : {}),
+            getElementById: id => (id === 'sound' ? sound : id === 'p-speech' ? caption : {}),
             addEventListener() {},
         };
         studio.MutationObserver = class {
@@ -200,7 +201,12 @@ test.each([true, false])(
             update(350 + (enabled ? 0 : ms));
             still();
         }
+        for (const key of ['askJules', 'splitEarly', 'pass']) {
+            say(key);
+            expect(caption.classList.toggle).toHaveBeenLastCalledWith('p-handoff', false);
+        }
         say('grainDone');
+        expect(caption.classList.toggle).toHaveBeenLastCalledWith('p-handoff', true);
         seek(260); // "three"
         expect(actors.jules.lips).toBeLessThan(-0.5);
         expect(actors.nina.lips).toBeUndefined();

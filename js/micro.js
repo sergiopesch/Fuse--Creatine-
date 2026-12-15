@@ -145,7 +145,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
                 const offset = behind - ahead;
                 if (offset === offsets[i]) continue;
                 offsets[i] = offset;
-                const amount = 1 - ease(0.16, 0.46, ahead + behind);
+                const amount = 1 - ease(phone ? 0.26 : 0.16, 0.46, ahead + behind);
                 const prior = amounts[i];
                 if (!amount && prior === 0) continue;
                 const style = panels[i].style;

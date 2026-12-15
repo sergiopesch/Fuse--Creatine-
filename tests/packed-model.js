@@ -19,7 +19,7 @@ module.exports = function packedModel(path, ...flags) {
             '-kn',
             '-km',
             '-tr',
-            '-cc',
+            path === 'assets/lab/team' ? '-cz' : '-cc',
             ...flags,
         ]);
         return gzipSync(readFileSync(output));

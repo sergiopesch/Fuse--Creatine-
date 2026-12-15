@@ -122,3 +122,84 @@ test.each([
         );
     }
 });
+
+// Reference eye, switch and sample positions from the floor in metres.
+// A vertical crop of the wide view used to lose Nina and Ava entirely.
+test.each([
+    [320, 640],
+    [390, 844],
+    [360, 888],
+    [568, 320],
+    [844, 390],
+])('operators and their work share the visible stage at %i × %i', (w, h) => {
+    const nav = navigatorFor([]);
+    const camera = new PerspectiveCamera();
+    const subjects = {
+        grain: [
+            [4.35, 1.67, 2.04],
+            [4.06, 1.144, 2.543],
+            [3.75, 1.23, 2.87],
+        ],
+        blend: [
+            [2.82, 1.54, 2.03],
+            [2.54, 1.144, 2.543],
+            [2.23, 1.492, 2.716],
+        ],
+        heat: [
+            [1.065, 1.6, -4.155],
+            [0.82, 1.29, -4.78],
+            [0, 1.35, -4.89],
+        ],
+        assay: [
+            [4.9, 1.66, -2.25],
+            [5.51, 1.17, -2.54],
+            [5.75, 1.38, -2.78],
+        ],
+    };
+    for (const [id, points] of Object.entries(subjects)) {
+        nav.go(id, true);
+        nav.project(camera, w, h);
+        for (const point of points) {
+            const screen = new Vector3(...point).project(camera);
+            const y = ((1 - screen.y) * h) / 2;
+            expect(Math.abs(screen.x)).toBeLessThan(0.78);
+            expect(y).toBeGreaterThan(72);
+            expect(y).toBeLessThan(h - (w < h ? 124 : 68));
+            expect(screen.z).toBeLessThan(1);
+        }
+    }
+});
+
+test('a first phone swipe takes over the framed opening bearing without snapping', () => {
+    const nav = navigatorFor([]);
+    const camera = new PerspectiveCamera();
+    nav.project(camera, 390, 844);
+    // Left and right corners of the wall lettering.
+    for (const point of [
+        [-1.66, 2.37, -5.58],
+        [1.66, 3.14, -5.58],
+    ]) {
+        expect(Math.abs(new Vector3(...point).project(camera).x)).toBeLessThan(0.94);
+    }
+    const start = camera.rotation.y;
+    nav.steer(0, 0);
+    nav.steer(0.035, 0);
+    nav.move(1 / 60, 0, 0, 0, true, false);
+    nav.project(camera, 390, 844);
+    expect(camera.rotation.y - start).toBeCloseTo(0.035, 6);
+});
+
+test('walking immediately after a station tap uses the station bearing before its first paint', () => {
+    function walk(paint) {
+        const nav = navigatorFor([]);
+        const camera = new PerspectiveCamera();
+        nav.project(camera, 390, 844);
+        nav.go('grain', true);
+        if (paint) nav.project(camera, 390, 844);
+        nav.steer(0, 0);
+        nav.move(0.19, 0, 1, 0, true, true);
+        nav.project(camera, 390, 844);
+        return camera.rotation.y;
+    }
+    expect(walk(false)).toBeCloseTo(walk(true), 6);
+});

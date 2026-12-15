@@ -8,6 +8,8 @@
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 
+On phones, check forward and reverse scroll with an expanded product answer and retracting toolbars. The block and both backgrounds use the same view timeline where supported. In the compact 3D lab, open the instrument to see its close-up. Data Saver keeps the live instrument in view. The [rear and profile review](../../docs/lab-rendering.md#inspect-a-turn-from-behind) covers the six hairlines, ears, gaze, neck and shoulder fit.
+
 The homepage menu contains sound and reduced motion controls. The lab heading links directly into the room. For changes to the fictional cast follow [the offline fitting and capture notes](../../docs/lab-rendering.md#fit-the-fictional-crew). Verify each operator’s face during **Ask** on mobile and desktop and the return to the instrument.
 
 The [pilot lab](../../docs/pilot-science.md) tracks one simulated 3 g charge through six stations. A shared metre scale governs the compact, gravity, 78 mm glass and two sample draws. The close-up, free camera and Auto-run share that clock. A repeat records the change in both readings. See the [camera checks and Blender rebuild](../../docs/lab-rendering.md#keep-the-same-scale-from-the-die-to-the-reader) before changing props or optics.

@@ -79,12 +79,45 @@ async function cast(packed) {
         .register(parser => ({
             name: 'GeometryOnly',
             loadMaterial: i =>
-                Promise.resolve(new MeshStandardMaterial({ name: parser.json.materials[i].name })),
+                Promise.resolve(
+                    new MeshStandardMaterial({
+                        name: parser.json.materials[i].name,
+                        map: parser.json.materials[i].pbrMetallicRoughness?.baseColorTexture
+                            ? {}
+                            : null,
+                    })
+                ),
         }))
         .parseAsync(new Uint8Array(data).buffer, '');
     lightCrew(scene);
     return scene;
 }
+
+test.each(['glb', 'bin'])(
+    'all six .%s portraits have paired corneas and continuous hair directions',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        for (const { owner } of stations) {
+            const parts = scene
+                .getObjectByName(owner.toLowerCase() + '_head')
+                .getObjectsByProperty('isMesh', true);
+            const { socket } = parts.find(node => node.geometry.attributes.socket).geometry
+                .attributes;
+            const eyes = new Set();
+            for (let i = 0; i < socket.count; ++i) eyes.add(socket.getZ(i));
+            expect(eyes).toEqual(new Set([-1, 0, 1]));
+            const { comb, position } = parts.find(node => node.geometry.attributes.comb).geometry
+                .attributes;
+            expect(comb.count).toBe(position.count);
+            let missing = 0;
+            for (let i = 0; i < comb.count; ++i) {
+                const length = Math.hypot(comb.getX(i), comb.getY(i), comb.getZ(i));
+                if (!Number.isFinite(length) || length < 1e-5) ++missing;
+            }
+            expect({ owner, missing }).toEqual({ owner, missing: 0 });
+        }
+    }
+);
 
 test.each(['glb', 'bin'])(
     'speech and gaze keep facial triangles facing forwards in the .%s',

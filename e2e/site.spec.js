@@ -181,6 +181,50 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     const initial = await rig.boundingBox();
     const size = await model.evaluate(canvas => canvas.width);
     const width = async () => (await rig.boundingBox()).width;
+    if (page.viewportSize().width <= 820) {
+        // Model the larger viewport exposed by a collapsed address bar.
+        // Each move must stay in phase with the text and remain reversible.
+        const states = await page.evaluate(async () => {
+            const journey = document.querySelector('#journey');
+            const nodes = ['#flight', '.powder', '.liquid'].map(sel => document.querySelector(sel));
+            journey.style.setProperty('--scene', innerHeight + 80 + 'px');
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            await frame();
+            await frame();
+            await frame();
+            const tracks = nodes.map(el =>
+                el.getAnimations().find(animation => animation.timeline instanceof ViewTimeline)
+            );
+            const poses = [];
+            for (const step of [0.5, 1.5, 0.5]) {
+                window.scrollTo({
+                    top: document.querySelector('.cinema').clientHeight * step,
+                    behavior: 'instant',
+                });
+                await frame();
+                await frame();
+                poses.push([
+                    new DOMMatrix(getComputedStyle(nodes[0]).transform).m42,
+                    +getComputedStyle(nodes[1]).opacity,
+                    +getComputedStyle(nodes[2]).opacity,
+                ]);
+            }
+            journey.style.removeProperty('--scene');
+            return {
+                shared: tracks.every(track => track && track.timeline === tracks[0].timeline),
+                poses,
+            };
+        });
+        expect(states.shared).toBe(true);
+        expect(states.poses[0]).toEqual(states.poses[2]);
+        expect(states.poses[0][0]).toBeLessThan(states.poses[1][0]);
+        expect(states.poses[0][1]).toBeCloseTo(0.43, 1);
+        expect(states.poses[1][2]).toBeCloseTo(0.7, 1);
+        await scrollToChapter(page, '#product', -0.12);
+        await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
+        await scrollToChapter(page, '#science', -0.17);
+        await expect(page.locator('.science-head')).toHaveCSS('opacity', '1');
+    }
     await scrollToChapter(page, '#product', 0.5);
     await expect.poll(width).toBeGreaterThan(initial.width * 1.12);
     const halfway = await width();
@@ -262,7 +306,7 @@ test('chapter text tracks the native scroll timeline in both directions', async 
     const { width, height } = page.viewportSize();
     for (const [selector, text, arrival, departure] of [
         ['#product', '.formula', 0.44, 1.24],
-        ['#science', '.science-head', 0.68, 0.68],
+        ['#science', '.science-head', 0.68, 0.96],
         ['.questions article:first-child', '.finding', 0.68, 0.68],
     ]) {
         for (const fraction of [0.14, -0.09, 0.14]) {
@@ -280,6 +324,33 @@ test('chapter text tracks the native scroll timeline in both directions', async 
                         })
                 )
                 .toBeCloseTo(expected, 0);
+        }
+    }
+});
+
+test('changing the motion preference keeps the reading position under mobile toolbars', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 715 });
+    await page.goto('/');
+    await page.evaluate(async () => {
+        await document.fonts.ready;
+        const sheet = [...document.styleSheets].find(sheet => sheet.href?.endsWith('/studio.css'));
+        // Headless Chromium has no browser bars. Give the moving scene
+        // the extra height of a retracted address bar and bottom controls.
+        sheet.insertRule('#journey.moving { --scene: 835px !important; }');
+    });
+    for (const chapter of ['#product', '#science']) {
+        await scrollToChapter(page, chapter);
+        for (const preference of ['no-preference', 'reduce']) {
+            await page.emulateMedia({ reducedMotion: preference });
+            await expect(page.locator('#motion')).toHaveAttribute(
+                'aria-pressed',
+                String(preference === 'reduce')
+            );
+            await expect
+                .poll(async () => Math.abs((await page.locator(chapter).boundingBox()).y))
+                .toBeLessThan(1);
         }
     }
 });

@@ -4,15 +4,17 @@ import { cell } from './pilot-scale.js';
 // vessel are two levels of the same island, approached from different aisles.
 const { min, max, atan2, hypot, sin, cos } = Math;
 const destinations = {
-    // eye x, y, z · aim x, y, z · vertical field of view
-    home: [-3.28, 2.01, 4.63, 0.29, 1.24, -0.04, 62],
-    grain: [3.46, 1.65, 0.64, 4.24, 1.395, 2.84, 33],
-    blend: [1.91, 1.62, 1.04, 2.34, 1.42, 2.84, 33],
-    press: [0.55, 1.58, 1.92, 0, 1.44, 0, 9],
-    heat: [0.36, 1.61, -2.58, 0.39, 1.445, -4.98, 34],
-    stir: [1.82, 1.768, -0.43, 0, 1.347, 0, 12.2],
-    witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36],
-    assay: [3.68, 1.63, -3.67, 5.82, 1.46, -2.18, 39],
+    // Eye xyz, subject xyz and vertical gates for desktop, a reference
+    // phone held upright (390 × 844), and a phone held sideways. Keep the
+    // working hand and face on opposite sides of the same sightline.
+    home: [-3.28, 2.01, 4.63, 0.29, 1.24, -0.04, 62, 74, 53],
+    grain: [3.05, 1.58, 0.16, 3.94, 1.412, 2.08, 31, 67, 37],
+    blend: [1.79, 1.56, 0.89, 2.67, 1.38, 2.56, 37, 84, 44],
+    press: [0.55, 1.58, 1.92, 0, 1.44, 0, 9, 13, 9],
+    heat: [2.99, 1.56, -3.71, 1.04, 1.425, -4.37, 30, 53, 34],
+    stir: [1.82, 1.768, -0.43, 0, 1.347, 0, 12.2, 19.8, 14],
+    witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36, 56, 39],
+    assay: [3.38, 1.6, -3.94, 4.98, 1.42, -2.71, 32, 69, 37],
 };
 // Answer a direct question at the operator's eye level. At the wet
 // stations step around the glass instead of looking through the tank.
@@ -126,24 +128,30 @@ function path(start, end, clear) {
 }
 
 function frame(id, speaking = false) {
-    const [x, y, z, tx, ty, tz, fov] = speaking ? conversations[id] : destinations[id ?? 'home'];
+    const [x, y, z, tx, ty, tz, fov, tall = fov + 10, short = fov + 2] = speaking
+        ? conversations[id]
+        : destinations[id ?? 'home'];
     const range = hypot(x - tx, z - tz);
     return {
         x,
         y,
         z,
         fov,
+        tall,
+        short,
+        home: id ? 0 : 1,
+        drop: !speaking && id === 'stir' ? 1 : 0,
         yaw: atan2(x - tx, z - tz),
         pitch: atan2(y - ty, range),
         focus: hypot(range, y - ty),
         offset: id ? 1 : 0,
         portrait: speaking ? 1 : 0,
-        fixture: !speaking && (id === 'press' || id === 'stir') ? 1 : 0,
     };
 }
 
 export function navigatorFor(team, footstep) {
     let pose = frame(null),
+        openingTurn = 0,
         ride;
     const drop = frame('stir');
     const surface = frame('stir');
@@ -151,6 +159,9 @@ export function navigatorFor(team, footstep) {
     surface.pitch = atan2(surface.y - cell.surface + 0.008, reach);
     surface.focus = hypot(reach, surface.y - cell.surface);
     surface.fov = 5.4;
+    surface.tall = 9;
+    surface.short = 6.3;
+    surface.drop = 0;
     let atGlass = false;
     const scanner = frame('assay'),
         witness = frame('witness');
@@ -197,7 +208,13 @@ export function navigatorFor(team, footstep) {
     }
     function steer(yaw, pitch) {
         ride = null;
-        pose.yaw += yaw;
+        // Adopt the framed bearing on the first swipe, so taking the wheel
+        // never pans the scene away from the subject the visitor chose.
+        // Instant navigation and a movement key can share a paint.
+        // Use this pose's framing weight even if the last paint was home.
+        pose.yaw += yaw + openingTurn * pose.home;
+        pose.home = 0;
+        openingTurn = 0;
         pose.pitch = clamp(pose.pitch + pitch, -1.1, 1.21);
     }
     function move(dt, side, forward, turn, free, reduced, inspection = 0, wet = 0) {
@@ -217,10 +234,24 @@ export function navigatorFor(team, footstep) {
             pose.x = p.x;
             pose.z = p.z;
             pose.yaw = r.start.yaw + t * delta(r.start.yaw, r.end.yaw);
-            for (const key of ['y', 'pitch', 'fov', 'focus', 'offset', 'portrait', 'fixture'])
+            for (const key of [
+                'y',
+                'pitch',
+                'fov',
+                'tall',
+                'short',
+                'focus',
+                'offset',
+                'portrait',
+                'home',
+                'drop',
+            ])
                 pose[key] = lerp(r.start[key], r.end[key], t);
             // Ease the lens wide in transit to retain peripheral landmarks.
-            pose.fov += max(0, 60 - pose.fov) * sin(t * Math.PI) * min(1, r.length * 0.48);
+            const travel = sin(t * Math.PI) * min(1, r.length * 0.48);
+            pose.fov += max(0, 60 - pose.fov) * travel;
+            pose.short += max(0, 57 - pose.short) * travel;
+            pose.tall += max(0, 75 - pose.tall) * travel;
             if (progress === 1) {
                 pose = r.end;
                 ride = null;
@@ -231,14 +262,14 @@ export function navigatorFor(team, footstep) {
             // A late visitor eases in from the normal station composition.
             const target = ramp(wet, 0.25, 3.6) * (1 - ramp(wet, 10.75, 13.8));
             weight = clamp(target, weight - dt * 0.66, weight + dt * 0.66);
-            for (const key of ['pitch', 'focus', 'fov'])
+            for (const key of ['pitch', 'focus', 'fov', 'tall', 'short', 'drop'])
                 pose[key] = lerp(drop[key], surface[key], weight);
         } else if (atScanner && !free && !reduced && (inspection || weight)) {
             // Shift attention to the actual vial only while Max lifts it.
             // A visitor moving the camera takes control immediately.
             weight = lerp(weight, inspection, 1 - Math.exp(-5 * dt));
             if (weight < 0.001 && !inspection) weight = 0;
-            for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'focus', 'fov'])
+            for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'focus', 'fov', 'tall', 'short'])
                 pose[key] = lerp(scanner[key], witness[key], weight);
         } else if (free) {
             const { x, z } = pose;
@@ -254,7 +285,10 @@ export function navigatorFor(team, footstep) {
             pose.focus = lerp(pose.focus, 2.7, settle);
             pose.fov = lerp(pose.fov, 59, settle);
             pose.offset = lerp(pose.offset, 0, settle);
-            pose.fixture = lerp(pose.fixture, 0, settle);
+            pose.short = lerp(pose.short, 59, settle);
+            pose.tall = lerp(pose.tall, 76, settle);
+            pose.home = lerp(pose.home, 0, settle);
+            pose.drop = lerp(pose.drop, 0, settle);
             pose.portrait = lerp(pose.portrait, 0, settle);
             pose.yaw -= turn * d * 1.48;
             const dx = step * (side * cos(pose.yaw) - forward * sin(pose.yaw));
@@ -281,16 +315,22 @@ export function navigatorFor(team, footstep) {
     function project(camera, width, height) {
         const p = pose;
         camera.position.set(p.x, p.y + 0.014 * amplitude * sin(2 * stride), p.z);
-        camera.rotation.set(-p.pitch, p.yaw, 0, 'YXZ');
-        const portrait = clamp((1.24 - width / height) * 1.6, 0, 1);
-        camera.fov = lerp(
-            p.fov,
-            min(84, p.fov + lerp(36, 14, p.portrait) - 28 * p.fixture),
-            portrait
-        );
-        const x = lerp(0.11, 0, portrait) * p.offset;
+        const aspect = width / height;
+        const portrait = 1 - ramp(aspect, 0.58, 1.26);
+        const sideways = (1 - portrait) * (1 - ramp(height, 420, 620));
+        // Preserve hand-to-instrument separation across tall aspect ratios.
+        // Convert the reference gate through the horizontal angle of view.
+        // On tablets, keep enough vertical space for heads and the worktop.
+        const radians = Math.PI / 360;
+        const gate = 390 / 844 / clamp(aspect, 0.39, 0.68);
+        const tall = min(84, Math.atan(Math.tan(p.tall * radians) * gate) / radians);
+        camera.fov = lerp(p.fov, max(p.fov, tall), portrait) + sideways * (p.short - p.fov);
+        // Reframe toward the wordmark and the pair at the island on entry.
+        openingTurn = 0.23 * portrait;
+        camera.rotation.set(-p.pitch, p.yaw + openingTurn * p.home, 0, 'YXZ');
+        const x = 0.11 * (1 - portrait - sideways) * p.offset;
         const y =
-            lerp(0.05, lerp(0.17, 0.095, p.portrait) - 0.036 * p.fixture, portrait) * p.offset;
+            (0.05 - 0.025 * sideways + portrait * (0.07 * p.drop + 0.01 * p.portrait)) * p.offset;
         camera.setViewOffset(width, height, -x * width, y * height, width, height);
         camera.updateMatrixWorld();
     }

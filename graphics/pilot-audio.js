@@ -62,6 +62,14 @@ export function createRadio(state) {
         $('p-face').src = portrait(line.speaker);
         $('p-speaker').textContent = who[line.speaker][0];
         $('p-line').textContent = line.text;
+        // Routine handoffs are audible and captioned with sound on.
+        // In a silent phone view let the work speak for itself. Keep
+        // requested answers, the measured split and verdict available.
+        caption.classList.toggle(
+            'p-handoff',
+            !key.startsWith('ask') &&
+                !['splitEarly', 'splitLate', 'pass', 'miss', 'slow', 'both'].includes(key)
+        );
         caption.hidden = false;
         start = performance.now();
         expiry = start + 1000 * Math.max(line.duration + 0.4, 3.2);
