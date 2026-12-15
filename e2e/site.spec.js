@@ -495,6 +495,76 @@ test('a stepped mouse wheel travels through intermediate poses and reverses with
     expect(movement.at(-1)).toBeLessThan(movement[0]);
 });
 
+test('scaled and line-based wheel steps add up across the header, story and footer', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.waitForFunction(() =>
+        performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/js/wheel.js'))
+    );
+    const handled = await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.scrollTo({ top: 330, behavior: 'instant' });
+        const tick = (selector, deltaY, deltaMode = WheelEvent.DOM_DELTA_PIXEL) =>
+            !document
+                .querySelector(selector)
+                .dispatchEvent(
+                    new WheelEvent('wheel', { deltaY, deltaMode, cancelable: true, bubbles: true })
+                );
+        const first = tick('.masthead .wordmark', 96);
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return [
+            first,
+            tick('#hero', 66.667),
+            tick('#hero', 53.333),
+            tick('#hero', 125),
+            tick('#hero', 1, WheelEvent.DOM_DELTA_LINE),
+            tick('#hero', 8, WheelEvent.DOM_DELTA_LINE),
+            tick('footer', 144),
+        ];
+    });
+    expect(handled).toEqual(Array(7).fill(true));
+    await expect
+        .poll(() => page.evaluate(() => scrollY))
+        .toBe(330 + 96 + 120 + 125 + 16 + 128 + 144);
+});
+
+test('settled fractional wheel clicks retain their distance until another input takes over', async ({
+    page,
+}) => {
+    // The default reduced-motion page has no controller. Drive a test instance
+    // through each entire step without depending on the runner's frame rate.
+    await page.goto('/');
+    const positions = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const { attachWheel } = await import('/js/wheel.js');
+        const controller = new AbortController();
+        const advance = attachWheel(() => {}, controller.signal);
+        const tick = deltaY => {
+            document
+                .querySelector('#hero')
+                .dispatchEvent(
+                    new WheelEvent('wheel', { deltaY, cancelable: true, bubbles: true })
+                );
+            const now = document.timeline.currentTime ?? performance.now();
+            for (let i = 1; i <= 20; i++) advance(now + i * 16, 2000);
+            return scrollY;
+        };
+        const result = [tick(66.4), tick(66.4), tick(-66.4), tick(-66.4)];
+        tick(66.4);
+        window.scrollTo({ top: 300, behavior: 'instant' });
+        result.push(tick(66.4));
+        controller.abort();
+        return result;
+    });
+    expect(positions).toEqual([66, 133, 66, 0, 366]);
+});
+
 test('wheel handling yields to zoom, controls, trackpads and reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');

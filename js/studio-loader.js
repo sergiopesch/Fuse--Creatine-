@@ -517,7 +517,7 @@
         const { signal } = wheelEvents;
         import('/js/wheel.js')
             .then(({ attachWheel }) => {
-                if (!signal.aborted) wheel = attachWheel(story.closest('main'), schedule, signal);
+                if (!signal.aborted) wheel = attachWheel(schedule, signal);
             })
             .catch(() => {}); // Native scrolling remains available.
     }

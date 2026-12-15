@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Keep mouse wheel travel consistent across the homepage
+
+The exact pixel allowlist missed nine of fourteen tested step sizes in Chromium. An unrecognized click could also drop unfinished travel from the preceding click. Accept scaled vertical steps across the masthead, main content and footer. Use overlapping acceleration and braking so repeated clicks carry through. Keep fine gestures native after the first small or sideways sample. See the [wheel checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
+
 ## 2026-12-15 | Smooth discrete wheel steps and reduce opening compositing work
 
 One 120 px mouse step moved the block 129 px sideways in a single frame at 1440 × 900. Ease recognized steps in the main content while retaining native fine input, touch and keyboard navigation. Avoid rotating the entire coffee layer and bake depth of field into the foreground sprite sheet. The camera reads the actual document offset throughout. See the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
