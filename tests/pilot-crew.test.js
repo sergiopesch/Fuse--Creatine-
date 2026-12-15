@@ -1,0 +1,185 @@
+const { runInNewContext } = require('node:vm');
+const { buildSync } = require('esbuild');
+const { stations, createShift } = require('../graphics/pilot-run');
+const studio = {};
+const { createCrew, Group, createRadio, lines } = runInNewContext(
+    buildSync({
+        stdin: {
+            contents: `export { Group } from 'three';
+                export { createCrew } from './graphics/pilot-crew.js';
+                export { createRadio } from './graphics/pilot-audio.js';
+                export { lines } from './graphics/pilot-lines.js';`,
+            resolveDir: process.cwd(),
+        },
+        bundle: true,
+        format: 'iife',
+        globalName: 'floor',
+        write: false,
+    }).outputFiles[0].text + ';floor',
+    studio
+);
+
+function lab(visitor = null) {
+    const shift = createShift();
+    const actors = {};
+    const parent = new Group();
+    const ids = [...stations.map(s => s.owner.toLowerCase()), 'pipette'];
+    const update = createCrew(
+        ids.map(id => ({
+            id,
+            model: { parent },
+            pose(t, address, duty, attention, viewer, cue) {
+                actors[id] = cue.floor;
+            },
+        }))
+    );
+    let time = 0;
+    update(time, shift.state, visitor);
+    function tick(n = 1) {
+        for (let i = 0; i < n; i++) {
+            shift.advance(1 / 60);
+            time += 1 / 60;
+            update(time, shift.state, visitor);
+        }
+    }
+    return { actors, tick, still: () => update(0, shift.state, visitor), ...shift };
+}
+
+test('a run interrupts the conversation and brings each operator back to the right control in time', () => {
+    const { actors, tick, state, start } = lab();
+    tick(120);
+    expect(actors.jules.travel).toBe(1);
+    start(true);
+    const contacts = new Set();
+    for (let i = 0; i < 2400 && state.active; i++) {
+        tick();
+        const station = stations.find(s => s.id === state.active);
+        if (!station) continue;
+        const actor = actors[station.owner.toLowerCase()];
+        if (actor.switch && Math.abs(state.phase - actor.switch[3]) < 0.004) {
+            expect(actor.travel).toBe(0);
+            expect(actor.tap).toBe(1);
+            contacts.add(station.id);
+        }
+    }
+    expect([...contacts]).toEqual(['grain', 'blend', 'press', 'heat', 'assay']);
+    expect(state.completed).toBe(6);
+    tick(30);
+    expect(Math.abs(actors.max.reaction)).toBeGreaterThan(0.3);
+    expect(actors.theo.reaction).toBe(0);
+    tick(360);
+    expect(Math.abs(actors.theo.reaction)).toBeLessThan(0.01);
+});
+
+test('a handoff follows speech and releases the listener and docked courier', () => {
+    const { actors, tick, state } = lab();
+    Object.assign(state, { completed: 1, call: 'grainDone', talking: 'jules', speechPhase: 0.5 });
+    tick(60);
+    expect(actors.nina.exchangePeer).toBe(actors.jules.mark);
+    expect(actors.nina.listen).toBe(1);
+    expect(actors.jules.line).toBe(0.5);
+    state.speechPhase = 1;
+    tick(240);
+    expect(actors.nina.listen).toBe(0);
+    expect(actors.nina.exchange).toBeLessThan(0.01);
+    expect(actors.pipette.mark.meeting).toBe(0);
+});
+
+test('an operator greets once per visit and looks up again for a direct question', () => {
+    const { actors, tick, state } = lab({ x: -0.75, z: -2.4 });
+    state.station = 'heat';
+    tick(60);
+    expect(actors.ava.attention).toBeGreaterThan(0.95);
+    tick(420);
+    expect(actors.ava.attention).toBeLessThan(0.01);
+    Object.assign(state, { talking: 'ava', call: 'askAva', speechPhase: 0.4 });
+    tick(60);
+    expect(actors.ava.attention).toBeGreaterThan(0.95);
+    expect(actors.ava.voice).toBe(1);
+    Object.assign(state, { talking: null, call: null, speechPhase: 0 });
+    tick(60);
+    expect(actors.ava.attention).toBeLessThan(0.01);
+    expect(actors.ava.voice).toBe(0);
+});
+
+test('enabling reduced motion mid-conversation keeps the controls and direct questions responsive', () => {
+    const { actors, tick, still, state, start } = lab({ x: 3.15, z: 3.4 });
+    tick(40);
+    expect(actors.jules.mark.walk).toBeGreaterThan(0);
+    Object.assign(state, { station: 'grain', talking: 'jules', call: 'askJules' });
+    still();
+    expect(actors.jules.mark.walk).toBe(0);
+    expect(actors.jules.attention).toBe(1);
+    Object.assign(state, { talking: null, call: null });
+    start(true);
+    state.phase = actors.jules.switch[3];
+    still();
+    expect(actors.jules.attention).toBe(0);
+    expect(actors.jules.tap).toBe(1);
+});
+
+test('repainting a still assay does not turn Max away from the scan control', () => {
+    const { actors, still, state } = lab();
+    Object.assign(state, { station: 'assay', completed: 5, active: 'assay', phase: 0 });
+    still();
+    expect(actors.pipette.mark.meeting).toBe(0);
+    still();
+    expect(actors.pipette.mark.meeting).toBe(0);
+});
+
+test('every recorded human line has a matching lip track and rests during silence', () => {
+    for (const { speaker, jaw, lips } of Object.values(lines)) {
+        if (speaker === 'pipette') {
+            expect(lips).toBeUndefined();
+            continue;
+        }
+        expect(lips).toHaveLength(jaw.length);
+        expect(lips).toMatch(/^[0-9a-e]+$/);
+        expect([...jaw].every((level, i) => level !== '0' || lips[i] === '7')).toBe(true);
+    }
+});
+
+test.each([true, false])(
+    'the speaking operator follows the recorded vowels with audio enabled = %s',
+    enabled => {
+        const { actors, state, still } = lab();
+        const sound = { getAttribute: () => String(enabled) };
+        let channel;
+        studio.Audio = class {
+            constructor() {
+                channel = this;
+            }
+            play() {
+                this.paused = false;
+                return Promise.resolve();
+            }
+            pause() {
+                this.paused = true;
+            }
+        };
+        studio.document = {
+            getElementById: id => (id === 'sound' ? sound : {}),
+            addEventListener() {},
+        };
+        studio.MutationObserver = class {
+            observe() {}
+        };
+        studio.performance = { now: () => 350 };
+        const { say, update } = createRadio(state);
+        function seek(ms) {
+            channel.currentTime = enabled ? ms / 1000 : 0;
+            update(350 + (enabled ? 0 : ms));
+            still();
+        }
+        say('grainDone');
+        seek(260); // "three"
+        expect(actors.jules.lips).toBeLessThan(-0.5);
+        expect(actors.nina.lips).toBeUndefined();
+        seek(1800); // "yours"
+        expect(actors.jules.lips).toBeGreaterThan(0.5);
+        say('sampleReady');
+        seek(260);
+        expect(actors.jules.lips).toBeUndefined();
+        expect(actors.pipette.lips).toBeUndefined();
+    }
+);

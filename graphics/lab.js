@@ -743,6 +743,7 @@ export async function mountLab(canvas, labels, onLoss) {
             events.abort();
             lens?.dispose();
             backdrop?.dispose();
+            scene.traverse(node => node.skeleton?.dispose());
             renderer.dispose();
             onLoss();
         },

@@ -5,6 +5,8 @@ moving joints in a raised camera view. Uses Blender's bundled glTF exporter.
 All design coordinates are in metres, -Y forward, +Z up. Each rigid segment
 has a neutral local transform with its origin at its joint. The glTF exporter
 converts the assembly to +Z forward, +Y up for the lab's animation controller.
+Garment fitting and oral geometry adapt ideas from CharlieDreemur/Anyone3D
+(df4a4f1, MIT, see assets/vendor/anyone3d-LICENSE.txt).
 """
 import bpy
 from mathutils import Vector, Euler
@@ -15,6 +17,10 @@ from tempfile import TemporaryDirectory
 from struct import pack
 import json
 import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from garment_fit import fit_garment
 
 DEST = Path(__file__).resolve().parents[2] / 'assets/lab/team.glb'
 scene = bpy.context.scene
@@ -182,32 +188,68 @@ class Part:
         return node(name, parent, pivot, mesh)
 
 
-def lower_body(root, name, side, suffix, trim):
-    thigh = Part()
-    x = side*.098
-    thigh.loft([(.455, x, -.013, .058, .061), (.483, x, -.016, .068, .077),
-                (.497, x, -.014, .069, .07), (.515, x, -.01, .064, .076),
-                (.55, x, -.012, .066, .071), (.651, x, .0, .071, .081), (.685, side*.091, .0, .067, .074),
-                (.725, side*.085, .003, .063, .069), (.815, side*.078, .0, .05, .06)],
-               PANT, 12, .025)
-    leg = thigh.build(name+'_leg'+suffix, root, (side*.086, 0, .875))
-    sh = Part()
-    sh.loft([(.088, x, .018, .056, .059), (.112, x, .020, .060, .068),
-             (.127, x, .016, .056, .063), (.15, x, .011, .06, .059), (.171, x, .012, .053, .061),
-             (.283, x, .012, .057, .07), (.38, x, .014, .064, .079),
-             (.435, x, -.004, .06, .064), (.451, x, -.009, .067, .070),
-             (.472, x, -.018, .062, .068), (.494, x, -.014, .057, .061)],
-            PANT, 12, .035)
-    # Shoes with rolled toes, contrast soles, lace bars and back tabs.
-    sh.loft([(0, x, -.037, .054, .127), (.012, x, -.041, .061, .138), (.029, x, -.041, .062, .137),
-             (.037, x, -.04, .062, .134)], RUBBER, 14, power=.72)
-    sh.loft([(.027, x, -.041, .061, .135), (.053, x, -.037, .06, .131),
-             (.072, x, -.029, .059, .117), (.081, x, -.001, .055, .09),
-             (.116, x, .018, .052, .064), (.131, x, .017, .05, .053)], BOOT, 14, power=.73)
-    for j in range(3):
-        sh.cord([(x+i*.027, -.105+j*.015, .078+j*.006) for i in (-1, 1)], .0027, RUBBER, 4)
-    sh.cord([(x, .086, .064), (x, .078, .105)], .007, trim, 5)
-    sh.build(name+'_shin'+suffix, leg, (x, -.014, .475))
+def lower_body(root, name, side, suffix, _trim):
+    # Half-stance and trouser ease. Share a single pattern across sizes.
+    stance, ease = {'mira': (.096, .96), 'theo': (.109, 1.09), 'ava': (.101, 1.01),
+                    'max': (.104, 1.05), 'nina': (.094, .94), 'jules': (.099, 1)}[name]
+    x = side*stance
+    leg = node(name+'_leg'+suffix, root, (x, 0, .875))
+    shin = node(name+'_shin'+suffix, leg, (x, -.014, .475))
+    # One continuous panel per leg. Trace the calf behind the shin,
+    # then the patella ahead of the knee and the quad under the coat.
+    rows, shades = [], []
+    for z, y, rx, ry in [
+            (.099, .013, .058, .065), (.102, .013, .059, .067),
+            (.108, .012, .059, .067), (.121, .013, .056, .062),
+            (.135, .014, .056, .063), (.152, .014, .057, .064),
+            (.173, .015, .055, .062), (.208, .016, .054, .061),
+            (.263, .018, .056, .066), (.312, .019, .060, .071),
+            (.352, .015, .062, .073), (.377, .009, .062, .072),
+            (.400, .002, .061, .069), (.423, -.005, .060, .066),
+            (.442, -.010, .060, .065), (.459, -.013, .061, .067),
+            (.475, -.014, .062, .069), (.490, -.013, .062, .070),
+            (.508, -.011, .063, .072), (.531, -.008, .065, .074),
+            (.56, -.004, .066, .078), (.61, .001, .069, .084),
+            (.68, .004, .073, .087), (.75, .005, .074, .085),
+            (.84, 0, .07, .079)]:
+        row = []
+        for i in range(14):
+            a = i*2*pi/14
+            sx, sy = sin(a), cos(a)
+            # Compress cotton across the back of the knee and let it
+            # stack on the shoe. Diagonal ridges relax into long folds.
+            knee = exp(-((z-.472)/.075)**2)*(.69-.31*sy)
+            cuff = exp(-((z-.138)/.048)**2)
+            fold = knee*sin(112*z+2*sx-sy) + cuff*sin(135*z+sx-2*sy)
+            drape = .023*cos(6*a+3*z) + .013*sin(5*a-14*z)
+            w = 1 + drape + .063*fold
+            h = .008*knee*sin(2*a+z*7) + .006*cuff*cos(2*a-z*9)
+            row.append(Vector((rx*sx*w, y-ry*sy*w, z+h)))
+            shade = 1 + .17*fold + 2.4*drape - .29*exp(-((z-.717)/.1)**2)
+            shades.append((.203*shade, .239*shade, .288*shade, 1))
+        rows.append(row)
+    pants = Part()
+    pants.rings(rows, PANT)
+    pants.colors = shades
+    panel = pants.build(name+'_trouser'+suffix, leg, (0, 0, .875))
+    panel.location.x = 0
+    panel.scale = (ease, ease, 1)
+    # A separate shoe rotates about the ankle under the cuff. Tuck
+    # the collar inside even the smallest size at full toe-out.
+    shoe = Part()
+    shoe.loft([(0, 0, -.028, .055, .119), (.006, 0, -.034, .060, .130),
+               (.014, 0, -.040, .063, .137), (.025, 0, -.041, .063, .138),
+               (.032, 0, -.041, .062, .136)], RUBBER, 16, power=.77)
+    shoe.loft([(.029, 0, -.041, .061, .135), (.045, 0, -.042, .061, .134),
+               (.061, 0, -.037, .059, .125), (.067, 0, -.026, .057, .111),
+               (.074, 0, -.013, .053, .094), (.089, 0, .002, .049, .068),
+               (.106, 0, .013, .044, .05), (.128, 0, .016, .041, .042)], BOOT, 16, power=.78)
+    for j in range(4):
+        shoe.cord([(i*.016, -.120+j*.018, .073+j*.0065-.003*i*i)
+                   for i in range(-2, 3)], .0028, RUBBER, 5)
+    shoe.cord([(0, .091, .056), (0, .071, .088)], .005, SEAM, 5)
+    foot = shoe.build(name+'_foot'+suffix, shin, (0, .014, .105))
+    foot.location.x = 0
 
 
 def glove(hand, name, side, wrist, elbow, grip, point=False):
@@ -296,7 +338,7 @@ def arm(root, name, side, suffix, width, trim):
     shoulder = side*.187*width
     elbow = side*.247*width
     wrist = side*.263*width
-    fit = .895 if width < 1 else .955
+    fit = {'mira':.912, 'ava':.952, 'nina':.868, 'max':.96, 'theo':1.06, 'jules':.989}[name]
 
     def cloth(part, pattern, count):
         part.tailoring([(z, side*x*width, y, w*fit, d*fit) for z,x,y,w,d in pattern],
@@ -317,27 +359,31 @@ def arm(root, name, side, suffix, width, trim):
             shade = round(part.colors[i][0]*occlusion*18)/18
             part.colors[i] = (shade, shade+.016, shade+.026,1)
 
+    # The cuff to sleeve cap is one uninterrupted surface. In the browser
+    # the centre rows rotate around a half-angle joint inside the elbow.
     cloth(sleeve, [
-        (1.080,.241,.004,.013,.016), (1.084,.242,.005,.027,.029),
-        (1.095,.241,.006,.042,.046), (1.112,.236,.009,.053,.061),
-        (1.134,.235,.006,.054,.061), (1.170,.226,.002,.054,.060),
-        (1.194,.224,.000,.054,.063),
-        (1.235,.219,.001,.054,.064), (1.270,.211,.002,.056,.068),
-        (1.304,.198,.002,.057,.069), (1.353,.188,.001,.057,.069),
-        (1.386,.180,-.003,.06,.069), (1.414,.176,-.005,.058,.068),
-        (1.434,.169,-.006,.053,.061), (1.449,.160,-.006,.046,.051),
-        (1.460,.149,-.006,.035,.042), (1.465,.135,-.005,.020,.023)], 18)
-    upper = sleeve.build(name+'_arm'+suffix, root, (shoulder, -.01, 1.428))
+        (.861,.263,-.099,.037,.041), (.875,.263,-.094,.044,.048),
+        (.890,.261,-.088,.047,.051), (.906,.261,-.081,.045,.050),
+        (.923,.259,-.077,.050,.053), (.949,.258,-.068,.048,.051),
+        (.998,.254,-.048,.051,.056), (1.036,.250,-.032,.053,.059),
+        (1.067,.247,-.018,.054,.058), (1.09,.245,-.010,.055,.061),
+        (1.105,.243,-.003,.053,.060), (1.12,.241,.001,.055,.063),
+        (1.136,.236,.002,.056,.062), (1.153,.232,.002,.054,.061),
+        (1.178,.226,.002,.055,.060), (1.207,.223,.001,.056,.063),
+        (1.246,.217,.002,.057,.067), (1.275,.209,.003,.056,.066),
+        (1.304,.201,.004,.058,.069), (1.345,.192,.003,.061,.073),
+        (1.373,.185,.000,.064,.073), (1.399,.178,-.003,.065,.071),
+        (1.418,.172,-.005,.064,.067), (1.435,.164,-.006,.058,.062),
+        (1.449,.152,-.006,.047,.051), (1.46,.137,-.006,.039,.044),
+        (1.468,.117,-.006,.023,.03)], 16)
+    # Flat-felled seam. A turn under the back of the arm catches rim light.
+    edge = [sleeve.verts[i*16 + (6 if side>0 else 10)] for i in range(2,23)]
+    sleeve.cord(edge,.0017,SEAM,4)
+    # Preserve the wrist socket. The sleeve must hit the cuff in every pose.
+    fit_garment(name, width, [v for v in sleeve.verts if v.z>1.23])
+    upper = node(name+'_arm'+suffix, root, (shoulder, -.01, 1.428))
+    sleeve.build(name+'_sleeve'+suffix, upper, (shoulder, -.01, 1.428))
     fore = Part()
-    cloth(fore, [
-        (.866,.263,-.096,.039,.042), (.878,.263,-.094,.043,.048),
-        (.894,.261,-.088,.047,.051), (.911,.261,-.081,.044,.050),
-        (.925,.259,-.077,.049,.053), (.946,.258,-.068,.047,.051),
-        (.998,.254,-.048,.052,.056),
-        (1.031,.250,-.034,.054,.058), (1.061,.247,-.018,.052,.056),
-        (1.079,.244,-.013,.051,.058), (1.100,.242,-.004,.054,.063),
-        (1.119,.241,.003,.054,.059), (1.137,.241,.002,.046,.051),
-        (1.148,.241,.002,.031,.034), (1.156,.241,.002,.013,.017)], 14)
     # Rib-knit cuffs hold the fabric in, with the nitrile drawn over the hem.
     fore.loft([(.846,wrist,-.105,.034,.039),(.858,wrist,-.102,.036,.041),
                (.873,wrist,-.097,.039,.043),(.879,wrist,-.094,.038,.044)],SEAM,14)
@@ -456,7 +502,7 @@ def coat(root, name, width, skin, trim):
                skin, 20)
     neck_end = len(body.verts)
     # Bake the beard shadow and colour of the actual portrait at the throat.
-    # Keep the neck in the existing torso batch. The head turns above it.
+    # Skin the upper neck into the head pivot below the jaw.
     photo = bpy.data.images.load(str(DEST.parent/'portraits'/(name+'.webp')),check_existing=True)
     pixels = photo.pixels[:]
     cx,top,span = {'jules':(226,286,61), 'mira':(225,305,37),
@@ -563,6 +609,7 @@ def coat(root, name, width, skin, trim):
     for i, v in enumerate(body.verts):
         if v.z>1.396 and v.y<0 and not neck_start<=i<neck_end:
             v.z -= .296*(v.z-1.396)*min(1,-v.y/.061)*exp(-((v.x/.066)**2))
+    fit_garment(name, width, body.verts)
     body.build(name+'_coat', root, (0, 0, 0))
 
 
@@ -1069,46 +1116,108 @@ def sculpt_face(root, name):
         for j in range(len(OVAL)):
             surface.faces.append((ring[j-1],current[j-1],current[j],ring[j]))
         ring = current
-    surface.faces.append(ring[::-1])
+    # Fan the last skull ring towards its centre. Ear-clipping this shallow
+    # arc leaves slivers that collapse under position quantization.
+    centre = sum((surface.verts[i] for i in ring),Vector())/len(ring)
+    cap = vertex(centre, coords[9], 'dfcaba')
+    for j, index in enumerate(ring):
+        surface.faces.append((cap, index, ring[j-1]))
 
-    # Condyle, cheek and orbicularis oris motion. These deltas use local
-    # measurements so the lip corners stay anchored even on a narrow jaw.
+    # Adapted from Anyone3D's lip opening and oral lining (oral.py,
+    # CharlieDreemur, MIT). The landmark mesh already has separate lip
+    # edges. Close the scan's submillimetre gaps before making either key.
+    seam = []
+    for a, b in zip(UPPER, LOWER):
+        centre = points[a].lerp(points[b], .5)
+        points[a][:] = points[b][:] = centre
+        seam.append((centre.x, centre.z))
+    # Roll the crease forward and lift the two rows of the upper lip.
+    # This keeps the fine corner folds open at 14-bit position precision.
+    for corner, mid, outer in ((62,183,184), (292,407,408)):
+        points[corner].y -= .00022
+        points[mid].z += .0009
+        points[outer].z += .001
     lip = points[13]
-    half = (points[291].x-points[61].x)*.5
+    width = seam[-1][0]-seam[0][0]
+    gap = width*.195
+
+    def ramp(lo, hi, x):
+        t = min(1, max(0, (x-lo)/(hi-lo)))
+        return t*t*(3-2*t)
+
+    # Hinge and lip roll in units of each speaker's own mouth width.
+    # Let the lower lip move WITH the chin, tapering to the fixed skull
+    # behind the ear. An isolated inner edge would invert the lip triangles.
     for i,p in enumerate(points[:468]):
         x, y, z = p
         side = 1 if x>0 else -1
-        def weight(cx,cz,rx,rz):
-            return exp(-((abs(x)-cx)/rx)**2-((z-cz)/rz)**2)
-        centred = x-lip.x
-        mouth = exp(-(centred/half)**4-((z-lip.z)/.017)**2)
-        drop = min(1,max(0,(lip.z+.002-z)/.019))*min(1,max(0,(-y-.029)/.083))
-        if i in UPPER:
-            drop = 0
-        if i in LOWER[1:-1]:
-            drop = .99
-        movements['Jaw'][i] = Vector((.0004,.003,-.0095))*drop
-        movements['Brow'][i] = Vector((.0006*side,-.0007,.004+.0007*side))*weight(.037,1.675,.034,.012)
-        movements['Smile'][i] = (Vector((.0025*side,.001,.005+.0004*side))*weight(half,lip.z,.017,.014)
-                                 + Vector((0,-.001,.002))*weight(.05,1.618,.024,.021))
-        movements['Purse'][i] = Vector((-.24*centred,-.0048,0))*mouth
+        u = (2*x-seam[0][0]-seam[-1][0])/width
+        h = (z-interpolate(x, seam))/width
+        depth = (y-lip.y)/width
+        front = ramp(1.53, .42, depth)*ramp(2.74, 1, abs(u))
+        inside = max(0, 1-u*u)
+        aperture = inside*(1.05/(.05+inside))**.21
+        roll = exp(-(h/.29)**2 - (max(abs(u)-.88, 0)/.48)**2)
+        hinge = ramp(.01,-.42,h)
+        lower = i in LOWER[1:-1] or (i not in UPPER and h<0)
+        dz = -.76*(hinge+(1-hinge)*aperture) if lower else .24*ramp(.32,.016,h)*aperture
+        dz -= .18*roll*(1-inside)
+        movements['Jaw'][i] = Vector((-.16*u*roll,-.18*dz+.08*hinge,dz))*(gap*front)
+        # Lift the cheek together with the commissure while leaving nostrils
+        # and eye corners in place. The two banks share one closed smile.
+        corner = exp(-((abs(u)-1)/.58)**2-(h/.30)**2)
+        cheek = exp(-((abs(u)-1.39)/.69)**2-((h-.4)/.39)**2)
+        smile = Vector((.047*side,.019,.073+.004*side))*corner
+        smile += Vector((0,-.034,.048))*cheek
+        movements['Smile'][i] = smile * (width*front*ramp(.94,.65,h))
+        movements['Purse'][i] = Vector((-.092*u,-.070,0))*(width*front*exp(-u**4-(h/.3)**2))
+        brow = exp(-((abs(x)-.037)/.034)**2-((z-1.675)/.012)**2)
+        movements['Brow'][i] = Vector((.0006*side,-.0007,.004+.0007*side))*brow
 
-    # Separate lip edges and an inset mouth. The upper teeth stay with the
-    # maxilla while the lower edge rotates away with the jaw.
-    strips = [UPPER]
-    for ratio, tint in ((.09,'452522'),(.12,'c2a99c'),(.38,'eadbd0'),(.4,'542926'),(.82,'311817')):
+    # A rolled rim grows into the recessed cavity. Carry the mouth corners
+    # and the smile down the lining so the wet line remains attached.
+    white = (.105,.074)
+    loop = UPPER + LOWER[-2:0:-1]
+    previous = loop
+    for depth, rise, tint in ((.046,.012,'753935'),(.205,.165,'3f191c'),(.48,.21,'261216')):
         row = []
-        for column,(a,b) in enumerate(zip(UPPER,LOWER)):
-            p = points[a].lerp(points[b],ratio)
-            p.y += .0028+sin(pi*ratio)*.002
-            tone = '44201f' if abs(column-5)>2 else tint
-            row.append(vertex(p,(.105,.074),tone,
-                Jaw=movements['Jaw'][b]*ratio, Smile=movements['Smile'][a], Purse=movements['Purse'][a]))
-        strips.append(row)
-    strips.append(LOWER)
-    for top,bottom in zip(strips,strips[1:]):
-        for j in range(1,len(top)):
-            surface.faces.append((bottom[j-1],bottom[j],top[j],top[j-1]))
+        for j, index in enumerate(loop):
+            side = 1 if j < len(UPPER) else -1
+            p = points[index]
+            arch = sqrt(max(0,1-((2*p.x-seam[0][0]-seam[-1][0])/width)**2))
+            inset = Vector((0,width*depth,width*rise*side*arch))
+            row.append(vertex(p+inset,white,tint,
+                              Jaw=movements['Jaw'][index],
+                              Smile=movements['Smile'][index],
+                              Purse=movements['Purse'][index]))
+        for j in range(len(row)):
+            surface.faces.append((previous[j], previous[j-1], row[j-1], row[j]))
+        previous = row
+    surface.faces.append(previous[::-1])
+
+    # Scalloped incisors, gums and tongue share the face material and draw
+    # call. Upper teeth remain on the skull. The lower arch glides back.
+    def dental(section, travel):
+        previous = []
+        for setback, height, scallop, tint in section:
+            row = []
+            for j in range(-6,7):
+                u = j/6
+                x = lip.x+u*width*.37
+                y = lip.y+width*(setback+.18*u*u)
+                z = lip.z+width*(height+scallop*(1-j%2)+.017*u*u)
+                row.append(vertex(Vector((x,y,z)),white,tint,Jaw=Vector((0,.14,-1))*(gap*travel)))
+            if previous:
+                for j in range(1,len(row)):
+                    surface.faces.append((previous[j-1],previous[j],row[j],row[j-1]))
+            previous = row
+
+    dental([(.158,-.024,.006,'a18f83'),(.136,.005,.002,'e9dacd'),
+            (.164,.073,.006,'c9b5a6'),(.171,.093,.002,'783b40')],0)
+    dental([(.241,-.112,.0,'62252d'),(.211,-.047,.004,'b19c95'),
+            (.222,-.033,-.008,'9b847f')],.69)
+    dental([(.316,-.153,0,'37121c'),(.30,-.074,0,'873c47'),
+            (.437,-.040,0,'4c232e')],.55)
 
     # Fit a convex corneal patch to each eyelid. The gaze displaces the iris
     # but not the corners. A blink brings the two actual lash lines together.
@@ -1120,6 +1229,12 @@ def sculpt_face(root, name):
             end.y -= .0017*sin(pi*j/8)
             for k in (hi,lo):
                 movements['Blink'][k] = end-points[k]
+            # Charbaby's gaze-follow control, baked into GazeY. The globe
+            # carries the upper lid farther than the lower one, with the
+            # canthi held in place. The controller closes gaze during blinks.
+            follow = sin(pi*j/8)
+            movements['GazeY'][hi] = Vector((0,0,.00145*follow))
+            movements['GazeY'][lo] = Vector((0,0,.00062*follow))
         for k in range(1,6):
             row = [lower[0]]
             v = k/6
@@ -1131,9 +1246,10 @@ def sculpt_face(root, name):
                 uv = coords[lo].lerp(coords[hi],v)
                 end = points[lo]+movements['Blink'][lo]
                 iris = exp(-((p.x-pupil.x)/.009)**4)
+                lid = movements['GazeY'][lo].lerp(movements['GazeY'][hi],v)
                 row.append(vertex(p,uv,
                     Blink=end-p, GazeX=Vector((.0044,.0009*(side*2-1),0))*iris,
-                    GazeY=Vector((0,0,.003))*dome))
+                    GazeY=lid+Vector((0,0,.00196))*dome))
             rows.append(row+[lower[-1]])
         rows.append(upper)
         for bottom,top in zip(rows,rows[1:]):
@@ -1152,7 +1268,7 @@ def sculpt_face(root, name):
                         GazeX=Vector((.0044,0,0)),GazeY=Vector((0,0,.003)))
         for j in range(7):
             a = j*pi/3
-            v = middle + Vector((.001*cos(a),.00025*cos(a)*(side*2-1),.00086*sin(a)))
+            v = middle + Vector((.00065*cos(a),.00025*cos(a)*(side*2-1),.00057*sin(a)))
             n = vertex(v,(.105,.074), Blink=end-v,
                        GazeX=movements['GazeX'][anchor],GazeY=movements['GazeY'][anchor])
             if j:

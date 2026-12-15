@@ -66,6 +66,7 @@ function disposeScene(scene) {
         if (node.geometry) geometries.add(node.geometry);
         if (node.material) materials.add(node.material);
         if (node.isInstancedMesh || node.isBatchedMesh) node.dispose();
+        node.skeleton?.dispose();
         node.shadow?.dispose();
     });
     for (const m of materials) {
@@ -255,7 +256,7 @@ export async function mountFloor(canvas, options) {
         }
         fill.position.copy(camera.position).addScaledVector(direction, 0.35);
         fill.position.y += 0.48;
-        inspection = updateCrew(time, state, camera.position);
+        inspection = updateCrew(motion.matches ? 0 : time, state, camera.position);
         equipment.update(time, state);
         room.update(time, camera, renderer, instrumentFrame(cue, state));
         if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);

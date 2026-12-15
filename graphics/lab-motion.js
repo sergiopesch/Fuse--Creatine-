@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { fitUniform } from './lab-garment.js';
+import { createGait } from './lab-gait.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createExpression, createContacts, pressing, reactionTo } from './lab-performance.js';
 import { angleDelta, cycleTime, envelope, positionAt } from './lab-blocking.js';
@@ -31,14 +33,14 @@ const gestures = {
 };
 
 // Retain the original rigs for animation and precise ray picking. Shared
-// clothing, hair and ceramic finishes each render in one native multi-draw.
+// rigid finishes render in native multi-draw. Fabrics use a skeleton per person.
 // Browsers without WEBGL_multi_draw render the individual joints as usual.
 export function batchTeam(scene, models) {
     const surfaces = new Map();
     for (const model of models) {
         model.traverse(part => {
-            // Each person's speaking jaw has different morph weights.
-            if (part.morphTargetInfluences?.length) return;
+            // Keep independent morph weights and bone palettes.
+            if (part.isSkinnedMesh || part.morphTargetInfluences?.length) return;
             if (!part.isMesh || part.isInstancedMesh || !part.geometry.index || !part.receiveShadow)
                 return;
             // Quantized meshes may use distinct layouts for the same material.
@@ -203,76 +205,6 @@ function makeTablet(robot) {
     return group;
 }
 
-// A stride moves the hip while one foot stays planted. First and last steps
-// are half length. Each shin includes a rigid boot, so use its heel or toe
-// (whichever is lower) to keep the supporting sole level with the floor.
-function setLeg(upper, lower, reach, side, lift) {
-    const flex = 0.97 * lift;
-    const hip = -Math.asin(reach / 0.875) - 0.545 * flex;
-    const shin = hip + flex;
-    const roll = Math.asin(side / 0.875);
-    upper.rotation.set(hip, 0, roll, 'ZXY');
-    lower.rotation.x = flex;
-    // Support distance for the oval sole, including its offset from the shin.
-    const sole = Math.hypot(0.054 * sin(roll), 0.127 * sin(shin) * cos(roll));
-    const drop = 0.4 * cos(hip) - 0.014 * sin(hip) + 0.475 * cos(shin) + 0.023 * sin(shin);
-    return drop * cos(roll) - lower.position.x * sin(roll) + sole;
-}
-
-function setStride(model, joints, mark) {
-    const { step, steps, course, yaw, walk, stride } = mark;
-    const leg = step < 0.5 ? 0 : step > steps - 0.5 ? steps : Math.floor(step + 0.5);
-    const start = Math.max(0, leg - 0.5);
-    const stop = Math.min(steps, leg + 0.5);
-    const progress = (step - start) / (stop - start);
-    const lift = sin(PI * progress) ** 2;
-    // Lead with the outside foot on a sidestep, so the boots never cross.
-    const leadLeft = mark.leadLeft ?? sin(course - yaw) >= -0.2;
-    const left = leg % 2 === 0 ? leadLeft : !leadLeft;
-    const moving =
-        (lerp(Math.max(0, leg - 1), Math.min(steps, leg + 1), smoothstep(progress, 0, 1)) - step) *
-        stride;
-    const planted = (leg - step) * stride;
-    const leftFoot = left ? moving : planted;
-    const rightFoot = left ? planted : moving;
-    const forward = cos(course - yaw) / model.scale.y;
-    const lateral = sin(course - yaw) / model.scale.y;
-    const sway = (left ? -1 : 1) * lift * 0.03;
-    const near = setLeg(
-        joints.legL,
-        joints.shinL,
-        leftFoot * forward,
-        leftFoot * lateral - sway,
-        left ? lift : 0
-    );
-    const far = setLeg(
-        joints.legR,
-        joints.shinR,
-        rightFoot * forward,
-        rightFoot * lateral - sway,
-        left ? 0 : lift
-    );
-    model.position.y += model.scale.y * (Math.max(near, far) - 0.875) + 0.004 * walk;
-    model.position.x += sway * cos(yaw);
-    model.position.z -= sway * sin(yaw);
-    return (leftFoot - rightFoot) * forward * walk;
-}
-
-// When turning on the spot, alternate the supporting foot.
-// Advance only for a substantial change of heading so a stationary
-// worker never marches while breathing or following a conversation.
-function pivotFeet(model, joints, floor, turn) {
-    const pace = smoothstep(Math.abs(turn) / Math.max(floor.dt, 0.001), 0.45, 2.1);
-    if (!pace) return;
-    floor.pivot = ((floor.pivot || 0) + Math.abs(turn) / 0.93) % 2;
-    const left = floor.pivot < 1;
-    const step = 0.82 * pace * sin(PI * floor.pivot) ** 2;
-    const leg = left ? joints.legL : joints.legR;
-    const shin = left ? joints.shinL : joints.shinR;
-    const drop = setLeg(leg, shin, 0, 0, step);
-    model.position.y += model.scale.y * Math.max(0, drop - 0.875);
-}
-
 // The direction to a speaker behind a bench crosses ±π. Keep the eyes ahead
 // there instead of making the whole upper body spin through an instant turn.
 function lookOffset(angle, yaw) {
@@ -314,9 +246,12 @@ export function createScientist(model, room, id, index) {
         'legR',
         'shinL',
         'shinR',
+        'footL',
+        'footR',
     ]) {
         joints[joint] = model.getObjectByName(id + '_' + joint);
     }
+    const gait = robot ? null : createGait(model, joints);
     const lids = model.getObjectByName(id + (robot ? '_eyes' : '_lids'));
     const spine = new THREE.Group();
     spine.position.y = robot ? 0 : 0.95;
@@ -332,6 +267,7 @@ export function createScientist(model, room, id, index) {
             spine.add(part);
         }
     }
+    const drape = robot ? null : fitUniform(model, id, spine, joints);
     const expression = createExpression(id, joints);
     model.traverse(part => {
         if (part.isMesh) part.receiveShadow = true;
@@ -384,9 +320,7 @@ export function createScientist(model, room, id, index) {
         const location = floor?.mark ?? positionAt(id, time, mark);
         const { x, z, yaw, partner, walk, meeting } = location;
         model.position.set(x, 0.003, z);
-        const swing = robot ? 0 : setStride(model, joints, location);
         const still = 1 - walk;
-        shadow(model.position.x, model.position.z);
 
         // A turn is a question and reply. Gesture and lip envelopes close
         // between lines, leaving the listener time to nod before answering.
@@ -466,7 +400,11 @@ export function createScientist(model, room, id, index) {
         }
         if (floor?.exchangePeer && floor.exchange > 0.01) {
             const exchange = floor.exchange * (1 - operating);
-            turn = lerp(turn, gazeAt(floor.exchangePeer, location), exchange);
+            // Turn far enough to meet a named colleague, even across the
+            // scales where the two working headings face away from each other.
+            const colleague = floor.exchangePeer;
+            const bearing = Math.atan2(colleague.x - x, colleague.z - z);
+            turn = lerp(turn, angleDelta(bearing, location.facing), exchange);
             focus = Math.max(focus, exchange);
         }
         // Acknowledge a visitor in front of the bench between tasks. Taper
@@ -514,8 +452,8 @@ export function createScientist(model, room, id, index) {
         const previousBody = previousYawRoot + spine.rotation.y;
         const desired = yaw + pivot + shoulderTurn * glance + 0.016 * breath * still;
         model.rotation.y = followAngle(model.rotation.y, desired, 3.75, 11, floor);
-        if (floor && !robot && !floor.snap && !walk)
-            pivotFeet(model, joints, floor, angleDelta(model.rotation.y, previousYawRoot));
+        const swing = robot ? 0 : gait(location, floor, t);
+        shadow(model.position.x, model.position.z);
         spine.rotation.x = followAngle(
             spine.rotation.x,
             still *
@@ -553,14 +491,23 @@ export function createScientist(model, room, id, index) {
             const inhale = still * (breath * 0.0028 + reply * 0.002);
             spine.position.y = 0.95 + inhale;
             for (const arm of [joints.armL, joints.armR]) {
-                arm.userData.restHeight ??= arm.position.y;
+                const rest = (arm.userData.clavicle ??= arm.position.clone());
                 const leading = side
                     ? (side === 1) === (arm === joints.armL)
                     : (index % 2 === 0) === (arm === joints.armR);
-                arm.position.y =
-                    arm.userData.restHeight +
-                    inhale * 0.65 +
-                    (leading ? 0.012 : 0.004) * reply * gesture * (1 - operating);
+                // The collarbone leads a reach, then settles as the elbow
+                // straightens. Move the socket before solving hand contact.
+                const explain = reply * gesture * (1 - operating);
+                const reach =
+                    arm === joints.armL
+                        ? Math.max(trigger, floor?.point ?? 0, floor?.hold ?? 0)
+                        : collect;
+                const forward = (leading ? 0.014 : -0.004) * explain + 0.022 * reach;
+                arm.position.set(
+                    rest.x * (1 - 0.028 * reach),
+                    rest.y + inhale * 0.65 + (leading ? 0.012 : 0.004) * explain + 0.006 * reach,
+                    rest.z + forward
+                );
             }
         }
         const tilt = robot
@@ -651,6 +598,7 @@ export function createScientist(model, room, id, index) {
                 }
             }
             const free = !holding && (!sampling || sign > 0);
+            let roll = 0;
             if (floor && free) {
                 // Alternate between a single poised hand and a relaxed
                 // elbow. Let the explanation come from the free hand.
@@ -665,6 +613,12 @@ export function createScientist(model, room, id, index) {
                     id === 'max' ? 0.2 - 0.65 * line : id === 'nina' ? 0.17 * sin(15 * line) : 0;
                 elbow = lerp(elbow, -(lead ? flex : 0.32) - lift * speaking, rest);
                 yaw = lerp(yaw, -sign * (0.08 + (sweep + trace) * speaking), rest);
+                // Supinate the free hand as it opens for an explanation.
+                // Return to neutral before the fingertip meets the control.
+                const offer = speaking * rest * (1 - walk);
+                roll = -sign * offer * (id === 'ava' ? 0.88 : 0.54);
+                elbow -= 0.24 * offer;
+                shoulder -= 0.13 * offer;
             }
             const blend = free ? walk + (floor ? 0 : glance * 0.45) : 0;
             shoulder = lerp(shoulder, sign * 0.74 * swing, blend);
@@ -678,7 +632,7 @@ export function createScientist(model, room, id, index) {
             }
             // Solve contact from the neutral roll, even after a reverse seek.
             upper.rotation.set(shoulder, 0, 0);
-            lower.rotation.set(elbow, yaw, 0, 'YXZ');
+            lower.rotation.set(elbow, yaw, roll, 'YXZ');
         }
         if (floor) {
             contacts.instrument(floor.switch, trigger);
@@ -737,6 +691,17 @@ export function createScientist(model, room, id, index) {
             } else if (inspect && (tablet || vessel)) {
                 (tablet || vessel).getWorldPosition(target);
                 weight = inspect;
+            } else if (floor.exchange > 0.01 || meeting > 0.01) {
+                const speaker = floor.exchange > 0.01 ? floor.exchangePeer : floor.neighbour;
+                target.set(speaker.x, speaker.eyeHeight, speaker.z);
+                weight = Math.max(floor.exchange, meeting);
+            }
+            // Ease from the working surface onto a hand or a rising
+            // sample. Full contact and direct eye contact take priority.
+            if (!direct && floor.focusWeight > 0.01 && weight < 1) {
+                const focus = floor.focusWeight * (1 - weight);
+                target.lerp(palmLocal.fromArray(floor.focusAt), focus / (weight + focus));
+                weight += focus;
             }
             if (weight) {
                 const goal = spine.worldToLocal(palmLocal.copy(target)).sub(joints.head.position);
@@ -755,6 +720,7 @@ export function createScientist(model, room, id, index) {
             neck.y = clamp(followAngle(previousYaw - bodyDelta, neck.y, 4.4, 21, floor), -0.9, 0.9);
             if (weight) expression.attend(target, weight, direct);
         }
+        drape?.();
     }
     return { id, model, height, pose, prop: tablet ?? vessel };
 }

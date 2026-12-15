@@ -1,36 +1,11 @@
-const { execFileSync } = require('node:child_process');
-const { existsSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const packedModel = require('./packed-model');
+const { readFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { gzipSync, gunzipSync } = require('node:zlib');
 const { buildSync } = require('esbuild');
 
 const original = readFileSync('assets/models/fuse.glb');
-function packedModel() {
-    // CI tests the built asset. A fresh checkout can run Jest before the build.
-    if (existsSync('assets/models/fuse.bin')) return readFileSync('assets/models/fuse.bin');
-    const dir = mkdtempSync(join(tmpdir(), 'fuse-test-'));
-    const output = join(dir, 'model.glb');
-    try {
-        execFileSync(process.execPath, [
-            join(dirname(require.resolve('gltfpack')), 'cli.js'),
-            '-i',
-            'assets/models/fuse.glb',
-            '-o',
-            output,
-            '-kn',
-            '-km',
-            '-tr',
-            '-cc',
-            '-vpf',
-        ]);
-        return gzipSync(readFileSync(output));
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
-}
-
 const code = buildSync({
     stdin: {
         contents: `export { loadStudioModel } from './graphics/studio-model.js';
@@ -65,7 +40,7 @@ test.each(['bin', 'glb'])(
     'the .%s product matches the Three.js geometry and placement',
     async ext => {
         const packed = ext === 'bin';
-        const source = packed ? packedModel() : original;
+        const source = packed ? packedModel('assets/models/fuse', '-vpf') : original;
         const fetch = jest.fn(() => new Response(source));
         const { loadStudioModel, GLTFLoader, MeshoptDecoder } = runtime(fetch, packed);
         const parts = await loadStudioModel();

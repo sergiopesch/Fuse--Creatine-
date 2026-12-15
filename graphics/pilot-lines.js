@@ -6,6 +6,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/grain.mp3',
         duration: 2.688,
         jaw: '15a45dffedabec6379aeffcbb86210000016dfeeeeeca8236bcc8264995311000000',
+        lips: '77776457bdc99898876337ddcbb877777775ba5103bdb97776446776147567777777',
     },
     grainDone: {
         speaker: 'jules',
@@ -13,6 +14,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/grainDone.mp3',
         duration: 2.304,
         jaw: '0038deb549effec952247316befffddb8218bcb9769dec831015851000',
+        lips: '779c93037cc976679988777100003899987aa899426ceeea8778777777',
     },
     blend: {
         speaker: 'nina',
@@ -20,6 +22,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/blend.mp3',
         duration: 2.091,
         jaw: '019baa8565228beeffeda64269cbcadeb769dcbccba9984200000',
+        lips: '776756987777635adeeec8777889dc98779cca98525aa95577777',
     },
     blendDone: {
         speaker: 'nina',
@@ -27,6 +30,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/blendDone.mp3',
         duration: 2.325,
         jaw: '16deba97568dccba995102addfeda69849dcabddc857cb87aa963100000',
+        lips: '778acc877777788887777610147aa8adba876557879cb64410026777777',
     },
     press: {
         speaker: 'theo',
@@ -34,6 +38,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/press.mp3',
         duration: 2.005,
         jaw: '2aeec738b94aa538cdbbcbedc96accbba8adeca730010000000',
+        lips: '779cca77778aa877779bdcaaba876443368cedcb77777777777',
     },
     pressDone: {
         speaker: 'theo',
@@ -41,6 +46,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/pressDone.mp3',
         duration: 2.645,
         jaw: '2cedefdba33cddcccb510029dddcbdcb97348cbcddb7388235dd933787630000000',
+        lips: '79dedca8778cb7667777777bcccbabba977778adedb8798779dc876310267777777',
     },
     heat: {
         speaker: 'ava',
@@ -48,6 +54,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/heat.mp3',
         duration: 1.835,
         jaw: '26efffffec611000002ad75bb9375239bca6aa76554200',
+        lips: '77998cc8788777777776466679843779bdeb5356667777',
     },
     heatDone: {
         speaker: 'ava',
@@ -55,6 +62,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/heatDone.mp3',
         duration: 2.069,
         jaw: '9c4378ed85c7599986741000019efc8db89bcdfffec976643100',
+        lips: '7667779cd97777777777777777cdeca942310046249678777777',
     },
     stir: {
         speaker: 'mira',
@@ -62,6 +70,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/stir.mp3',
         duration: 1.749,
         jaw: '16bdddfedc959bb64beeaa5669ddc878a98511164100',
+        lips: '778973104bc9acb8899877779cdb7467777777776777',
     },
     stirDone: {
         speaker: 'mira',
@@ -69,6 +78,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/stirDone.mp3',
         duration: 2.197,
         jaw: '03bc428defebac9448aba98746cffec7246737cc55bcded94142100',
+        lips: '7744675148467667646864689dccb87777777531367889bcb887777',
     },
     assay: {
         speaker: 'max',
@@ -76,6 +86,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/assay.mp3',
         duration: 2.176,
         jaw: '02aeffc35dffffe89d9efc831148bddb435dd930000000000000000',
+        lips: '7776553545beedcb88bc97777775799777778987777777777777777',
     },
     pass: {
         speaker: 'max',
@@ -83,6 +94,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/pass.mp3',
         duration: 3.584,
         jaw: '004dffb43ceffffedca996552000015de76c899dbd924bcc45aa9888aa98beddb842ba98513652000000000000',
+        lips: '779bbca76449dda625cea467777778a977877777777646778bca9ca9bceea328dc878777777777777777777777',
     },
     miss: {
         speaker: 'max',
@@ -90,6 +102,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/miss.mp3',
         duration: 3.115,
         jaw: '03b514dffc4be925deca7bddba995100002abeffe84968ed9dc974699737876430000000000000',
+        lips: '753678cccdba977647a87888867aa777777755adb9779cb87764365225788aca87777777777777',
     },
     slow: {
         speaker: 'max',
@@ -97,6 +110,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/slow.mp3',
         duration: 3.179,
         jaw: '015deadcc99eebbbdeedfecba9875531000029eb34dffd7289710285cc99bcb86530000000000000',
+        lips: '78cb87767830136558deb7314ba46777777778778ac977778a97776669bcba89cb87777777777777',
     },
     both: {
         speaker: 'max',
@@ -104,6 +118,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/both.mp3',
         duration: 3.52,
         jaw: '02cffed312bffc62147cffd64851487300003cb9a4baefffd87aeffb36bba97445367cba8665200000000000',
+        lips: '7895367777bbcb97777799aa73577777777799767776358469ddddda767cb77778777898779a877777777777',
     },
     askJules: {
         speaker: 'jules',
@@ -111,6 +126,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askJules.mp3',
         duration: 3.285,
         jaw: '149eeefd7213ccdeeeeabee844772000000004cffda636dfefeddca724bb9947c401576cc8442100000',
+        lips: '775236788778bba8520279998877777777777beeeda879cb55ba6998657a8776367752148aaa8777777',
     },
     askNina: {
         speaker: 'nina',
@@ -118,6 +134,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askNina.mp3',
         duration: 3.349,
         jaw: '2b66ccc976ad71168bcc977aefdbaa86ab64abac836bebbccc8115b614c8356bcbb63cdcaaaaa8730000',
+        lips: '5379a833679bd877621246764223445653355ba3268cdddc646779cc7623776578998998766666777777',
     },
     askTheo: {
         speaker: 'theo',
@@ -125,6 +142,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askTheo.mp3',
         duration: 3.563,
         jaw: '7b68aedc72016dccca8754cec679b898ddccbcc749835bec639bb9410004ceffc747728ca88eeea66864100000',
+        lips: '8877777515778a8777775585125667778bcccca88b879cb7774102677778bdc712677799777787469987777777',
     },
     askAva: {
         speaker: 'ava',
@@ -132,6 +150,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askAva.mp3',
         duration: 2.965,
         jaw: '2dea9cbd722965adb734cccca537a8411000000002cc2146dffffebaddbbcdb228b97532000',
+        lips: '751266655776677777753578777778677777777776105779deeeeec9877764578dddb877777',
     },
     askMira: {
         speaker: 'mira',
@@ -139,6 +158,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askMira.mp3',
         duration: 2.453,
         jaw: '1478eeeeedec7dded9833ba8b636c9438ba983396ab975279836ccb9876200',
+        lips: '7777788976cc977cd9777877777acb8620267776524677787779b976667777',
     },
     askMax: {
         speaker: 'max',
@@ -146,6 +166,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askMax.mp3',
         duration: 3.915,
         jaw: '16ee85dffe75cedefc69514aeeca51129ddc7ceecbcdb6224adc8426a94100000002bd9adcb4117ddca721000000000000',
+        lips: '78778ac8533545bc636aa77899998777887777bdec6137779a9ada77777777777777632665457789aaba87777777777777',
     },
     askJulesFine: {
         speaker: 'jules',
@@ -153,6 +174,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askJulesFine.mp3',
         duration: 3.413,
         jaw: '18eeb348efececa87beeddc7327ccca5311100000015cfffd76b63983447eeca699abba7235cd620000000',
+        lips: '78667789a987665137689646778aaa987777777777747baa977778dd9879cdec8778aba7778aaa87777777',
     },
     askJulesCoarse: {
         speaker: 'jules',
@@ -160,6 +182,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askJulesCoarse.mp3',
         duration: 3.413,
         jaw: '29eecabeffea8dc649eddda7533200002ab67cffebcbaaefb3278842788446bec4257435769b8300154100',
+        lips: '7312556bcba988aa9dc842225887777778abadda877778bdb8799878cdc9899987762479deb51477777777',
     },
     askNinaShort: {
         speaker: 'nina',
@@ -167,6 +190,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askNinaShort.mp3',
         duration: 3.051,
         jaw: '02a9648cba99bddc5116ddccbaba74117bc524c922a66aebabcbbb55acccddcccb89a87410000',
+        lips: '777897754678bdeec8788775447a87778623762477558bccdda86579dedbbcdc8512677777777',
     },
     askNinaLong: {
         speaker: 'nina',
@@ -174,6 +198,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askNinaLong.mp3',
         duration: 3.413,
         jaw: '02aa736aeefffdcced99edcbaaaa75102aeb54668cd95b7abaaab953a838842665a9367acbbbaa99610000',
+        lips: '778898889a99bdeeeedb976558cc8677667a977620135346788877761264347777777779deca624aa77777',
     },
     askTheoLoose: {
         speaker: 'theo',
@@ -181,6 +206,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askTheoLoose.mp3',
         duration: 2.816,
         jaw: '57deeeefedca751002aeedb943acbba944bdda87bca88cda59b8335dc85213652000000',
+        lips: '778acba999977777779bb98789dc8776778cc8765678bba99dec879b879988777777777',
     },
     askTheoNext: {
         speaker: 'theo',
@@ -188,6 +214,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askTheoNext.mp3',
         duration: 3.477,
         jaw: '2ce94455cffeb68a528dbb98cba71000002cfe977cddcaab513bb87accda6bdbcd8237877dddb9753100000',
+        lips: '8b877753001368bb878987778998777777765a876200002677798777753579dedb87777779accaa87777777',
     },
     askAvaCool: {
         speaker: 'ava',
@@ -195,6 +222,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askAvaCool.mp3',
         duration: 3.093,
         jaw: '2cea626ed54ca7224dfd97655200000018d8675aed54beefea55984cddd844a869efea77653000',
+        lips: '74467778755567779deeda87777777777b977776677779dec8677762001468a87789767ceb8777',
     },
     askAvaHot: {
         speaker: 'ava',
@@ -202,6 +230,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askAvaHot.mp3',
         duration: 3.136,
         jaw: '7da66beffdec448b7103a779a874100000002becaa7cffefeec835a77aaa5128437deea36533000',
+        lips: '7777777874566678877536779bda77777777893267647bb8777555446666777778b821378877777',
     },
     askMiraStill: {
         speaker: 'mira',
@@ -209,6 +238,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askMiraStill.mp3',
         duration: 3.072,
         jaw: '2dfffeb9978eeedcbbbaa68479cba9a9610000016dc57a5899cc789cb88a4389844ccba975200',
+        lips: '50267877777788976cb5467779a9745aa77777775bda87510122465346788787778b976667777',
     },
     askMiraFast: {
         speaker: 'mira',
@@ -216,6 +246,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/askMiraFast.mp3',
         duration: 2.816,
         jaw: '2aaa97deefe9876dddcaa8520145ccdddd97985bddcba9aabbbcb723422998611497200',
+        lips: '777778bdeec8779cba9bdeb87778a8446446777667876bcdc8423367887877777776677',
     },
     splitEarly: {
         speaker: 'mira',
@@ -223,6 +254,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/splitEarly.mp3',
         duration: 2.816,
         jaw: '6c848efd69d936cdc98dddcbbb951000002cffda6236956bbc61349757dcb9526997200',
+        lips: '5269ab9aa88996684678bb8412677777777599986677777534467798789adea66777777',
     },
     splitLate: {
         speaker: 'mira',
@@ -230,6 +262,7 @@ export const lines = {
         file: '/assets/lab/pilot-voices/splitLate.mp3',
         duration: 2.069,
         jaw: '2aeeea43adddcbb9874ab449da79627688bbbbbbccb974265200',
+        lips: '8657843568888998778b888777777777777767a7422325777777',
     },
     sampleReady: {
         speaker: 'pipette',
@@ -244,5 +277,6 @@ export const lines = {
         file: '/assets/lab/pilot-voices/retry.mp3',
         duration: 2.923,
         jaw: '003dfddedbdffe938842000016eea4945cea56dfdddca56833aabdcccb9822542100000000',
+        lips: '778b977777646a97bc8777777cca97777adc96347ababcd868dedb87777776598877777777',
     },
 };

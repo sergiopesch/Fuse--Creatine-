@@ -98,7 +98,13 @@ export function createExpression(id, joints) {
             face[2] = glanceWeight * clamp(0.16 * turn + fixation * (0.08 + 0.12 * refocus), -1, 1);
             face[3] =
                 glanceWeight * (0.032 * cos(2 * t) - 0.11 * refocus - 0.55 * inspect - 0.19 * sip);
-            face[4] =
+            // Combine the recorded vowel shape with the actor's expression.
+            // Following Charbaby's control_composition.py, an independent
+            // closure (drinking, blinking) always wins over a weaker cue.
+            const lips = floor?.lips;
+            const round = Math.max(0, lips ?? 0);
+            const spread = Math.max(0, -(lips ?? 0));
+            const expression =
                 (smile +
                     0.2 * listening * emphasis +
                     0.22 * glance -
@@ -106,7 +112,15 @@ export function createExpression(id, joints) {
                     0.37 * reaction) *
                 (1 - 0.42 * articulation) *
                 (1 - sip);
-            face[5] = Math.max(sip, 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3);
+            face[4] = spread
+                ? Math.max(expression, 0.46 * spread * (1 - sip))
+                : expression * (1 - round);
+            face[5] = Math.max(
+                sip,
+                lips === undefined
+                    ? 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3
+                    : round * 0.83
+            );
             face[6] = blink;
         },
         // Resolve eye contact from the animated sockets. The pupils
@@ -119,8 +133,13 @@ export function createExpression(id, joints) {
             const x = Math.atan2(direction.x + dx, direction.z);
             const y = Math.atan2(direction.y, Math.hypot(direction.x, direction.z));
             // 4.5 mm of lateral travel on an approximately 12 mm radius.
-            face[2] = lerp(face[2], (1 - face[6]) * clamp(x / 0.37, -0.85, 0.85), weight);
-            face[3] = lerp(face[3], (1 - face[6]) * clamp(y / 0.25, -0.8, 0.8), weight);
+            // The two axes share one range of motion. At the diagonal the
+            // lid would otherwise fold over the outside corner of the iris.
+            const u = x / 0.37;
+            const v = y / 0.25;
+            const travel = (1 - face[6]) / Math.max(1, Math.hypot(u / 0.85, v / 0.8));
+            face[2] = lerp(face[2], u * travel, weight);
+            face[3] = lerp(face[3], v * travel, weight);
         },
         grip(sign, point, amount) {
             const hand = sign === 1 ? left : right;

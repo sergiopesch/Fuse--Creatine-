@@ -1,25 +1,49 @@
+const packedModel = require('./packed-model');
+const { gunzipSync } = require('node:zlib');
+const { dirname, join } = require('node:path');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const { buildSync } = require('esbuild');
 const { stations } = require('../graphics/pilot-run');
-const { navigatorFor, PerspectiveCamera, Vector3 } = runInNewContext(
+const {
+    Group,
+    navigatorFor,
+    GLTFLoader,
+    MeshoptDecoder,
+    fitUniform,
+    lightCrew,
+    MeshStandardMaterial,
+    PerspectiveCamera,
+    Vector3,
+} = runInNewContext(
     buildSync({
         stdin: {
-            contents: `export { PerspectiveCamera, Vector3 } from 'three';
+            contents: `export { Group, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+                export { lightCrew } from './graphics/lab-portrait.js';
+                export { fitUniform } from './graphics/lab-garment.js';
+                export { MeshoptDecoder } from 'meshopt-js';
+                export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
                 export { navigatorFor } from './graphics/pilot-nav.js';`,
             resolveDir: process.cwd(),
+        },
+        alias: {
+            'meshopt-js': join(
+                dirname(require.resolve('meshoptimizer/decoder')),
+                'meshopt_decoder_reference.js'
+            ),
         },
         bundle: true,
         format: 'iife',
         globalName: 'floor',
         write: false,
-    }).outputFiles[0].text + ';floor'
+    }).outputFiles[0].text + ';floor',
+    { AbortController, ArrayBuffer, TextDecoder }
 );
+const file = readFileSync('assets/lab/team.glb');
 
 // Each operator's visible face must be driven by the actor controller,
 // using the same six images as the notebook and caption portraits.
 test('the Blender export keeps every portrait and expression channel attached', () => {
-    const file = readFileSync('assets/lab/team.glb');
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
     for (const { owner } of stations) {
         const id = owner.toLowerCase();
@@ -44,6 +68,132 @@ test('the Blender export keeps every portrait and expression channel attached', 
         for (const shape of face.targets) {
             expect(gltf.accessors[shape.POSITION].count).toEqual(vertices);
         }
+    }
+});
+
+async function cast(packed) {
+    const data = packed ? gunzipSync(packedModel('assets/lab/team')) : file;
+    // Decode the real morph data without requesting portrait images.
+    const { scene } = await new GLTFLoader()
+        .setMeshoptDecoder(MeshoptDecoder)
+        .register(parser => ({
+            name: 'GeometryOnly',
+            loadMaterial: i =>
+                Promise.resolve(new MeshStandardMaterial({ name: parser.json.materials[i].name })),
+        }))
+        .parseAsync(new Uint8Array(data).buffer, '');
+    lightCrew(scene);
+    return scene;
+}
+
+test.each(['glb', 'bin'])(
+    'speech and gaze keep facial triangles facing forwards in the .%s',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        const failures = [];
+        for (const { owner } of stations) {
+            const mesh = scene
+                .getObjectByName(owner.toLowerCase() + '_head')
+                .getObjectsByProperty('isMesh', true)
+                .find(obj => obj.morphTargetDictionary);
+            expect(mesh.geometry.attributes.socket).toBeDefined();
+            const { Jaw, Smile, Purse, Blink, GazeX, GazeY } = mesh.morphTargetDictionary;
+            const { attributes, index } = mesh.geometry;
+            const vertices = Array.from({ length: attributes.position.count }, (_, i) =>
+                mesh.getVertexPosition(i, new Vector3())
+            );
+            const ab = new Vector3();
+            const ac = new Vector3();
+            function normal(i) {
+                const a = vertices[index.getX(3 * i)];
+                const b = vertices[index.getX(3 * i + 1)];
+                const c = vertices[index.getX(3 * i + 2)];
+                return ab.subVectors(b, a).cross(ac.subVectors(c, a));
+            }
+            const rest = Array.from({ length: index.count / 3 }, (_, i) => normal(i).clone());
+            function check() {
+                vertices.forEach((v, i) => mesh.getVertexPosition(i, v));
+                const triangle = rest.findIndex((n, i) => !(n.dot(normal(i)) > 0));
+                if (triangle !== -1)
+                    failures.push({ owner, weights: mesh.morphTargetInfluences.slice(), triangle });
+            }
+            const pose = mesh.morphTargetInfluences;
+            for (pose[Jaw] of [0, 0.5, 1]) {
+                for (pose[Smile] of [-1, 0, 1]) {
+                    for (pose[Purse] of [0, 0.5, 1]) check();
+                }
+            }
+            // The lash lines intentionally meet at 1. Catch quantisation folds
+            // just before closure, while the cornea is still visible.
+            pose.fill(0);
+            for (const blink of [0, 0.8, 0.96]) {
+                pose[Blink] = blink;
+                for (const [x, y] of [
+                    [0.85, 0],
+                    [-0.85, 0],
+                    [0, 0.8],
+                    [0, -0.8],
+                    [-0.6, 0.56],
+                ]) {
+                    pose[GazeX] = x * (1 - blink);
+                    pose[GazeY] = y * (1 - blink);
+                    check();
+                }
+            }
+        }
+        expect(failures).toEqual([]);
+    }
+);
+
+test('all five uniform panels share one skin and follow the exported joints', async () => {
+    const scene = await cast(true);
+    for (const { owner } of stations) {
+        const id = owner.toLowerCase();
+        const model = scene.getObjectByName(id);
+        const parts = ['coat', 'sleeveL', 'sleeveR', 'trouserL', 'trouserR'];
+        const part = name => model.getObjectByName(id + '_' + name);
+        const count = parts.reduce(
+            (n, name) =>
+                n +
+                part(name).getObjectByProperty('isMesh', true).geometry.attributes.position.count,
+            0
+        );
+        const joints = Object.fromEntries(
+            ['head', 'armL', 'armR', 'forearmL', 'forearmR', 'legL', 'legR', 'shinL', 'shinR'].map(
+                name => [name, part(name)]
+            )
+        );
+        const spine = new Group();
+        model.add(spine);
+        spine.add(joints.head, joints.armL, joints.armR, part('coat'));
+        const drape = fitUniform(model, id, spine, joints);
+        const skin = part('coat');
+        expect(skin.isSkinnedMesh).toBe(true);
+        const { position, skinWeight } = skin.geometry.attributes;
+        expect(position.count).toBe(count);
+        const v = new Vector3();
+        let drift = 0;
+        for (let i = 0; i < count; i++) {
+            const sum =
+                skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i);
+            drift = Math.max(drift, Math.abs(sum - 1));
+        }
+        expect(drift).toBeLessThan(1e-6);
+        // The free sleeve and the opposite knee must bend independently.
+        joints.forearmL.rotation.x = -1.4;
+        joints.shinR.rotation.x = 0.8;
+        drape();
+        scene.updateMatrixWorld(true);
+        const moved = new Set();
+        for (let i = 0; i < count; i++) {
+            skin.getVertexPosition(i, v);
+            if (Math.abs(v.z - position.getZ(i)) > 0.1)
+                moved.add(
+                    (position.getX(i) > 0 ? 'left' : 'right') +
+                        (position.getY(i) > 0.8 ? ' arm' : ' leg')
+                );
+        }
+        expect([...moved].sort()).toEqual(['left arm', 'right leg']);
     }
 });
 

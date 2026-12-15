@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Fit one moving uniform per operator
+
+Apply the Anyone3D displacement method to clothing in Blender. Bind sleeves and trouser panels to the same joints that reach for the equipment and plant each foot. Adapt Charbaby’s gaze, speech and eye shading to the existing fictional portraits. Keep the fit and recording analysis offline. Reuse the seven face controls and the WebGL 2 lighting paths so the lab fits its existing download budget. Check both model encodings because mesh compression rounds eyelid and lip motion separately from the resting surface.
+
 ## 2026-12-15 | Load only the graphics the opening shot uses
 
 Keep the homepage tablet, particles and droplets in one WebGL 2 module. Validate the compact model reader against the room’s Three.js loader for both source formats. Keep the CSS illustration until the first frame is ready. Generate the soft edges of the rotating photographs offline, preserving each original colour stream. The static articles and live swirl reuse the original photos. Keep CSS masks as a fallback.
