@@ -5,8 +5,8 @@ import { finishBlock, wettingFront } from './mineral.js';
 // Seed grains throughout the rounded tablet. Each grain stays in tablet space
 // until the liquid front in mineral.js reaches it, then follows a curling wake.
 // This keeps the breakup reversible even when the visitor jumps chapters.
-function crystals() {
-    const count = 15400;
+function crystals(compact) {
+    const count = compact ? 7600 : 15400;
     const positions = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 3);
     // Upload by release order once. At any point on the scroll path a single
@@ -52,7 +52,7 @@ function crystals() {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 3));
     // The generated points always stay inside the square stage. Avoid
-    // scanning all 15,400 positions for an initial frustum test.
+    // scanning the entire buffer for an initial frustum test.
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
     const material = new THREE.ShaderMaterial({
         transparent: true,
@@ -124,7 +124,12 @@ function crystals() {
         points: new THREE.Points(geometry, material),
         select(dissolve) {
             const bin = Math.min(ends.length - 1, Math.floor(dissolve * ends.length));
-            geometry.setDrawRange(0, ends[bin]);
+            // The loose grains have vanished once the wet frontier takes
+            // over. Beyond that we can also retire the oldest wake: t >= .78
+            // is transparent even with all three waves at their latest.
+            const expired = Math.floor((dissolve - (0.78 + 0.212 + 0.015) / 1.56) * ends.length);
+            const start = dissolve < 0.44 ? 0 : ends[Math.max(0, expired - 1)];
+            geometry.setDrawRange(start, ends[bin] - start);
         },
     };
 }
@@ -203,16 +208,20 @@ function droplets() {
 
 export async function createStudio(mount, onFailure) {
     const canvas = document.createElement('canvas');
-    // High-density phones already draw the tablet at 2x logical resolution.
-    // Avoid allocating extra multisample colour and depth buffers there.
-    const antialias = window.devicePixelRatio < 1.75;
+    // Sample the product once per drawing-buffer pixel. A modest oversample
+    // on 1× displays avoids a multisample resolve on every transparent frame.
     const context = canvas.getContext('webgl2', {
         alpha: true,
-        antialias,
+        antialias: false,
         powerPreference: 'low-power',
     });
     if (!context) throw new Error('WebGL 2 unavailable');
-    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias });
+    const info = context.getExtension('WEBGL_debug_renderer_info');
+    const hardware =
+        !info ||
+        !/swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    const compact = !hardware || navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 4;
+    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
     // Preserve the width of the stage at the tablet's centre. A macro lens
     // now separates the near and far edges as the block turns towards us.
     const distance = 7.4;
@@ -225,8 +234,8 @@ export async function createStudio(mount, onFailure) {
         throw error;
     });
     const block = file.scene;
-    const light = finishBlock(block);
-    const { points: dust, select } = crystals();
+    const light = finishBlock(block, compact);
+    const { points: dust, select } = crystals(compact);
     const beads = droplets();
     scene.add(block, dust, beads);
     let lost = false;
@@ -244,20 +253,19 @@ export async function createStudio(mount, onFailure) {
     if (lost) throw new Error('Product context lost during initialisation');
     mount.append(canvas);
     let lastTurn, lastSink, lastX, lastY, lastTime, lastVelocity, lastDissolve;
-    let heroEdge, closeEdge;
-    function resize(size) {
-        // A pair of sizes avoids continuously reallocating the drawing buffer
-        // as the block travels. The opening needs fewer pixels than the macro.
-        const ratio = Math.min(2, window.devicePixelRatio);
-        closeEdge = Math.round(Math.min(2048, size * ratio));
-        heroEdge = Math.min(closeEdge, Math.ceil(mount.offsetWidth * ratio * 1.06)) || closeEdge;
+    let edge = 0;
+    function resize(size, constrained = false) {
+        // A single buffer covers both shots. No layout read or reallocation
+        // while crossing the hero in either direction, including on phones
+        // where the browser toolbar can make the viewport change with scroll.
+        const ratio = Math.min(2, Math.max(1.25, window.devicePixelRatio));
+        // The controller can drop the pixel budget after sustained misses
+        // without changing programs or recompiling the mineral shader.
+        const cap = !hardware ? 480 : constrained ? 640 : compact ? 896 : 2048;
+        const next = Math.min(cap, Math.ceil((size * ratio) / 32) * 32);
+        if (!next || (edge <= cap && Math.abs(edge - next) < edge * 0.1)) return;
+        edge = next;
         lastTurn = null;
-    }
-    function fit(turn) {
-        // A small dead band keeps tiny trackpad movements from swapping sizes.
-        const close = turn > 0.08 || (turn > 0.005 && canvas.width === closeEdge);
-        const edge = close ? closeEdge : heroEdge;
-        if (!edge || (canvas.width === edge && canvas.height === edge)) return;
         renderer.setSize(edge, edge, false);
         dust.material.uniforms.resolution.value = edge;
         beads.material.uniforms.resolution.value = edge;
@@ -279,7 +287,6 @@ export async function createStudio(mount, onFailure) {
             lastY === aimY
         )
             return true;
-        fit(turn);
         lastDissolve = dissolve;
         lastTime = time;
         lastVelocity = velocity;
@@ -294,23 +301,24 @@ export async function createStudio(mount, onFailure) {
         const plunge = Math.sin(sink * Math.PI);
         // Limit pointer and wheel tilt at the bank's apex so the engraved
         // face stays readable even with the cursor at a screen corner.
-        const lean = 1 - 0.5 * spin;
+        const lean = (1 - 0.5 * spin) * (1 - 0.7 * dissolve);
+        const inertia = velocity * (0.34 + 0.66 * (spin + plunge));
         block.rotation.set(
             -0.3 +
                 0.59 * turn +
                 0.49 * spin -
                 0.64 * sink +
                 0.17 * plunge +
-                lean * (aimY * 0.23 + velocity * 0.09) +
+                lean * (aimY * 0.23 + inertia * 0.09) +
                 0.065 * Math.sin(time * 1.18),
             -0.39 +
                 0.78 * turn -
-                0.43 * bank -
+                0.29 * bank -
                 1.27 * sink +
                 0.21 * plunge +
-                lean * (aimX * 0.32 - velocity * 0.14) +
+                lean * (aimX * 0.32 - inertia * 0.14) +
                 0.108 * Math.sin(time * 0.86),
-            0.27 - 0.49 * turn + 0.19 * bank + 1.08 * sink + 0.05 * Math.sin(time * 0.94),
+            0.27 - 0.49 * turn + 0.14 * bank + 1.08 * sink + 0.05 * Math.sin(time * 0.94),
             'ZXY'
         );
         light(turn, dissolve);
@@ -328,9 +336,5 @@ export async function createStudio(mount, onFailure) {
         renderer.render(scene, camera);
         return !lost;
     }
-    const info = context.getExtension('WEBGL_debug_renderer_info');
-    const hardware =
-        !info ||
-        !/swiftshader|llvmpipe|software/i.test(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
-    return { resize, paint, hardware };
+    return { resize, paint, hardware, compact };
 }

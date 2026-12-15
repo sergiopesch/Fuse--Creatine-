@@ -169,6 +169,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     // at rest, changing its axis-aligned bounds even at the same scroll position.
     const rig = page.locator('#flight');
     const initial = await rig.boundingBox();
+    const size = await model.evaluate(canvas => canvas.width);
     const width = async () => (await rig.boundingBox()).width;
     await scrollToChapter(page, '#product', 0.5);
     await expect.poll(width).toBeGreaterThan(initial.width * 1.12);
@@ -177,12 +178,26 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
     await expect(page.locator('#mobileMenu [aria-current]')).toHaveAttribute('href', '#product');
     await expect.poll(width).toBeGreaterThan(halfway);
+    // Zooming uses the existing drawing buffer. Switching its size at
+    // the start of each turn used to stall on rapid reversals.
+    expect(await model.evaluate(canvas => canvas.width)).toBe(size);
     await page.getByText('Block or loose powder?').click();
     await expect(page.locator('#comparison p')).toBeVisible();
     await scrollToChapter(page, '#science');
     await expect(page.locator('.liquid')).toHaveCSS('opacity', '1');
     await expect(page.locator('.science-head')).toHaveCSS('opacity', '1');
     await expect(page.locator('#mobileMenu [aria-current]')).toHaveAttribute('href', '#science');
+    await scrollToChapter(page, '.lab-entry');
+    await expect(page.locator('.room')).toHaveCSS('opacity', '1');
+    await expect
+        .poll(() => page.locator('.room img').evaluate(img => img.naturalWidth))
+        .toBeGreaterThan(0);
+    await expect(page.locator('.room canvas')).toHaveCount(0);
+    const assets = await page.evaluate(() =>
+        performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname)
+    );
+    expect(assets.map(assetPath)).not.toContain('/js/generated/lab.js');
+    expect(assets.map(assetPath)).not.toContain('/assets/lab/team.bin');
     await scrollToChapter(page, '#hero');
     await expect.poll(width).toBeCloseTo(initial.width, 0);
     await expect(page.locator('.introduction')).toHaveCSS('opacity', '1');
@@ -192,6 +207,38 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(page.locator('#journey')).not.toHaveClass(/moving/);
     await expect(page.locator('#flight')).toHaveCSS('transform', 'none');
+});
+
+test('reversing a turn returns to the same framing on the next paint', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
+    );
+    await page.goto('/');
+    const poses = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const block = document.querySelector('#flight');
+        const paper = document.querySelector('.powder');
+        const liquid = document.querySelector('.liquid');
+        const stage = document.querySelector('.cinema');
+        const poses = [];
+        for (const chapter of ['#product', '#science']) {
+            const y = document.querySelector(chapter).getBoundingClientRect().top + scrollY;
+            for (const offset of [0.5, 0.29, 0.5]) {
+                window.scrollTo({ top: y - stage.clientHeight * offset, behavior: 'instant' });
+                await new Promise(resolve =>
+                    requestAnimationFrame(() => requestAnimationFrame(resolve))
+                );
+                poses.push([block.style.transform, paper.style.opacity, liquid.style.opacity]);
+            }
+        }
+        return poses;
+    });
+    for (const start of [0, 3]) {
+        expect(poses[start][0]).toContain('translate3d');
+        expect(poses[start]).not.toEqual(poses[start + 1]);
+        expect(poses[start]).toEqual(poses[start + 2]);
+    }
 });
 
 test('the scroll narrative and lab link work when WebGL is unavailable', async ({ page }) => {

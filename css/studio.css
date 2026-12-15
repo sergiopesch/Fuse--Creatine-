@@ -52,12 +52,14 @@
     text-decoration-thickness: 0.13em;
     text-underline-offset: 0.42em;
 }
+.masthead .wordmark svg {
+    transform-origin: left center;
+}
 body.away .masthead .bar {
-    min-height: clamp(58px, 5vw, 140px);
+    transform: translateY(-8%);
 }
 body.away .masthead .wordmark svg {
-    width: clamp(84px, 8vw, 260px);
-    height: clamp(16px, 1.6vw, 52px);
+    transform: scale(0.78);
 }
 .masthead.paper-light {
     color: #281008;
@@ -232,6 +234,10 @@ h1 span,
     pointer-events: none;
     overflow: clip;
 }
+/* Keep the moving photographs cached at their native layer size. */
+.moving :is(.cup, .powder, .liquid, .exposure, .room, .flight) {
+    will-change: transform;
+}
 .moving .cinema {
     position: sticky;
     top: 0;
@@ -285,7 +291,6 @@ h1 span,
         linear-gradient(transparent 74%, #14000091);
 }
 #aroma {
-    mix-blend-mode: screen;
     z-index: 1;
 }
 .bean {
@@ -347,9 +352,16 @@ h1 span,
     rotate: -11deg;
     filter: sepia(0.38) saturate(1.65) contrast(1.12) drop-shadow(0 16px 22px #45090056);
 }
-.flight.lit .stand-in,
-.flight:not(.lit) canvas {
-    visibility: hidden;
+.flight canvas {
+    opacity: 0;
+}
+.flight.lit canvas {
+    opacity: 1;
+    transition: opacity 0.18s;
+}
+.flight.lit .stand-in {
+    opacity: 0 !important;
+    transition: opacity 0.18s;
 }
 #journey:not(.moving) :is(#aroma, .flight canvas) {
     display: none;
@@ -975,9 +987,7 @@ footer .legal {
     .masthead .bar,
     .masthead .wordmark svg {
         transition:
-            width 0.4s,
-            height 0.4s,
-            min-height 0.4s,
+            transform 0.32s,
             color 0.25s;
     }
     .is-open .preferences {
@@ -1140,7 +1150,7 @@ h1 span,
     mask-composite: intersect;
 }
 .exposure img,
-.room :is(img, canvas) {
+.room img {
     width: 100%;
     height: 100%;
     position: absolute;
@@ -1159,20 +1169,10 @@ h1 span,
 }
 .room {
     transform-origin: 0 0;
-    mask-image: linear-gradient(transparent, black 13%, black 85%, transparent);
-}
-.room canvas {
-    opacity: 0;
-    transition: opacity 0.58s;
+    mask-image: linear-gradient(transparent, black 12%, black 87%, transparent);
 }
 .room img {
-    transition: opacity 0.58s;
-}
-.room.ready canvas {
-    opacity: 1;
-}
-.room.ready img {
-    opacity: 0;
+    object-position: 53.4% 16%;
 }
 .optics::after {
     content: '';
@@ -1182,11 +1182,10 @@ h1 span,
         linear-gradient(90deg, #0e0101eb 0%, #150200ab 30%, transparent 64%),
         linear-gradient(0deg, #130200a8, transparent 32%);
 }
-.air {
-    mix-blend-mode: screen;
-}
 .halo {
     position: absolute;
+    top: 0;
+    left: 0;
     translate: -50% -50%;
     border-radius: 100%;
     border: clamp(1px, 0.2vw, 6px) solid #ffe1ae;

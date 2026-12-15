@@ -10,7 +10,7 @@ The local Node 24 build includes the research website, a public simulation and p
 
 The homepage menu contains sound and reduced motion controls. The lab heading links directly into the room. For changes to the fictional cast follow [the offline fitting and capture notes](../../docs/lab-rendering.md#fit-the-fictional-crew). Verify each operator’s face during **Ask** on mobile and desktop and the return to the instrument.
 
-The homepage follows one block from the espresso wave into coffee. Its scroll-driven 3D lab preview is independent of guest progress. Keep the illustrated route available for reduced motion and browsers without WebGL 2.
+The homepage follows one block from the espresso wave into coffee. The beaker turns into the pendant over a single animated lab photograph. Keep the 3D room and crew off the homepage so scene initialisation never interrupts scrolling. Keep the illustrated route available for reduced motion and browsers without WebGL 2.
 
 **Enter the lab** opens the interactive floor at `/research-lab` or `?view=room`. The batch controller, local close-ups and notebook work during Three.js loading and on context loss. Test the six stations manually and with Auto-run. Check that leaving a station preserves the operation, hides no controls and lets the visitor set up a future station. See [the screening model](../../docs/pilot-science.md) before changing the rates. Run `python3 scripts/pilot-voices.py <kokoro-directory>` in the offline voice environment when changing crew lines.
 

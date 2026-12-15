@@ -1,6 +1,8 @@
 // One sticky lens for all three questions. The articles and controls stay in
 // the document flow. Their heights give us the length of each camera move.
-window.createResearch = function createResearch(story, room) {
+window.createResearch = function createResearch(story) {
+    const room = document.createElement('div');
+    room.className = 'room';
     const stage = story.querySelector('.optics');
     const articles = [...story.querySelectorAll('.questions article')];
     const lab = story.querySelector('.lab-entry');
@@ -31,7 +33,7 @@ window.createResearch = function createResearch(story, room) {
     const draw = createAtmosphere(air);
     stage.append(...photos, room, air, halo);
     let tracking = false;
-    let marks, width, height, phone, side, previous, lastDistance;
+    let marks, width, height, phone, side, pendant, previous, lastDistance;
     const mix = (a, b, t) => a + (b - a) * t;
     const clamp = t => Math.max(0, Math.min(1, t));
     function ease(a, b, x) {
@@ -64,6 +66,11 @@ window.createResearch = function createResearch(story, room) {
             ? Math.max(width * 1.62, height * 0.83)
             : Math.max(width * 0.88, height * 1.18);
         for (const el of photos) el.style.width = side + 'px';
+        // Object-fit cover crops the studio about its lamp (53.4%, 16%).
+        // Size the light once. Its animated movement requires no layout.
+        pendant = Math.max(w, h * (1672 / 941)) * 0.268;
+        halo.style.width = pendant + 'px';
+        halo.style.height = pendant * 0.124 + 'px';
         draw.resize(width, height);
     }
     function pose(el, x, y, zoom, rotation, cx, cy) {
@@ -82,7 +89,7 @@ window.createResearch = function createResearch(story, room) {
             -cy * 100 +
             '%)';
     }
-    function paint(distance, t, velocity, aimX, aimY, preview, ambient) {
+    function paint(distance, t, velocity, aimX, aimY, ambient) {
         if (!tracking) return 0;
         const w = width,
             h = height;
@@ -94,6 +101,13 @@ window.createResearch = function createResearch(story, room) {
         previous = p;
         if (lastDistance !== distance) {
             lastDistance = distance;
+            for (const [i, el] of photos.entries()) {
+                const phase = p - i - 1;
+                const enter = ease(-0.89, -0.16, phase);
+                const exit = i === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
+                el.style.opacity = enter * (1 - exit);
+                el.style.visibility = enter > 0 && exit < 1 ? 'visible' : 'hidden';
+            }
             stage.style.opacity = ease(0.09, 0.8, p);
             for (const [i, el] of panels.entries()) {
                 const top = marks[i + 1] - distance;
@@ -105,20 +119,13 @@ window.createResearch = function createResearch(story, room) {
                 el.style.pointerEvents = amount < 0.12 ? 'none' : '';
             }
         }
-        if (!p || end >= 1) return p;
+        if (!p) return p;
         const drift = Math.sin(t * 0.81);
         const offX = aimX * w * 0.013,
             offY = aimY * h * 0.013;
         const x = w * (phone ? 0.55 : 0.73) + offX;
         const y = h * (phone ? 0.29 : 0.47) + offY;
-        for (const [i, el] of photos.entries()) {
-            const phase = p - i - 1;
-            const enter = ease(-0.89, -0.16, phase);
-            const exit = i === 2 ? ease(0.38, 0.69, phase) : ease(0.18, 0.83, phase);
-            el.style.opacity = enter * (1 - exit);
-            el.style.visibility = enter > 0 && exit < 1 ? 'visible' : 'hidden';
-        }
-        if (p < 1.9) {
+        if (p > 0.11 && p < 1.83) {
             const u = clamp(p / 2);
             pose(
                 photos[0],
@@ -130,7 +137,7 @@ window.createResearch = function createResearch(story, room) {
                 0.46
             );
         }
-        if (p > 1 && p < 2.94) {
+        if (p > 1.11 && p < 2.83) {
             const v = clamp((p - 1) / 2);
             pose(
                 photos[1],
@@ -142,14 +149,18 @@ window.createResearch = function createResearch(story, room) {
                 0.48
             );
         }
-        // Align the ellipse of the beaker with the pendant. Real geometry and
-        // the photographic fallback have different focal lengths and centres.
+        // The beaker rim becomes the lamp above the sample chamber. Keep
+        // one camera path on every device, including on reverse scroll.
         const match = ease(3.03, 3.45, p);
         const pull = ease(3.47, 4, p);
-        const rimW = mix(w * (phone ? 1.33 : 0.83), w * (phone ? 0.86 : 0.58), match);
+        const rimW = mix(
+            w * (phone ? 1.33 : 0.83),
+            Math.max(w * (phone ? 0.86 : 0.58), pendant * 1.12),
+            match
+        );
         const rx = mix(w * (phone ? 0.36 : 0.66) + offX, w * 0.5, match);
         const ry = mix(h * (phone ? 0.26 : 0.36) + offY, h * 0.44, match);
-        if (p > 2.02)
+        if (p > 2.11 && p < 3.69)
             pose(
                 photos[2],
                 rx,
@@ -162,30 +173,28 @@ window.createResearch = function createResearch(story, room) {
         const enter = ease(3.29, 3.59, p);
         room.style.opacity = enter;
         room.style.visibility = enter ? 'visible' : 'hidden';
-        const live = !!preview;
-        const base = live ? Math.min(0.75 * w, 0.48 * h) : Math.max(w, h * 1.778) * 0.268;
-        const diameter = mix(rimW * 1.06, base, pull);
-        const lx = mix(rx, w * (phone || live ? 0.5 : 0.534), pull);
-        const ly = mix(ry, h * 0.16, pull);
-        if (enter) {
-            if (live) {
-                preview.seek(0.43 + 0.38 * end - 0.14 * (1 - pull), t);
-                room.classList.add('ready');
+        const glow = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
+        halo.style.opacity = glow;
+        if (enter || glow) {
+            const scale = mix((rimW * 1.06) / pendant, 1, pull);
+            const lx = mix(rx, w * 0.534, pull);
+            const ly = mix(ry, h * 0.16, pull);
+            if (enter) {
+                const breathe = 1 + pull * (0.016 + 0.014 * Math.sin(t * 0.68)) + 0.16 * end;
+                pose(room, lx, ly, scale * breathe, 0, 0.534, 0.16);
             }
-            const breathe = live ? 1 : 1 + 0.018 * Math.sin(t * 0.68) + 0.16 * end;
-            pose(room, lx, ly, (diameter / base) * breathe, 0, live ? 0.5 : 0.534, 0.16);
-            // The top of the zoomed room enters below the edge of a phone.
-            const feather = live ? 12 * (1 - pull) : 12;
-            room.style.maskImage =
-                feather > 0
-                    ? 'linear-gradient(transparent,black ' + feather + '%,black 87%,transparent)'
-                    : 'none';
+            if (glow)
+                halo.style.transform =
+                    'translate3d(' +
+                    lx +
+                    'px,' +
+                    ly +
+                    'px,0) scale(' +
+                    scale +
+                    ',' +
+                    scale * mix(0.095 / 0.124, 1, pull) +
+                    ')';
         }
-        halo.style.opacity = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
-        halo.style.left = lx + 'px';
-        halo.style.top = ly + 'px';
-        halo.style.width = diameter + 'px';
-        halo.style.height = diameter * mix(0.095, live ? 0.24 : 0.124, pull) + 'px';
         if (p > 3.68) air.style.visibility = 'hidden';
         else if (ambient) {
             air.style.visibility = 'visible';
@@ -213,6 +222,7 @@ function createAtmosphere(canvas) {
     const haze = document.createElement('canvas');
     haze.width = haze.height = 96;
     const brush = haze.getContext('2d');
+    if (!brush) return { resize() {}, frame() {} };
     const glow = brush.createRadialGradient(48, 48, 0, 48, 48, 48);
     glow.addColorStop(0, '#ffe0bd');
     glow.addColorStop(0.54, '#ffaf8052');
@@ -220,7 +230,8 @@ function createAtmosphere(canvas) {
     brush.fillStyle = glow;
     brush.fillRect(0, 0, 96, 96);
     function resize(width, height) {
-        const scale = Math.min(1, 1350 / width, 960 / height);
+        if (w === width && h === height) return;
+        const scale = Math.min(1, 896 / width, 640 / height);
         w = width;
         h = height;
         canvas.width = Math.round(w * scale);

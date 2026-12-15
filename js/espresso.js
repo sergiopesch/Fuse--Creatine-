@@ -196,7 +196,7 @@
         return indices;
     }
 
-    window.createEspresso = canvas => {
+    window.createEspresso = async (canvas, compactGPU) => {
         const gl = canvas.getContext('webgl2', {
             alpha: false,
             antialias: false,
@@ -217,7 +217,15 @@
             gl.attachShader(program, shader);
             gl.deleteShader(shader);
         }
+        const compiler = gl.getExtension('KHR_parallel_shader_compile');
         gl.linkProgram(program);
+        if (compiler) {
+            while (
+                !gl.isContextLost() &&
+                !gl.getProgramParameter(program, compiler.COMPLETION_STATUS_KHR)
+            )
+                await new Promise(resolve => requestAnimationFrame(resolve));
+        }
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
             gl.deleteProgram(program);
             return null;
@@ -240,10 +248,6 @@
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, strips(), gl.STATIC_DRAW);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        const info = gl.getExtension('WEBGL_debug_renderer_info');
-        const software =
-            info &&
-            /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
         const textures = new Map();
         let current,
             resized = true,
@@ -305,7 +309,7 @@
             // Decode the next exposure during the turn, while the current
             // splash is already fading. A first visit at rest still loads
             // only the opening image.
-            if (scene === 'cup' && position > 0.5) texture('liquid');
+            if (scene === 'cup' && position > 0.26) texture('liquid');
             if (!map) return false;
             if (resized) {
                 const w = canvas.clientWidth,
@@ -319,7 +323,7 @@
                     devicePixelRatio,
                     2,
                     1.2 / zoom,
-                    Math.sqrt((software ? 870000 : 2600000) / (w * h))
+                    Math.sqrt((compactGPU ? 780000 : 1750000) / (w * h))
                 );
                 const xPixels = Math.round(w * scale),
                     yPixels = Math.round(h * scale);
@@ -345,7 +349,7 @@
                     gradients ? (matchMedia('(max-width:820px)').matches ? 2 : 1) : 0
                 );
                 canvas.style.maskImage = cup ? style.maskImage : 'none';
-                canvas.style.transition = 'opacity .4s ease';
+                canvas.style.transition = 'opacity .22s ease';
                 canvas.style.opacity = 1;
             }
             gl.bindTexture(gl.TEXTURE_2D, map);
@@ -356,7 +360,7 @@
             gl.drawElements(gl.TRIANGLE_STRIP, stripLength, gl.UNSIGNED_SHORT, 0);
             gl.enable(gl.BLEND);
             gl.uniform1i(u.spray, 1);
-            gl.drawArrays(gl.POINTS, 0, software ? 100 : 220);
+            gl.drawArrays(gl.POINTS, 0, compactGPU ? 110 : 220);
             return true;
         }
         return { paint, dispose };

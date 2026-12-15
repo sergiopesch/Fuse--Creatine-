@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 // Tileable pressed-powder microrelief. Bake once locally, then use GPU mipmaps
 // so a distant block reads as matte ivory, without sparkling as it rotates.
-function grainTexture() {
-    const side = 512;
+function grainTexture(side) {
     const height = new Float32Array(side * side);
     const pixels = new Uint8Array(side * side * 4);
     // Keep the two hot texel loops in integer arithmetic until the sample
@@ -11,7 +10,8 @@ function grainTexture() {
     const next = state => (Math.imul(state, 1664525) + 1013904223) | 0;
     const unit = state => (state >>> 0) / 4294967296;
     let seed = 138;
-    const at = (x, y) => (y & 511) * side + (x & 511);
+    const mask = side - 1;
+    const at = (x, y) => (y & mask) * side + (x & mask);
 
     for (let i = 0; i < height.length; i++) {
         const a = next(seed);
@@ -19,7 +19,8 @@ function grainTexture() {
         height[i] = (unit(a) + unit(seed) - 1) * 0.26;
     }
     // The raised lip around a compression pit catches grazing light.
-    for (let i = 0; i < 2500; i++) {
+    const pits = (2500 * side * side) / (512 * 512);
+    for (let i = 0; i < pits; i++) {
         const a = next(seed),
             b = next(a),
             c = next(b);
@@ -97,9 +98,13 @@ const fragmentShader = `
     // Three planar projections keep consistent grain across the bevel and stamp.
     vec4 sampleFace(vec2 coord) {
         vec4 s = texture2D(mineral, coord, -.45);
+        #ifdef COMPACT
+        return vec4((s.rg - .502) * 1.55, s.ba);
+        #else
         vec4 pores = texture2D(mineral, coord * .46 + .24, -.28);
         return vec4((s.rg - .502) * 1.65 + (pores.rg - .502) * .64,
             s.b + (pores.b - .70) * .63, s.a);
+        #endif
     }
 
     void main() {
@@ -116,7 +121,7 @@ const fragmentShader = `
             film=smoothstep(-.02,.13,front);
         }
         vec3 unitNormal = normalize(face);
-        vec3 N = normalize(turn * unitNormal);
+        vec3 N = turn * unitNormal;
         vec3 base = vec3(.86, .737, .58);
         float metallicGlint = 0.;
         float ao = 1.;
@@ -126,16 +131,28 @@ const fragmentShader = `
             vec3 w = unitNormal * unitNormal;
             w = w*w*w;
             w /= w.x + w.y + w.z;
-            vec3 p = surface * .53;
+            // Repeat the smaller relief more often to keep the pores fine.
+            #ifdef COMPACT
+                vec3 p = surface * .81;
+            #else
+                vec3 p = surface * .53;
+            #endif
             vec4 x = sampleFace(p.zy);
             vec4 y = sampleFace(p.xz);
             vec4 z = sampleFace(p.xy);
             vec3 grain = vec3(0., x.y, x.x) * w.x +
                 vec3(y.x, 0., y.y) * w.y + vec3(z.xy, 0.) * w.z;
             vec2 flecks = x.ba * w.x + y.ba * w.y + z.ba * w.z;
-            vec4 fine = sampleFace((p.xy + p.z * vec2(.56,.48)) * 3.37);
-            N = normalize(N + turn * (grain * 1.69 + vec3(fine.xy,0.) * .89));
-            base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * 1.26, .28, 1.48);
+            #ifdef COMPACT
+                // At sub-megapixel resolution the micrograin is smaller than
+                // one sample. Keep the three continuous bevel projections.
+                N = normalize(N + turn * (grain * 1.32));
+                base *= clamp(1. + (flecks.x - .70) * 2.25, .28, 1.48);
+            #else
+                vec4 fine = sampleFace((p.xy + p.z * vec2(.56,.48)) * 3.37);
+                N = normalize(N + turn * (grain * 1.69 + vec3(fine.xy,0.) * .89));
+                base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * 1.26, .28, 1.48);
+            #endif
             metallicGlint = flecks.y * flecks.y;
             #ifdef STAMP
                 // The die recess is 0.034 model units deep. The bottom and
@@ -173,7 +190,7 @@ const fragmentShader = `
     }
 `;
 
-export function finishBlock(root) {
+export function finishBlock(root, compact) {
     const turn = new THREE.Matrix3();
     const lighting = {
         lamp: { value: new THREE.Vector3() },
@@ -183,12 +200,13 @@ export function finishBlock(root) {
         specular: { value: new THREE.Vector3() },
     };
     const dissolution = { value: 0 };
-    const mineral = grainTexture();
+    const mineral = grainTexture(compact ? 256 : 512);
     root.traverse(mesh => {
         if (!mesh.isMesh) return;
         const name = mesh.material.name;
         const defines =
             name === 'Recess' ? { STAMP: 1 } : name === 'Vermilion' ? { STRIPE: 1 } : {};
+        if (compact) defines.COMPACT = 1;
         mesh.material.dispose();
         mesh.material = new THREE.ShaderMaterial({
             name,

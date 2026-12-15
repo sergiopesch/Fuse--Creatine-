@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Keep scrolling independent of room setup
+
+Use one native scroll sample for the block, text and exposure changes. Keep the product drawing buffer stable during zooms. When frames repeatedly run long, fade the secondary coffee surface and reduce the pixel budget while preserving the 3D block. Transform the cached studio image around the pendant on the homepage and defer the full scene to the lab route. Exercise rapid reversals and check the network for unexpected room assets in the browser suite.
+
 ## 2026-12-15 | Fit the crew offline and let the visitor lead the conversation
 
 Measure the six fictional portraits offline and ship their fitted Blender geometry with the existing textures. Drive expression weights with the same dialogue, gaze and task state on both rendering paths. On a direct question, move the camera to the operator and return to the instrument afterwards. Use the same views for low bandwidth mode. Keep the homepage focused on the block and reserve sound and motion settings for the header menu.
