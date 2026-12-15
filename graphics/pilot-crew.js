@@ -65,6 +65,7 @@ const posts = {
 // Pipette follows a clear aisle east of the chamber. Adjacent destinations can
 // be reached directly. A trip from the scales to the bar goes via the junction.
 const junction = [2.85, -0.7];
+const bay = [junction[0], pickup[1]];
 const deliveries = [
     [4.17, 1.04, 'jules'],
     [2.84, 1.01, 'nina'],
@@ -120,10 +121,13 @@ function walk(actor, away, dt, visitor, starting = false) {
 
 function drive(robot, destination, receiver, visitor, dt) {
     const { mark } = robot;
+    // Enter the sampling bay square to the tap. Cutting the corner from
+    // the junction took the courier through the observer at the glass.
+    const approach = destination === pickup && mark.z < pickup[1] - 0.04;
     const via =
         (destination[1] - junction[1]) * (mark.z - junction[1]) < 0 &&
         hypot(mark.x - junction[0], mark.z - junction[1]) > 0.12;
-    const stop = via ? junction : destination;
+    const stop = via ? junction : approach ? bay : destination;
     const dx = stop[0] - mark.x;
     const dz = stop[1] - mark.z;
     const range = hypot(dx, dz);
@@ -143,14 +147,15 @@ function drive(robot, destination, receiver, visitor, dt) {
         mark.z = z;
     }
     const heading = range > 0.18 ? atan2(dx, dz) : atan2(receiver.x - x, receiver.z - z);
-    const docking = destination[3] !== undefined && !via ? 1 - smoothstep(range, 0.28, 1.14) : 0;
+    const docking =
+        destination[3] !== undefined && !via && !approach ? 1 - smoothstep(range, 0.28, 1.14) : 0;
     const bearing = docking ? heading + docking * angleDelta(destination[3], heading) : heading;
     mark.yaw += clamp(angleDelta(bearing, mark.yaw), -3.1 * dt, 3.1 * dt);
     mark.facing = mark.yaw;
     mark.walk = clamp(robot.speed, 0, 1);
     // Acknowledge a new arrival once. A docked cart should not hold the
     // operator's gaze for the rest of the experiment.
-    const near = !via && range < 0.65 && mark.partner === destination[2];
+    const near = !via && !approach && range < 0.65 && mark.partner === destination[2];
     robot.dwell = near ? robot.dwell + dt : 0;
     mark.partner = destination[2];
     mark.meeting = near
@@ -194,7 +199,7 @@ function inspectSample(id, state) {
     return 0.48 * envelope(phase, 0.38, 0.52, 0.71, 0.91);
 }
 
-export function createCrew(team) {
+export function createCrew(team, samplePosition) {
     const members = {};
     for (const rig of team) {
         const { id } = rig;
@@ -257,6 +262,7 @@ export function createCrew(team) {
             actor.snap = snap;
             actor.roaming = !station && !active;
             actor.voice = actor.listen = actor.point = actor.inspect = actor.tap = 0;
+            actor.switchLook = 0;
             actor.line = (time % 3.5) / 3.5;
             actor.cup = 0;
         }
@@ -295,6 +301,7 @@ export function createCrew(team) {
         drive(pipette, destination, receiver.mark, visitor, dt);
         pipette.neighbour = receiver.mark;
         transfer(state, pipette, max, dt, snap);
+        samplePosition?.copy(max.witness);
         // Turn from the scan control to the arriving sample. Keep the reach
         // in front of the body and delay the gaze until the cart has stopped.
         max.mark.facing = max.mark.yaw += max.present * 1.74;
@@ -352,6 +359,11 @@ export function createCrew(team) {
             if (onDuty && actor.switch) {
                 const hit = actor.switch[3];
                 const reach = 1 - smoothstep(actor.travel, 0.025, 0.21);
+                // Fixate on the control about a quarter second ahead of
+                // the fingers. Return to the work as the hand withdraws.
+                actor.switchLook =
+                    reach *
+                    envelope(phase, Math.max(0, hit - 0.22), hit - 0.065, hit + 0.018, hit + 0.14);
                 actor.tap =
                     reach *
                     envelope(phase, Math.max(0, hit - 0.17), hit - 0.01, hit + 0.018, hit + 0.14);

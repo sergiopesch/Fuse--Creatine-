@@ -25,15 +25,6 @@ body.on-shift {
 .on-shift .world-shell {
     visibility: hidden;
 }
-#shiftError {
-    position: absolute;
-    inset: 40% 5% auto;
-    text-align: center;
-    z-index: 40;
-}
-#shiftError a {
-    text-decoration: underline;
-}
 .on-shift .skip-link {
     z-index: 20;
 }

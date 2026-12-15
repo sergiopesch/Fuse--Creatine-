@@ -25,28 +25,42 @@ const walkKeys = new Set([
 // crossing the aisle during the last second of the pour, keeping the
 // instrument and batch clock at the coffee station until the handoff.
 export function followPour(nav) {
-    let leading = false;
+    let leading = false,
+        collecting = false,
+        delivering = false;
     return {
         update(state, following, reduced) {
+            const guided = !!following && !reduced && state.auto;
+            if (delivering && !guided) {
+                delivering = false;
+                if (state.active === 'assay') nav.go(state.station, reduced);
+            }
             const lead =
-                !!following &&
-                !reduced &&
-                state.auto &&
+                guided &&
                 state.station === 'heat' &&
                 state.active === 'heat' &&
                 state.phase >= 0.75;
-            if (lead === leading) return;
+            const collect =
+                guided &&
+                state.station === 'stir' &&
+                state.active === 'stir' &&
+                state.wet >= 11.1 &&
+                (collecting || state.wet < 12.65);
+            if (lead === leading && collecting === collect) return;
             leading = lead;
-            nav.go(lead ? 'stir' : state.station, reduced);
+            collecting = collect;
+            nav.go(lead ? 'stir' : collect ? 'collection' : state.station, reduced);
         },
         go(id, reduced, speaking = false) {
             // Preserve the easing and arrival time if we're already on our way.
             const continuing = leading && id === 'stir' && !speaking && !reduced;
-            leading = false;
-            if (!continuing) nav.go(id, reduced, speaking);
+            delivering = collecting && id === 'assay' && !speaking && !reduced;
+            leading = collecting = false;
+            if (delivering) nav.go(id, reduced, speaking, { followVial: true });
+            else if (!continuing) nav.go(id, reduced, speaking);
         },
         cancel() {
-            leading = false;
+            leading = collecting = delivering = false;
         },
     };
 }
@@ -156,13 +170,16 @@ export async function mountFloor(canvas, options) {
         renderer.dispose();
         throw error;
     }
-    const updateCrew = createCrew(team);
+    const samplePosition = new THREE.Vector3();
+    const updateCrew = createCrew(team, samplePosition);
     if (software) useCompactLighting(scene);
     const float = gl.getExtension('EXT_color_buffer_float');
     const backdrop = software ? createBackdrop(renderer, scene, true) : null;
     const lens = !software && float ? createLens(renderer) : null;
-    const nav = navigatorFor(team, side =>
-        canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side }))
+    const nav = navigatorFor(
+        team,
+        side => canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side })),
+        samplePosition
     );
     const pour = followPour(nav);
     const cue = { trial: {}, batch: {} };

@@ -13,7 +13,7 @@ import {
     DynamicDrawUsage,
 } from 'three';
 import { scale as dimensions } from './pilot-scale.js';
-import { witness } from './pilot-cycle.js';
+import { sampleProgress, witness } from './pilot-cycle.js';
 import { envelope, angleDelta } from './lab-blocking.js';
 
 const { lerp } = MathUtils;
@@ -39,6 +39,8 @@ const charge = dimensions.aliquot / (PI * (bore / 2) ** 2);
 const rest = 0.992;
 const travel = 0.117;
 const top = rest + travel + 0.11;
+// Aim just below the grip so the fill line stays in view.
+export const sampleTap = [nozzle, rest + travel + 0.041, deep];
 
 export function createTransfer(scene) {
     // Batch the spindle, travel rails, port and vial fittings in one draw.
@@ -70,6 +72,19 @@ export function createTransfer(scene) {
             depthWrite: false,
         })
     );
+    // Clear glass at normal incidence, deeper reflections at the edge.
+    // One transparent surface avoids a second scene transmission pass.
+    wall.material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `float grazing = 1. - saturate(dot(normal, normalize(vViewPosition)));
+             float rim = grazing * grazing;
+             diffuseColor.a = .085 + .7 * rim;
+             outgoingLight += vec3(.58,.71,.79) * rim;
+             #include <opaque_fragment>`
+        );
+    };
+    wall.material.customProgramCacheKey = () => 'witness-glass';
     scene.add(wall);
     let n = 0;
     function stem(x, y, z, diameter, height, tint, dx = 0, dz = 0) {
@@ -206,8 +221,18 @@ export function createTransfer(scene) {
         if (fill > 0) {
             const height = charge * fill;
             // Bury three millimetres of the column in the opaque boot.
-            liquid(foot + 0.0125 + height / 2, bore, height + 0.003, 0x542500);
-            liquid(foot + 0.014 + height, bore, 0.0008 * fill, 0xb8804c);
+            const surface = foot + 0.014 + height;
+            liquid(foot + 0.0125 + height / 2, bore, height + 0.003, 0x743310);
+            liquid(surface, bore, 0.0008 * fill, 0xc98845);
+            // Fill from the underside of the septum. The rate is the
+            // derivative of the same smoothstep that drains the glass.
+            if (ready && fill < 1) {
+                const u = sampleProgress(wet);
+                const flow = Math.sqrt(4 * u * (1 - u));
+                const stream = foot + 0.072 - surface;
+                stem(a, surface + stream * 0.5, c, 0.0026 * flow, stream, 0x914312);
+                liquid(surface + 0.0004, 0.011 * flow, 0.0011 * flow, 0xf0b260);
+            }
         }
         stem(a, foot + 0.075, c, 0.04, 0.008, rubber);
         stem(a, foot + 0.087, c, 0.036, 0.01, ceramic);

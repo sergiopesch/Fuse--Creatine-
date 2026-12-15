@@ -44,11 +44,22 @@
         },
         { once: true }
     );
+    // Use exactly the same responsive still as the first frame in the lab.
+    // Defer this request with the other chapters even on orientation changes.
+    const { portrait } = research;
+    const poster = lab.querySelector('img');
+    function roomSource() {
+        return portrait.matches ? poster.dataset.portrait : poster.dataset.src;
+    }
+    portrait.addEventListener('change', () => {
+        if (poster.hasAttribute('src') && poster.getAttribute('src') !== poster.dataset.fallback)
+            poster.src = roomSource();
+    });
     const pending = new Map();
     function originalPhoto(image) {
         image.classList.remove('feathered');
         if (image.dataset.srcset) image.srcset = image.dataset.srcset;
-        image.src = image.dataset.src;
+        image.src = image === poster ? roomSource() : image.dataset.src;
     }
     function loadPhoto(image) {
         // The moving exposures have their gradients baked into the alpha
@@ -812,10 +823,10 @@
         if (warmed || navigator.connection?.saveData) return;
         warmed = true;
         for (const href of [
-            '/css/research-lab.css',
+            '/css/lab-shell.css',
             '/css/pilot.css',
             '/css/pilot-book.css',
-            '/js/research-lab.js',
+            '/js/lab-entry.js',
             '/js/generated/pilot.js',
         ]) {
             const link = document.createElement('link');

@@ -1,4 +1,5 @@
-import { Float32BufferAttribute } from 'three';
+import { Float32BufferAttribute, MathUtils } from 'three';
+import { angleDelta } from './lab-blocking.js';
 
 // Palette.b runs across the lock, so the edge with the same blue value
 // at both ends runs from root to tip. Smooth the direction over adjacent
@@ -31,10 +32,105 @@ function combDirection(geometry) {
     geometry.setAttribute('comb', new Float32BufferAttribute(axes, 3));
 }
 
-export function lightHair({ material, geometry }) {
+// The bob is part of Nina's textured hair. The curls on Mira and Ava
+// share a batched material with rigid earrings, sideburns and glasses.
+// Give each corner a rest-space lever arm, so bending never writes back
+// into the mesh or changes how many calls draw the crew.
+const motion = new WeakMap();
+function fitTips(node) {
+    const { geometry, material } = node;
+    const position = geometry.attributes.position;
+    const packed = /_(locks|hair)$/.test(node.parent.name);
+    const name = packed ? node.parent.name : node.name;
+    const bob = name === 'nina_locks';
+    const curls = name === 'mira_hair' || name === 'ava_hair';
+    const flex = new Float32Array(position.count * 4);
+    if (bob || curls) {
+        const scale = packed ? node.scale.x : 1;
+        const anchor = bob ? 0.144 : 0.18;
+        for (let i = 0; i < position.count; i++) {
+            // Coordinates relative to the head pivot. The ear studs sit
+            // behind the tendrils, the glasses on a separate mesh.
+            const x = position.getX(i) * scale + node.position.x;
+            const y = position.getY(i) * scale + node.position.y;
+            const z = position.getZ(i) * scale + node.position.z;
+            if (curls && z < 0.035) continue;
+            const weight = MathUtils.smoothstep(anchor - y, 0, bob ? 0.18 : 0.125) / scale;
+            flex[i * 4] = x * weight;
+            flex[i * 4 + 1] = (y - anchor) * weight;
+            flex[i * 4 + 2] = (z + 0.014) * weight;
+            flex[i * 4 + 3] = Number(name === 'ava_hair');
+        }
+    }
+    geometry.setAttribute('flex', new Float32BufferAttribute(flex, 4));
+    if (motion.has(material)) return;
+    const swings = new Float32Array(4);
+    motion.set(material, swings);
+    const prepare = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + '-flex';
+    material.onBeforeCompile = (shader, renderer) => {
+        prepare.call(material, shader, renderer);
+        shader.uniforms.hairSwing = { value: swings };
+        shader.vertexShader =
+            'attribute vec4 flex; uniform vec4 hairSwing;\n' +
+            shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vec2 bend = mix(hairSwing.xy,hairSwing.zw,flex.w);
+                transformed += cross(vec3(bend.y,bend.x,0.), flex.xyz);`
+            );
+    };
+}
+
+// Exact response of a critically damped spring following a root that
+// turns at constant speed within each frame. Integrate relative to that
+// root, keeping absolute tip velocity across frames and the ±π seam.
+function lag(frequency) {
+    let last,
+        offset = 0,
+        velocity = 0;
+    return (angle, dt, reset) => {
+        if (reset || last === undefined) {
+            last = angle;
+            offset = velocity = 0;
+        } else if (dt > 0) {
+            const rate = angleDelta(angle, last) / dt;
+            const decay = Math.exp(-frequency * dt);
+            const drift = (2 * rate) / frequency;
+            const slope = velocity + rate + frequency * offset;
+            offset = (offset + drift + slope * dt) * decay - drift;
+            velocity = rate + (velocity - rate - frequency * dt * slope) * decay;
+            last = angle;
+        }
+        return offset;
+    };
+}
+
+export function createHairMotion(head, id) {
+    if (!['nina', 'mira', 'ava'].includes(id)) return;
+    const part = head.getObjectByName(id + (id === 'nina' ? '_locks' : '_hair'));
+    const swings = motion.get(part?.material ?? part?.children[0]?.material);
+    if (!swings) return;
+    const i = id === 'ava' ? 2 : 0;
+    const frequency = id === 'nina' ? 15 : id === 'mira' ? 21 : 18;
+    const yaw = lag(frequency),
+        pitch = lag(frequency);
+    return (heading, tilt, { dt, snap }) => {
+        // Limit the loosest ends to a few degrees over a rapid turn.
+        swings[i] = 0.078 * Math.tanh(2.25 * yaw(heading, dt, snap));
+        swings[i + 1] = 0.046 * Math.tanh(2.75 * pitch(tilt, dt, snap));
+    };
+}
+
+export function lightHair(node) {
+    const { material, geometry } = node;
     // The untextured shared material for the earrings and wisps also
     // carries "hair" in its name. Only the portrait locks have a flow map.
-    if (!material.map) return;
+    if (!material.map) {
+        if (material.name === 'Skin and hair') fitTips(node);
+        return;
+    }
     combDirection(geometry);
     material.roughness = 0.83;
     material.customProgramCacheKey = () => 'fuse-hair';
@@ -86,4 +182,5 @@ export function lightHair({ material, geometry }) {
                 #include <opaque_fragment>`
                 );
     };
+    if (material.name === 'nina hair') fitTips(node);
 }

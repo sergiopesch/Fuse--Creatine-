@@ -1,3 +1,4 @@
+import { sampleTap } from './pilot-transfer.js';
 import { cell } from './pilot-scale.js';
 
 // Stations share the room's metre coordinate system. The press and mixing
@@ -13,7 +14,8 @@ const destinations = {
     press: [0.55, 1.58, 1.92, 0, 1.44, 0, 9, 13, 9],
     heat: [2.99, 1.56, -3.71, 1.04, 1.425, -4.37, 30, 53, 34],
     stir: [1.82, 1.768, -0.43, 0, 1.347, 0, 12.2, 19.8, 14],
-    witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36, 56, 39],
+    collection: [1.735, 1.38, -0.79, ...sampleTap, 13, 19, 15],
+    witness: [3.91, 1.54, -3.75, 4.69, 1.39, -2.56, 41, 56, 43],
     assay: [3.38, 1.6, -3.94, 4.98, 1.42, -2.71, 32, 69, 37],
 };
 // Answer a direct question at the operator's eye level. At the wet
@@ -144,12 +146,12 @@ function frame(id, speaking = false) {
         yaw: atan2(x - tx, z - tz),
         pitch: atan2(y - ty, range),
         focus: hypot(range, y - ty),
-        offset: id ? 1 : 0,
+        offset: id && id !== 'collection' ? 1 : 0,
         portrait: speaking ? 1 : 0,
     };
 }
 
-export function navigatorFor(team, footstep) {
+export function navigatorFor(team, footstep, samplePosition) {
     let pose = frame(null),
         openingTurn = 0,
         ride;
@@ -165,7 +167,8 @@ export function navigatorFor(team, footstep) {
     let atGlass = false;
     const scanner = frame('assay'),
         witness = frame('witness');
-    let atScanner = false,
+    let escort = 0,
+        atScanner = false,
         weight = 0;
     let stride = 0,
         footfall = 0,
@@ -182,10 +185,11 @@ export function navigatorFor(team, footstep) {
         }
         return true;
     }
-    function go(id, instant, speaking = false) {
+    function go(id, instant, speaking = false, { followVial = false } = {}) {
         const end = frame(id, speaking);
         atGlass = id === 'stir' && !speaking;
         atScanner = id === 'assay' && !speaking;
+        escort = 0;
         weight = 0;
         if (instant) {
             ride = null;
@@ -203,11 +207,25 @@ export function navigatorFor(team, footstep) {
         const duration = speaking
             ? clamp(0.36 + length * 0.16, 0.48, 1.06)
             : clamp(0.52 + length * 0.195, 0.6, 2.65);
-        ride = { start, end, length, lengths, points, duration, time: 0 };
+        // Open out over the sampling line, then travel at the courier's
+        // pace. Ordinary station changes and questions keep their timing.
+        const collect = id === 'collection';
+        ride = {
+            start,
+            end,
+            length,
+            lengths,
+            points,
+            duration: collect ? 2.12 : followVial ? 2.92 : duration,
+            time: 0,
+            collect,
+            followVial,
+        };
         amplitude = 0;
     }
     function steer(yaw, pitch) {
         ride = null;
+        escort = 0;
         // Adopt the framed bearing on the first swipe, so taking the wheel
         // never pans the scene away from the subject the visitor chose.
         // Instant navigation and a movement key can share a paint.
@@ -248,10 +266,11 @@ export function navigatorFor(team, footstep) {
             ])
                 pose[key] = lerp(r.start[key], r.end[key], t);
             // Ease the lens wide in transit to retain peripheral landmarks.
-            const travel = sin(t * Math.PI) * min(1, r.length * 0.48);
+            const travel = sin(t * Math.PI) * (r.collect ? 0.75 : min(1, r.length * 0.48));
             pose.fov += max(0, 60 - pose.fov) * travel;
             pose.short += max(0, 57 - pose.short) * travel;
             pose.tall += max(0, 75 - pose.tall) * travel;
+            if (r.followVial) escort = ramp(progress, 0, 0.055);
             if (progress === 1) {
                 pose = r.end;
                 ride = null;
@@ -264,13 +283,15 @@ export function navigatorFor(team, footstep) {
             weight = clamp(target, weight - dt * 0.66, weight + dt * 0.66);
             for (const key of ['pitch', 'focus', 'fov', 'tall', 'short', 'drop'])
                 pose[key] = lerp(drop[key], surface[key], weight);
-        } else if (atScanner && !free && !reduced && (inspection || weight)) {
+        } else if (atScanner && !free && !reduced && (inspection || weight || escort)) {
             // Shift attention to the actual vial only while Max lifts it.
             // A visitor moving the camera takes control immediately.
             weight = lerp(weight, inspection, 1 - Math.exp(-5 * dt));
             if (weight < 0.001 && !inspection) weight = 0;
             for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'focus', 'fov', 'tall', 'short'])
                 pose[key] = lerp(scanner[key], witness[key], weight);
+            pose.offset = scanner.offset;
+            escort = max(0, escort - dt * 1.36);
         } else if (free) {
             const { x, z } = pose;
             // Keep the same walking speed through frame drops. Resolve each
@@ -309,6 +330,18 @@ export function navigatorFor(team, footstep) {
                 reduced || (!travelled && amplitude < 0.006)
                     ? 0
                     : lerp(amplitude, min(1, travelled / max(0.001, d * 1.83)), mix);
+        }
+        if (escort && !free && !reduced && samplePosition) {
+            // Track the real vial, including the turn of its offset spindle.
+            // Ease out to the inspection framing as the operator reaches.
+            const dx = pose.x - samplePosition.x;
+            const dz = pose.z - samplePosition.z;
+            const dy = pose.y - samplePosition.y;
+            const k = ramp(escort, 0, 1);
+            pose.yaw += k * delta(pose.yaw, atan2(dx, dz));
+            pose.pitch = lerp(pose.pitch, atan2(dy, hypot(dx, dz)), k);
+            pose.focus = lerp(pose.focus, hypot(dx, dy, dz), k);
+            pose.offset *= 1 - k;
         }
         return pose;
     }

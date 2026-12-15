@@ -2,16 +2,6 @@
     'use strict';
 
     const view = new URLSearchParams(location.search).get('view');
-    if (view !== 'bench' && view !== 'archive') {
-        document.body.classList.add('on-shift');
-        import('/js/generated/pilot.js').then(app => app.mount()).catch(error => {
-            console.error(error);
-            document.getElementById('shiftError').hidden = false;
-        });
-        return;
-    }
-    document.getElementById('shiftError').remove();
-
     const API_URL = '/api/research-lab';
     const TICK_INTERVAL_MS = 8500;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1971,5 +1961,6 @@
         prepareScene();
     }
 
-    document.addEventListener('DOMContentLoaded', init);
+    // lab-entry.js is deferred, so both views have their DOM and sound bus.
+    init();
 })();

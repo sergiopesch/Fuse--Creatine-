@@ -40,6 +40,8 @@ test('first visit stays within 380 kB and defers the model and chat', async ({ p
         '/assets/models/block-3840.webp',
         '/assets/lab/studio.webp',
         '/assets/lab/studio.avif',
+        '/assets/lab/floor/home.avif',
+        '/assets/lab/floor/home-portrait.avif',
         '/assets/story/crema.avif',
         '/assets/story/crema.webp',
         '/api/chat',
@@ -55,6 +57,12 @@ test('first visit stays within 380 kB and defers the model and chat', async ({ p
             .poll(() => photos.evaluateAll(items => items.every(photo => photo.naturalWidth > 0)))
             .toBe(true);
     }
+    const { width, height } = page.viewportSize();
+    await page.setViewportSize({ width: height, height: width });
+    const rotated = height / width <= 0.92 ? 'home-portrait.avif' : 'home.avif';
+    await expect
+        .poll(() => page.locator('.lab-entry img').evaluate(img => img.currentSrc.split('/').pop()))
+        .toBe(rotated);
 });
 
 test('explore the continuous story and check amounts in reduced motion', async ({ page }) => {
@@ -422,8 +430,12 @@ test('the scroll narrative and lab link work when WebGL is unavailable', async (
     const entry = page.getByRole('link', { name: 'Enter the lab' });
     await expect(entry).toHaveAttribute('href', '/research-lab');
     await expect(entry).toBeInViewport();
+    const poster = page.locator('.room img');
+    await expect.poll(() => poster.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    const source = await poster.evaluate(img => img.currentSrc);
     await entry.click();
     await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'flat');
+    await expect(page.locator('#skyline')).toHaveCSS('background-image', `url("${source}")`);
     await page.locator('#p-primary').click();
     await expect(page.locator('#p-slider')).toBeEnabled();
     await page.locator('#openRecord').click();
@@ -500,6 +512,24 @@ test('the lab light follows the beaker in both directions and the motion prefere
     await expect(page.locator('.halo')).toHaveCSS('opacity', '1');
     await scrollToChapter(page, '.lab-entry');
     await expect(page.locator('.room')).toHaveCSS('opacity', '1');
+    // The next route opens on the same photograph with CSS center / cover.
+    await expect
+        .poll(() =>
+            page.locator('.room img').evaluate(img => {
+                const { left, top, width, height } = img.getBoundingClientRect();
+                const fit = Math.max(
+                    innerWidth / img.naturalWidth,
+                    innerHeight / img.naturalHeight
+                );
+                return Math.max(
+                    Math.abs(left * 2 + width - innerWidth),
+                    Math.abs(top * 2 + height - innerHeight),
+                    Math.abs(width - img.naturalWidth * fit),
+                    Math.abs(height - img.naturalHeight * fit)
+                );
+            })
+        )
+        .toBeLessThan(1);
     await scrollToChapter(page, '.questions article:last-child');
     await expect(page.locator('.room')).toHaveCSS('opacity', '0');
     await page.locator('#mobileToggle').click();

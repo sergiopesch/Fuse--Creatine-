@@ -21,6 +21,8 @@ window.createResearch = function createResearch(story, nativeCopy) {
             lab.scrollIntoView({ block: 'start', behavior: 'instant' });
     });
     const sources = articles.concat(lab).map(section => section.querySelector('img'));
+    const poster = sources[3];
+    const portrait = matchMedia('(max-aspect-ratio: 23/25)');
     const photos = articles.map(() => {
         const plane = document.createElement('div');
         plane.className = 'exposure';
@@ -51,7 +53,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
     const offsets = [],
         amounts = [];
     let tracking = false;
-    let marks, width, height, phone, photoSize, photoZoom, pendant, previous, lastEnd;
+    let marks, width, height, phone, photoSize, photoZoom, pendant, previous;
     let airVisible = false;
     const mix = (a, b, t) => a + (b - a) * t;
     const clamp = t => Math.max(0, Math.min(1, t));
@@ -65,11 +67,12 @@ window.createResearch = function createResearch(story, nativeCopy) {
         story.classList.toggle('tracking', enabled);
         if (enabled) {
             photos.forEach((el, j) => el.prepend(sources[j]));
-            room.prepend(sources[3]);
+            room.prepend(poster);
             panels[2].append(notes);
         } else {
             articles.concat(lab).forEach((el, j) => el.prepend(sources[j]));
             articles[0].parentNode.after(notes);
+            poster.removeAttribute('style');
             for (const pane of panels) pane.removeAttribute('style');
         }
     }
@@ -79,7 +82,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
         phone = w <= 820 || w <= h;
         if (!tracking) return;
         const top = chapters[0].getBoundingClientRect().top;
-        previous = lastEnd = undefined;
+        previous = undefined;
         offsets.length = amounts.length = 0;
         marks = chapters.map(c => c.getBoundingClientRect().top - top);
         const side = phone
@@ -92,11 +95,33 @@ window.createResearch = function createResearch(story, nativeCopy) {
         photoZoom = side / photoSize;
         photos[0].style.width = photos[2].style.width = photoSize + 'px';
         photos[1].style.width = side + 'px';
-        // Object-fit cover crops the studio about its lamp (53.4%, 16%).
-        // Size the light once. Its animated movement requires no layout.
-        pendant = Math.max(w, h * (1672 / 941)) * 0.268;
-        halo.style.width = pendant + 'px';
-        halo.style.height = pendant * 0.124 + 'px';
+        // Lamp centre and axes in the two exports from pilot-stills.cjs.
+        // Project the whole frame, including the edges cropped by cover.
+        // The final crop then matches the opening view even on tablets.
+        const [iw, ih, cx, cy, major, minor] = portrait.matches
+            ? [760, 1440, 611, 340, 438, 92]
+            : [1792, 1120, 859, 239, 364, 71];
+        const fit = Math.max(w / iw, h / ih);
+        const diameter = major * fit;
+        const rim = Math.max(w * (phone ? 1.14 : 0.64), diameter * 1.12);
+        const zoom = rim / diameter;
+        pendant = {
+            cx: cx / iw,
+            cy: cy / ih,
+            diameter,
+            rim,
+            // The portrait ring extends beyond the right edge. Place the
+            // rim far enough across to keep the whole opening covered.
+            x: Math.max(w * 0.5, w - (iw - cx) * fit * zoom),
+            y: Math.min(h * 0.44, cy * fit * zoom),
+            left: (w - iw * fit) / 2 + cx * fit,
+            top: (h - ih * fit) / 2 + cy * fit,
+            ratio: minor / major,
+        };
+        poster.style.width = iw * fit + 'px';
+        poster.style.height = ih * fit + 'px';
+        halo.style.width = diameter + 'px';
+        halo.style.height = minor * fit + 'px';
         draw.resize(width, height);
     }
     function pose(el, x, y, zoom, rotation, cx, cy) {
@@ -122,12 +147,11 @@ window.createResearch = function createResearch(story, nativeCopy) {
         // Pin the macro view if notes have expanded the final article.
         let p = 0;
         for (let i = 1; i < marks.length; i++) p += clamp(1 + (distance - marks[i]) / h);
-        const end = clamp((distance - marks[4]) / h);
-        if (p === previous && (!p || (p === 4 && lastEnd === end && !ambient))) return p;
+        // Hold the final composition still, ready for the live room.
+        if (p === previous && (!p || p === 4)) return p;
         const entry = ease(3.29, 3.59, p);
         const glow = ease(3.19, 3.41, p) * (1 - ease(3.55, 3.89, p));
-        // Progress holds at the article while expanded notes scroll, and
-        // at four while the lab moves away. Only the room keeps travelling.
+        // Progress holds at the article while expanded notes scroll.
         if (p !== previous) {
             for (let i = 0; i < exposures.length; i++) {
                 const phase = p - i - 1;
@@ -164,7 +188,6 @@ window.createResearch = function createResearch(story, nativeCopy) {
             }
         }
         if (!p) return p;
-        lastEnd = end;
         const drift = Math.sin(t * 0.81);
         const offX = aimX * w * 0.013,
             offY = aimY * h * 0.013;
@@ -196,15 +219,11 @@ window.createResearch = function createResearch(story, nativeCopy) {
         }
         // The beaker rim becomes the lamp above the sample chamber. Keep
         // one camera path on every device, including on reverse scroll.
-        const match = ease(3.03, 3.45, p);
-        const pull = ease(3.47, 4, p);
-        const rimW = mix(
-            w * (phone ? 1.33 : 0.83),
-            Math.max(w * (phone ? 0.86 : 0.58), pendant * 1.12),
-            match
-        );
-        const rx = mix(w * (phone ? 0.36 : 0.66) + offX, w * 0.5, match);
-        const ry = mix(h * (phone ? 0.26 : 0.36) + offY, h * 0.44, match);
+        const match = ease(3.03, 3.39, p);
+        const pull = ease(3.43, 3.94, p);
+        const rimW = mix(w * (phone ? 1.33 : 0.83), pendant.rim, match);
+        const rx = mix(w * (phone ? 0.36 : 0.66) + offX, pendant.x, match);
+        const ry = mix(h * (phone ? 0.26 : 0.36) + offY, pendant.y, match);
         if (p > 2.11 && p < 3.69)
             pose(
                 photos[2],
@@ -216,13 +235,10 @@ window.createResearch = function createResearch(story, nativeCopy) {
                 0.373
             );
         if (entry || glow) {
-            const scale = mix((rimW * 1.06) / pendant, 1, pull);
-            const lx = mix(rx, w * 0.534, pull);
-            const ly = mix(ry, h * 0.16, pull);
-            if (entry) {
-                const breathe = 1 + pull * (0.016 + 0.014 * Math.sin(t * 0.68)) + 0.16 * end;
-                pose(room, lx, ly, scale * breathe, 0, 0.534, 0.16);
-            }
+            const scale = mix(rimW / pendant.diameter, 1, pull);
+            const lx = mix(rx, pendant.left, pull);
+            const ly = mix(ry, pendant.top, pull);
+            if (entry) pose(poster, lx, ly, scale, 0, pendant.cx, pendant.cy);
             if (glow)
                 halo.style.transform =
                     'translate3d(' +
@@ -232,7 +248,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
                     'px,0) scale(' +
                     scale +
                     ',' +
-                    scale * mix(0.095 / 0.124, 1, pull) +
+                    scale * mix(0.095 / pendant.ratio, 1, ease(3.25, 3.6, p)) +
                     ')';
         }
         if (p <= 3.68 && ambient) {
@@ -244,7 +260,7 @@ window.createResearch = function createResearch(story, nativeCopy) {
         }
         return p;
     }
-    return { mode, measure, paint, swirl: photos[1] };
+    return { mode, measure, paint, portrait, swirl: photos[1] };
 };
 
 // Programme particles in local camera space. Each grain has a different depth,

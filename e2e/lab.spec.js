@@ -2,6 +2,62 @@ const { test, expect, assetPath } = require('./site-fixture');
 
 const roomURL = '/research-lab?view=archive';
 
+const archiveFiles = ['/css/research-lab.css', '/js/research-lab.js'];
+
+test('the pilot starts without fetching the archive or its controller', async ({ page }) => {
+    const requests = [];
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    for (const path of ['/research-lab', '/research-lab?view=room']) {
+        await page.goto(path);
+        await expect(page.locator('#p-primary')).toBeEnabled();
+        await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'flat');
+    }
+    expect(requests).toContain('/js/generated/pilot.js');
+    for (const file of archiveFiles) expect(requests).not.toContain(file);
+});
+
+test('station view keeps the portrait poster at the exact crop breakpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 920, height: 1000 });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    const requests = [];
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
+    await page.goto('/research-lab');
+    await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'flat');
+    await expect(page.locator('#skyline')).toHaveCSS('background-image', /home-portrait\.avif/);
+    expect(requests).not.toContain('/assets/lab/floor/home.avif');
+});
+
+test('a missing lab entry script leaves a keyboard retry on the same route', async ({ page }) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.route('**/js/lab-entry.js', route => route.abort(), { times: 1 });
+    await page.goto('/research-lab?view=room');
+    const retry = page.getByRole('link', { name: 'Reload the lab' });
+    await expect(retry).toBeVisible();
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#p-primary')).toBeEnabled();
+    await expect(page).toHaveURL(/\/research-lab\?view=room$/);
+    await expect(page.locator('#labRetry')).toHaveCount(0);
+});
+
+test('missing archive styles leave a usable route to the live floor', async ({ page }) => {
+    const requests = [];
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
+    await page.route('**/css/research-lab.css', route => route.abort());
+    await page.goto(roomURL);
+    await expect(page.locator('#shiftError')).toBeVisible();
+    await expect(page.locator('#shiftError a')).toHaveAttribute('href', '/research-lab');
+    expect(requests).not.toContain('/api/research-lab');
+    expect(requests).not.toContain('/js/generated/lab.js');
+});
+
 test('the live bench animates without loading the 3D room', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const requests = [];
@@ -9,6 +65,8 @@ test('the live bench animates without loading the 3D room', async ({ page }) => 
     await page.goto('/research-lab?view=bench');
     const bench = page.locator('canvas#bench');
     await expect(bench).toBeVisible();
+    for (const file of archiveFiles) expect(requests).toContain(file);
+    expect(requests).not.toContain('/js/generated/pilot.js');
     await expect(page.locator('#benchStage')).toHaveAttribute('data-physics', 'wasm-120');
     const pause = page.locator('#benchPause');
     await expect(pause).toHaveAccessibleName('Pause simulation');

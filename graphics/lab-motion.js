@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fitUniform } from './lab-garment.js';
+import { createHairMotion } from './lab-hair.js';
 import { createGait } from './lab-gait.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createExpression, createContacts, pressing, reactionTo } from './lab-performance.js';
@@ -281,6 +282,7 @@ export function createScientist(model, room, id, index) {
     }
     const drape = robot ? null : fitUniform(model, id, spine, joints);
     const expression = createExpression(id, joints);
+    const sway = createHairMotion(joints.head, id);
     model.traverse(part => {
         if (part.isMesh) part.receiveShadow = true;
     });
@@ -702,12 +704,14 @@ export function createScientist(model, room, id, index) {
             if (direct) {
                 target.copy(visitor);
                 weight = glance;
-            } else if (floor.hold) {
+            } else if (floor.present || floor.hold) {
+                // The vial catches Max's eye on arrival, before the
+                // hand extends. Keep watching until it is seated again.
                 target.copy(floor.witness);
-                weight = floor.hold;
-            } else if (trigger) {
+                weight = Math.max(floor.present ?? 0, floor.hold ?? 0);
+            } else if (floor.switchLook || trigger) {
                 target.fromArray(floor.switch);
-                weight = trigger;
+                weight = Math.max(floor.switchLook ?? 0, trigger);
             } else if (floor.point && floor.prop) {
                 floor.prop.getWorldPosition(target);
                 weight = floor.point;
@@ -743,6 +747,7 @@ export function createScientist(model, room, id, index) {
             neck.y = clamp(followAngle(previousYaw - bodyDelta, neck.y, 4.4, 21, floor), -0.9, 0.9);
             if (weight) expression.attend(target, weight, direct);
             expression.settle(floor);
+            sway?.(model.rotation.y + spine.rotation.y + neck.y, spine.rotation.x + neck.x, floor);
         }
         drape?.();
     }

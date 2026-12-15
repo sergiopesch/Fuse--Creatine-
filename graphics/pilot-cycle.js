@@ -2,14 +2,19 @@
 // and the clock stops between operations when the visitor is in control.
 const clamp = n => Math.max(0, Math.min(1, n));
 function ease(x, a, b) {
-    const f = clamp((x - a) / (b - a));
+    return smooth(clamp((x - a) / (b - a)));
+}
+function smooth(f) {
     return f * f * (3 - 2 * f);
 }
 
 // Pipette takes a witness vial during the last seconds of mixing.
 // The reader takes a second aliquot at the assay bench.
+export function sampleProgress(wet) {
+    return clamp((wet - 13.8) / (14.84 - 13.8));
+}
 export function witness(wet) {
-    return ease(wet, 13.8, 14.84);
+    return smooth(sampleProgress(wet));
 }
 
 // Integral of a smooth speed ramp. The wet clock controls rotation even

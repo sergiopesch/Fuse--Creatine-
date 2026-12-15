@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Follow the sample from the website into the lab
+
+Use the floor’s existing portrait and landscape stills for the homepage transition. Defer the archived interface until requested. During guided mixing, clear the sampling bay before the draw, then aim at the witness vial carried by Pipette. Keep the optical feed separate, give manual control priority and leave simulation time independent of the camera. Use the existing contact targets to lead hand movements with gaze and keep the roots of loose hair fixed. See [the reference study and measurements](../../docs/astra-study.md).
+
 ## 2026-12-15 | Keep a clear view of the working bench on phones
 
 Keep a single live view in the compact lab. Auto-run follows the transfer to the mixing vessel. Visitors can open the instrument, ask a question or take over. Subtitles follow sound, requested answers and results. The static fallback needs the visible instrument for feedback. Match the portrait and landscape stills to the same cameras as the room.

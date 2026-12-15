@@ -10,6 +10,7 @@ const {
     navigatorFor,
     GLTFLoader,
     MeshoptDecoder,
+    createHairMotion,
     fitUniform,
     lightCrew,
     MeshStandardMaterial,
@@ -20,6 +21,7 @@ const {
         stdin: {
             contents: `export { Group, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
                 export { lightCrew } from './graphics/lab-portrait.js';
+                export { createHairMotion } from './graphics/lab-hair.js';
                 export { fitUniform } from './graphics/lab-garment.js';
                 export { MeshoptDecoder } from 'meshopt-js';
                 export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -92,6 +94,71 @@ async function cast(packed) {
     lightCrew(scene);
     return scene;
 }
+
+test.each(['glb', 'bin'])(
+    'loose hair on .%s lags a turn, with fixed roots and no drift',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        for (const id of ['nina', 'ava', 'mira']) {
+            const head = scene.getObjectByName(id + '_head');
+            const bob = id === 'nina';
+            const part = head.getObjectByName(id + (bob ? '_locks' : '_hair'));
+            const mesh = part.isMesh ? part : part.children[0];
+            const { position, flex } = mesh.geometry.attributes;
+            const vertex = new Vector3();
+            let roots = 0,
+                tips = 0,
+                detached = 0;
+            for (let i = 0; i < position.count; i++) {
+                const moves = vertex.fromBufferAttribute(flex, i).lengthSq() > 0;
+                vertex.fromBufferAttribute(position, i).multiply(mesh.scale).add(mesh.position);
+                if (vertex.y >= (bob ? 0.144 : 0.18) || (!bob && vertex.z < 0.035)) {
+                    roots++;
+                    if (moves) detached++;
+                } else if (moves) tips++;
+            }
+            expect(roots).toBeGreaterThan(60);
+            expect(detached).toBe(0);
+            expect(tips).toBeGreaterThan(200);
+
+            const shader = {
+                uniforms: {},
+                vertexShader: '#include <begin_vertex>',
+                fragmentShader: '',
+            };
+            mesh.material.onBeforeCompile(shader);
+            const channel = id === 'ava' ? 2 : 0;
+            const angles = shader.uniforms.hairSwing.value;
+            const sway = createHairMotion(head, id);
+            const other = 2 - channel;
+            const neighbour = angles[other];
+            let expected;
+            for (const fps of [16, 24, 60, 120]) {
+                const dt = 1 / fps;
+                sway(3, 0, { snap: true, dt: 0 });
+                expect(angles[channel]).toBe(0);
+                // Cross the wrap seam at constant speed over a quarter second.
+                for (let i = 1; i <= fps / 4; i++) {
+                    sway(3 + 4 * i * dt - Math.PI * 2, 1.6 * i * dt, { dt });
+                }
+                expect(angles[other]).toBe(neighbour);
+                expect(angles[channel]).toBeLessThan(-0.02);
+                expect(angles[channel + 1]).toBeLessThan(-0.005);
+                expected ??= angles[channel];
+                expect(angles[channel]).toBeCloseTo(expected, 6);
+                for (let i = 0; i < fps; i++) sway(4, 0.4, { dt });
+                expect(angles[channel]).toBeCloseTo(0, 5);
+                expect(angles[channel + 1]).toBeCloseTo(0, 5);
+            }
+            // A still or reduced-motion frame cancels a moving spring.
+            sway(2, 0.6, { dt: 1 / 60 });
+            expect(angles[channel]).toBeGreaterThan(0.01);
+            sway(1, 0, { snap: true, dt: 0 });
+            expect(angles[channel]).toBe(0);
+            expect(angles[channel + 1]).toBe(0);
+        }
+    }
+);
 
 test.each(['glb', 'bin'])(
     'all six .%s portraits have paired corneas and continuous hair directions',

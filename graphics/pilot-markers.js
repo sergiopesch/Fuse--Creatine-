@@ -76,7 +76,8 @@ export function createMarkers(stage, state, marks) {
         select();
     }
     function flat() {
-        const tall = width / height < 0.92;
+        // Match the inclusive max-aspect-ratio used by the opening poster.
+        const tall = width / height <= 23 / 25;
         const aspect = tall ? 760 / 1440 : 1792 / 1120;
         const h = Math.max(width / aspect, height);
         const station = stations.find(item => item.id === state.station);

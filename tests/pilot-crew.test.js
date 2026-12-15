@@ -52,11 +52,13 @@ test('a run interrupts the conversation and brings each operator back to the rig
     expect(actors.jules.travel).toBe(1);
     start(true);
     const contacts = new Set();
+    const fixations = new Set();
     for (let i = 0; i < 2400 && state.active; i++) {
         tick();
         const station = stations.find(s => s.id === state.active);
         if (!station) continue;
         const actor = actors[station.owner.toLowerCase()];
+        if (actor.switchLook > actor.tap + 0.25) fixations.add(station.id);
         if (actor.switch && Math.abs(state.phase - actor.switch[3]) < 0.004) {
             expect(actor.travel).toBe(0);
             expect(actor.tap).toBe(1);
@@ -64,6 +66,7 @@ test('a run interrupts the conversation and brings each operator back to the rig
         }
     }
     expect([...contacts]).toEqual(['grain', 'blend', 'press', 'heat', 'assay']);
+    expect([...fixations]).toEqual([...contacts]);
     expect(state.completed).toBe(6);
     tick(30);
     expect(Math.abs(actors.max.reaction)).toBeGreaterThan(0.3);

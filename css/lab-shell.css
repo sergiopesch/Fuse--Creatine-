@@ -1,0 +1,159 @@
+/* Shared type, focus, controls and dialogs for the live lab and its archive. */
+:root {
+    color-scheme: dark;
+    --accent: #ff4530;
+    --ember: #ff5828;
+    --ink: #190804;
+    --paper: #fffaf3;
+    --muted: #c5bfb9;
+    --line: #ffffff35;
+    --edge: clamp(18px, 2.75vw, 108px);
+}
+* {
+    box-sizing: border-box;
+}
+[hidden] {
+    display: none !important;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+    margin: 0;
+}
+body {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    background: #0b0806;
+    color: white;
+    font:
+        400 clamp(1rem, 1.14vw, 1.8rem)/1.45 Inter,
+        system-ui,
+        sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+button,
+a {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: none;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+:focus-visible {
+    outline: 3px solid #ff9b78;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px #170a05;
+}
+.skip-link {
+    position: fixed;
+    top: -160px;
+    left: 1em;
+    padding: 1em;
+    background: black;
+    z-index: 500;
+}
+.skip-link:focus {
+    top: 8px;
+}
+svg:not(.world-logo svg) {
+    display: block;
+    width: 1.25em;
+    height: 1.25em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+dialog {
+    color: white;
+    font-size: clamp(0.95rem, 1.05vw, 1.36rem);
+    line-height: 1.55;
+    background: #14100e;
+    border: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+dialog::backdrop {
+    background: #09050292;
+    backdrop-filter: blur(3px);
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+#sound {
+    gap: 0.54em;
+    margin-right: 1em;
+    justify-content: center;
+    min-width: 38px;
+}
+#sound svg {
+    width: 1.72em;
+    height: 1.4em;
+}
+#sound[aria-pressed='true'] svg {
+    color: #ff7145;
+}
+/* Continue the home camera move into the lab, keeping the wordmark in focus. */
+@media (prefers-reduced-motion: no-preference) {
+    .world-logo {
+        view-transition-name: fuse-mark;
+    }
+    ::view-transition-group(*) {
+        animation-duration: 0.4s;
+    }
+}
+
+/* Keep archived controls out of the first paint until a view is ready. */
+.lab-loading .world-header,
+.lab-loading .world-shell {
+    visibility: hidden;
+}
+.lab-recovery {
+    position: absolute;
+    inset: 40% 5% auto;
+    text-align: center;
+    z-index: 40;
+    max-width: 34em;
+    margin: auto;
+    padding: 1em;
+    background: #100909eb;
+}
+.lab-recovery a {
+    text-decoration: underline;
+}
+/* A failed entry script cannot show its own error. Delay the static links
+   without any motion, including when reduced motion is enabled. */
+#labRetry {
+    animation: wait-for-lab 3s step-end !important;
+}
+@keyframes wait-for-lab {
+    from {
+        visibility: hidden;
+    }
+}
+@media (max-width: 720px) {
+    #sound {
+        margin-right: 0;
+    }
+}
