@@ -5,7 +5,7 @@ const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { gzipSync } = require('node:zlib');
 
-// Browser-native ESM entries share one local, tree-shaken Three.js runtime.
+// The room renderers share one tree-shaken Three.js runtime.
 const root = path.resolve(__dirname, '..');
 const outdir = path.join(root, 'js', 'generated');
 
@@ -43,48 +43,37 @@ function packModels() {
 
 function buildGraphics() {
     packModels();
-    const { outputFiles } = esbuild.buildSync({
+    const options = {
         absWorkingDir: root,
-        // The small JS implementation avoids both WASM startup and a weaker
-        // script policy. Only these two locally built models need decoding.
+        // The JS decoder works with the strict script policy on the homepage.
         alias: {
             'meshopt-js': path.join(
                 path.dirname(require.resolve('meshoptimizer/decoder')),
                 'meshopt_decoder_reference.js'
             ),
         },
-        entryPoints: [
-            'graphics/studio.js',
-            'graphics/lab.js',
-            'graphics/bench.js',
-            'graphics/pilot-floor.js',
-        ],
         target: 'es2022',
         format: 'esm',
         bundle: true,
-        splitting: true,
-        chunkNames: 'shared-[hash]',
         minify: true,
         legalComments: 'linked',
         outdir,
         write: false,
+    };
+    const { outputFiles } = esbuild.buildSync({
+        ...options,
+        entryPoints: ['graphics/lab.js', 'graphics/bench.js', 'graphics/pilot-floor.js'],
+        splitting: true,
+        chunkNames: 'shared-[hash]',
     });
-    // Keep the lightweight visitor controls independent of WebGL and
-    // of the optional archived bench renderer.
-    {
-        const pilot = esbuild.buildSync({
-            absWorkingDir: root,
-            entryPoints: ['graphics/pilot.js'],
-            external: ['/js/generated/pilot-floor.js'],
-            target: 'es2022',
-            format: 'esm',
-            bundle: true,
-            minify: true,
-            outdir,
-            write: false,
-        });
-        outputFiles.push(...pilot.outputFiles);
-    }
+    // The homepage tablet and the visitor controls each fit in one request.
+    // Neither needs to wait for any of the room's shared chunks.
+    const standalone = esbuild.buildSync({
+        ...options,
+        entryPoints: ['graphics/studio.js', 'graphics/pilot.js'],
+        external: ['/js/generated/pilot-floor.js'],
+    });
+    outputFiles.push(...standalone.outputFiles);
     fs.mkdirSync(outdir, { recursive: true });
     for (const file of outputFiles) fs.writeFileSync(file.path, file.contents);
     const current = new Set(outputFiles.map(file => path.basename(file.path)));

@@ -155,6 +155,16 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     await page.goto('/');
     const model = page.locator('.flight.lit canvas');
     await expect(model).toBeVisible({ timeout: 20000 });
+    // A shared room import used to pull in over 690 kB for the opening shot.
+    const modules = await page.evaluate(() =>
+        performance
+            .getEntriesByType('resource')
+            .filter(file => file.name.includes('/js/generated/'))
+            .map(file => [new URL(file.name).pathname, file.decodedBodySize])
+    );
+    expect(modules.map(([url]) => assetPath(url))).toEqual(['/js/generated/studio.js']);
+    expect(modules[0][1]).toBeGreaterThan(0);
+    expect(modules[0][1]).toBeLessThan(30000);
     const downloads = await page.evaluate(() =>
         performance
             .getEntriesByType('resource')
@@ -258,6 +268,20 @@ test('the scroll narrative and lab link work when WebGL is unavailable', async (
     await expect(page.locator('#flight canvas')).toHaveCount(0);
     await scrollToChapter(page, '#science');
     await expect(page.locator('.stand-in')).toHaveCSS('opacity', '0');
+    await scrollToChapter(page, '.questions article:first-child');
+    const exposure = page.locator('.exposure').first();
+    const photo = exposure.locator('img');
+    await expect(photo).toHaveAttribute('src', /format-soft\.webp$/);
+    await expect.poll(() => photo.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(exposure).toHaveCSS('mask-image', 'none');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.questions article:first-child img')).toHaveAttribute(
+        'src',
+        /format-384\.webp$/
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(photo).toBeVisible();
+    await expect(exposure).not.toHaveCSS('mask-image', 'none');
     await scrollToChapter(page, '.lab-entry');
     const entry = page.getByRole('link', { name: 'Enter the lab' });
     await expect(entry).toHaveAttribute('href', '/research-lab');

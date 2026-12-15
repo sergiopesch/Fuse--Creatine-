@@ -23,6 +23,7 @@
     const water = document.createElement('canvas');
     water.className = 'surface';
     const campaign = select('#campaign');
+    const mist = select('#aroma');
     let espresso;
     let constrained = false,
         pressure = 0,
@@ -31,10 +32,31 @@
         'webglcontextlost',
         () => {
             espresso = null;
+            water.remove();
         },
         { once: true }
     );
     const pending = new Map();
+    function originalPhoto(image) {
+        image.classList.remove('feathered');
+        if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+        image.src = image.dataset.src;
+    }
+    function loadPhoto(image) {
+        // The moving exposures have their gradients baked into the alpha
+        // channel. Reuse the regular crema photo when WebGL needs its texture.
+        const soft =
+            image.dataset.motionSrc &&
+            !reduced &&
+            !navigator.connection?.saveData &&
+            (image.parentElement !== research.swirl || !espresso);
+        if (soft) {
+            image.classList.add('feathered');
+            image.addEventListener('error', () => originalPhoto(image), { once: true });
+            image.src = image.dataset.motionSrc;
+        } else originalPhoto(image);
+        image.decode().catch(() => {});
+    }
     // Native lazy loading may fetch the entire page on a fast connection.
     // Reserve image space in CSS, then request each file ahead of the reader.
     const photos = new IntersectionObserver(
@@ -44,17 +66,13 @@
                 photos.unobserve(target);
                 const image = pending.get(target);
                 pending.delete(target);
-                if (image.dataset.srcset) image.srcset = image.dataset.srcset;
                 if (image.dataset.fallback) {
                     image.addEventListener('error', () => (image.src = image.dataset.fallback), {
                         once: true,
                     });
                 }
                 image.decoding = 'async';
-                image.src = image.dataset.src;
-                // Start decoding before the plate becomes visible. A failed
-                // decode still leaves the image's normal fallback in control.
-                image.decode().catch(() => {});
+                loadPhoto(image);
             }
         },
         { rootMargin: '950px 0px' }
@@ -159,7 +177,7 @@
             return;
         requested = true;
         // Begin the tiny model transfer alongside the runtime. Fetch preloads
-        // are consumed by models.js, including on hosts that disable caching.
+        // are consumed by studio-model.js, including on hosts that disable caching.
         if (typeof DecompressionStream !== 'undefined') {
             const link = document.createElement('link');
             link.rel = 'preload';
@@ -252,6 +270,22 @@
         element.style.translate = opacity ? '0 ' + shift + 'px' : '';
         element.style.pointerEvents = opacity < 0.08 ? 'none' : '';
     }
+    // CSS backgrounds can defer AVIF decoding until the first nonzero
+    // opacity. Decode the upcoming image when its request already starts.
+    function reveal(phase, url) {
+        if (story.classList.contains(phase)) return;
+        story.classList.add(phase);
+        if (
+            !reduced &&
+            !navigator.connection?.saveData &&
+            campaign.currentSrc.endsWith('.avif') &&
+            CSS.supports('background', 'image-set(url(x) type("image/avif"))')
+        ) {
+            const image = new Image();
+            image.src = url;
+            image.decode().catch(() => {});
+        }
+    }
     function render(now) {
         if (remeasure) {
             remeasure = false;
@@ -265,10 +299,9 @@
         const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
         if (geometry.lastTop !== top) {
             geometry.lastTop = top;
-            if (first < Math.max(height, innerHeight) - 1 && !story.classList.contains('arriving'))
-                story.classList.add('arriving');
-            if (second < height * 1.48 && !story.classList.contains('diving'))
-                story.classList.add('diving');
+            if (first < Math.max(height, innerHeight) - 1)
+                reveal('arriving', '/assets/story/powder.avif');
+            if (second < height * 1.48) reveal('diving', '/assets/story/crema.avif');
             meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
             document.body.classList.toggle('away', top > height * 0.05);
             header.classList.toggle(
@@ -340,7 +373,7 @@
             waterFrame(scene, t, scene === 'swirl' ? (chapter - 1) / 2 : 1);
         if (ambient) lastAmbient = now;
         if (ambient && scene === 'cup' && !delta) {
-            if (vapour === undefined) vapour = createVapour(select('#aroma'));
+            if (vapour === undefined) vapour = createVapour(mist);
             vapour?.(t);
         }
         const background =
@@ -373,7 +406,6 @@
         const wave = Math.sin(sink * Math.PI);
         const handheld = phone.matches;
 
-        if (progress > 0 && !requested) enhance();
         // The lighting and liquid have a clock of their own. Once the
         // camera is settled they do not require a new DOM composition.
         if (
@@ -391,6 +423,7 @@
             const splash = light < 1;
             cup.style.visibility = splash ? '' : 'hidden';
             if (splash) {
+                mist.style.opacity = 1 - smooth(0.02, 0.32, progress);
                 cup.style.transform =
                     'scale(' +
                     (1 + 0.72 * turn) +
@@ -499,11 +532,14 @@
         dispersed = false;
         lastScene = null;
         if (reduced) {
+            // Restore square photographs when returning to the static articles.
+            for (const image of story.querySelectorAll('img.feathered')) loadPhoto(image);
             for (const node of [
                 intro,
                 formula,
                 copy,
                 cup,
+                mist,
                 flight,
                 liquid,
                 paper,
@@ -517,8 +553,10 @@
             water.remove();
             clearTimeout(idle);
             idle = 0;
-        } else if (document.readyState === 'complete') {
-            enhance();
+        } else {
+            // Give the priority campaign photo a head start. The lighter
+            // renderer no longer needs to wait for window.load.
+            requestAnimationFrame(enhance);
             if (renderer?.hardware) loadWater();
         }
         measure();
@@ -578,7 +616,13 @@
         let index = stops.findLastIndex(el => el.getBoundingClientRect().top <= innerHeight * 0.5);
         if (index >= 3 && index < 6) {
             if (still) previousArticle = index;
-            else if (stops[3].offsetTop === stops[5].offsetTop) index = previousArticle;
+            else {
+                // On tall phones the next still article may already be above
+                // mid-screen. Keep the one we pinned until the reader moves.
+                const sameRow = stops[3].offsetTop === stops[5].offsetTop;
+                const pinned = Math.abs(stops[previousArticle].getBoundingClientRect().top) < 1;
+                if (sameRow || pinned) index = previousArticle;
+            }
         }
         const subject = stops[index] || stops[0];
         const top = subject.getBoundingClientRect().top;
@@ -621,14 +665,6 @@
         link.addEventListener('focus', warmLab, { once: true });
         link.addEventListener('pointerenter', warmLab, { once: true });
     }
-    // Keep the initial paint independent from the Three.js dependency graph.
-    window.addEventListener(
-        'load',
-        () => {
-            requestAnimationFrame(enhance);
-        },
-        { once: true }
-    );
 })();
 
 // A soft stamp can be reused for every strand of steam. Generate it once
@@ -645,8 +681,10 @@ function createVapour(canvas) {
     mist.addColorStop(1, '#efae7700');
     brush.fillStyle = mist;
     brush.fillRect(0, 0, 64, 64);
+    // Leave the empty left quarter out of the transparent surface.
+    ctx.translate(-180, 0);
     return t => {
-        ctx.clearRect(0, 0, 720, 480);
+        ctx.clearRect(180, 0, 540, 480);
         for (let i = 0; i < 4; i++) {
             for (let j = 0; j < 16; j++) {
                 const f = (j / 16 + t * 0.12 + i * 0.09) % 1;

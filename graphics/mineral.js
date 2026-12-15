@@ -1,8 +1,6 @@
-import * as THREE from 'three';
-
 // Tileable pressed-powder microrelief. Bake once locally, then use GPU mipmaps
 // so a distant block reads as matte ivory, without sparkling as it rotates.
-function grainTexture(side) {
+export function uploadRelief(gl, side) {
     const height = new Float32Array(side * side);
     const pixels = new Uint8Array(side * side * 4);
     // Keep the two hot texel loops in integer arithmetic until the sample
@@ -53,25 +51,25 @@ function grainTexture(side) {
             pixels[4 * i + 3] = g8 * g8 * g2 * 255;
         }
     }
-    const texture = new THREE.DataTexture(pixels, side, side);
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.generateMipmaps = true;
-    texture.needsUpdate = true;
-    return texture;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
 }
 
-const vertexShader = `
+export const tabletVertex = `
+    layout(location = 1) in vec3 normal;
+    uniform mat3 turn;
     uniform vec3 origin;
-    varying vec3 surface;
-    varying vec3 face;
+    out vec3 surface;
+    out vec3 face;
     void main() {
-        // The vermilion inlay is a separate mesh with a translated origin.
-        // Sample the same liquid front as the tablet beneath it.
+        // The inlay has a translated origin. Apply it in local space so the
+        // stripe and tablet share both the same rotation and wetting front.
         surface = position + origin;
         face = normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        gl_Position = project(turn * surface);
     }
 `;
 
@@ -86,22 +84,23 @@ export const wettingFront = `
     }
 `;
 
-const fragmentShader = `
+export const tabletFragment = `
     uniform sampler2D mineral;
     uniform mat3 turn;
     uniform vec3 lamp, edge, gold, fill, specular;
     uniform float dissolution;
-    varying vec3 surface;
-    varying vec3 face;
+    uniform int material;
+    in vec3 surface;
+    in vec3 face;
     ${wettingFront}
 
     // Three planar projections keep consistent grain across the bevel and stamp.
     vec4 sampleFace(vec2 coord) {
-        vec4 s = texture2D(mineral, coord, -.45);
+        vec4 s = texture(mineral, coord, -.45);
         #ifdef COMPACT
         return vec4((s.rg - .502) * 1.55, s.ba);
         #else
-        vec4 pores = texture2D(mineral, coord * .46 + .24, -.28);
+        vec4 pores = texture(mineral, coord * .46 + .24, -.28);
         return vec4((s.rg - .502) * 1.65 + (pores.rg - .502) * .64,
             s.b + (pores.b - .70) * .63, s.a);
         #endif
@@ -113,7 +112,7 @@ const fragmentShader = `
             // Capillary action darkens the powder ahead of the dissolving edge.
             // Small cavities flood earlier, leaving a ragged boundary.
             vec2 uv=surface.xy+surface.z*vec2(.56,.39);
-            float scatter=texture2D(mineral,uv*.07).a+texture2D(mineral,uv*.39).a;
+            float scatter=texture(mineral,uv*.07).a+texture(mineral,uv*.39).a;
             float age=contactAge(surface,dissolution);
             if (age+scatter*.22 > 0.) discard;
             float front=age+.17+.087*scatter;
@@ -125,9 +124,9 @@ const fragmentShader = `
         vec3 base = vec3(.86, .737, .58);
         float metallicGlint = 0.;
         float ao = 1.;
-        #ifdef STRIPE
+        if (material == 2) {
             base = vec3(.88,.028,.004);
-        #else
+        } else {
             vec3 w = unitNormal * unitNormal;
             w = w*w*w;
             w /= w.x + w.y + w.z;
@@ -154,14 +153,13 @@ const fragmentShader = `
                 base *= clamp(1. + (flecks.x - .70) * 2.56 + (fine.b - .70) * 1.26, .28, 1.48);
             #endif
             metallicGlint = flecks.y * flecks.y;
-            #ifdef STAMP
+            if (material == 1) {
                 // The die recess is 0.034 model units deep. The bottom and
                 // inner walls receive less fill than the top of the bevel.
                 ao = mix(.28, 1., smoothstep(.414, .45, surface.z));
                 base *= vec3(.74,.64,.49);
-            #endif
-        #endif
-
+            }
+        }
 
         vec3 diffuse = fill * (.87 + .33 * N.y)
             + vec3(1.12,1.055,.96) * max(0., dot(N,lamp) * .85 + .15)
@@ -185,62 +183,27 @@ const fragmentShader = `
         // A soft shoulder preserves the surface detail on the lit upper edge.
         vec3 over = max(colour - .68, vec3(0.));
         colour = min(colour,vec3(.68)) + .32 * (vec3(1.) - exp(-over/.32));
-        gl_FragColor = vec4(colour, 1.);
-        #include <colorspace_fragment>
+        // Map scene-linear lighting into the sRGB drawing buffer.
+        vec3 encoded = mix(1.055 * pow(colour,vec3(1./2.4)) - 0.055, colour * 12.92,
+                           lessThanEqual(colour,vec3(.0031308)));
+        pixel = vec4(encoded, 1.);
     }
 `;
 
-export function finishBlock(root, compact) {
-    const turn = new THREE.Matrix3();
-    const lighting = {
-        lamp: { value: new THREE.Vector3() },
-        edge: { value: new THREE.Vector3() },
-        gold: { value: new THREE.Vector3() },
-        fill: { value: new THREE.Vector3() },
-        specular: { value: new THREE.Vector3() },
-    };
-    const dissolution = { value: 0 };
-    const mineral = grainTexture(compact ? 256 : 512);
-    root.traverse(mesh => {
-        if (!mesh.isMesh) return;
-        const name = mesh.material.name;
-        const defines =
-            name === 'Recess' ? { STAMP: 1 } : name === 'Vermilion' ? { STRIPE: 1 } : {};
-        if (compact) defines.COMPACT = 1;
-        mesh.material.dispose();
-        mesh.material = new THREE.ShaderMaterial({
-            name,
-            defines,
-            vertexShader,
-            fragmentShader,
-            uniforms: {
-                mineral: { value: mineral },
-                origin: { value: mesh.position },
-                ...lighting,
-                dissolution,
-                turn: { value: turn },
-            },
-        });
-    });
-    let last;
-    return (light, amount) => {
-        root.updateMatrix();
-        turn.setFromMatrix4(root.matrix);
-        if (last !== light) {
-            last = light;
-            const { lamp, edge, gold, fill, specular } = lighting;
-            lamp.value
-                .set(-0.58 + 1.4 * light, 0.93 - 0.14 * light, 0.61 - 0.19 * light)
-                .normalize();
-            edge.value
-                .set(0.92 - 1.9 * light, 0.52 + 0.08 * light, -0.24 - 0.08 * light)
-                .normalize();
-            gold.value.set(1, 0.17 + 0.49 * light, 0.053 + 0.287 * light);
-            fill.value.set(0.28 + 0.03 * light, 0.119 + 0.099 * light, 0.091 + 0.047 * light);
-            specular.value.copy(lamp.value);
-            specular.value.z += 1;
-            specular.value.normalize();
-        }
-        dissolution.value = amount;
-    };
+export function lightBlock(gl, u, light) {
+    const x = -0.58 + 1.4 * light,
+        y = 0.93 - 0.14 * light,
+        z = 0.61 - 0.19 * light;
+    const length = Math.hypot(x, y, z);
+    gl.uniform3f(u.lamp, x / length, y / length, z / length);
+    // The half-vector between the strip light and the camera.
+    const h = Math.hypot(x, y, z + length);
+    gl.uniform3f(u.specular, x / h, y / h, (z + length) / h);
+    const r = 0.92 - 1.9 * light,
+        g = 0.52 + 0.08 * light,
+        b = -0.24 - 0.08 * light;
+    const e = Math.hypot(r, g, b);
+    gl.uniform3f(u.edge, r / e, g / e, b / e);
+    gl.uniform3f(u.gold, 1, 0.17 + 0.49 * light, 0.053 + 0.287 * light);
+    gl.uniform3f(u.fill, 0.28 + 0.03 * light, 0.119 + 0.099 * light, 0.091 + 0.047 * light);
 }

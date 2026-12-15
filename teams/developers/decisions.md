@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Load only the graphics the opening shot uses
+
+Keep the homepage tablet, particles and droplets in one WebGL 2 module. Validate the compact model reader against the room’s Three.js loader for both source formats. Keep the CSS illustration until the first frame is ready. Generate the soft edges of the rotating photographs offline, preserving each original colour stream. The static articles and live swirl reuse the original photos. Keep CSS masks as a fallback.
+
 ## 2026-12-15 | Keep scrolling independent of room setup
 
 Use one native scroll sample for the block, text and exposure changes. Keep the product drawing buffer stable during zooms. When frames repeatedly run long, fade the secondary coffee surface and reduce the pixel budget while preserving the 3D block. Transform the cached studio image around the pendant on the homepage and defer the full scene to the lab route. Exercise rapid reversals and check the network for unexpected room assets in the browser suite.

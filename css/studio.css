@@ -238,6 +238,9 @@ h1 span,
 .moving :is(.cup, .powder, .liquid, .exposure, .room, .flight) {
     will-change: transform;
 }
+.moving :is(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
+    will-change: transform, opacity;
+}
 .moving .cinema {
     position: sticky;
     top: 0;
@@ -291,6 +294,8 @@ h1 span,
         linear-gradient(transparent 74%, #14000091);
 }
 #aroma {
+    left: 25%;
+    width: 75%;
     z-index: 1;
 }
 .bean {
@@ -374,7 +379,6 @@ h1 span,
     height: 14%;
     background: radial-gradient(ellipse at center, #49240493, transparent 69%);
     rotate: 9deg;
-    filter: blur(0.5vw);
     opacity: 0;
 }
 .powder,
@@ -684,9 +688,8 @@ footer .legal {
     }
     .formula {
         padding: 1em;
-        background: #ffebd9cf;
+        background: #ffebd9f2;
         border-radius: 1.2em;
-        backdrop-filter: blur(20px);
     }
     .concept h2 {
         font-size: 7.2vw;
@@ -1148,6 +1151,9 @@ h1 span,
         linear-gradient(90deg, transparent, #000 25%, #000 87%, transparent),
         linear-gradient(transparent, #000 17%, #000 84%, transparent);
     mask-composite: intersect;
+}
+.exposure:has(.feathered):not(:has(.surface)) {
+    mask-image: none;
 }
 .exposure img,
 .room img {

@@ -56,9 +56,9 @@ for (const name of publicCode) {
     });
     fs.writeFileSync(file, code);
 }
-// The two pages share the GPU runtime, rig, type, and imagery. A versioned
-// tree keeps relative module imports and glTF portrait URLs intact. Leave the
-// unversioned files available to other pages with their existing cache policy.
+// The two pages share type, models and imagery. A versioned tree keeps
+// relative module imports and glTF portrait URLs intact. Leave unversioned
+// files available to other pages with their existing cache policy.
 const generated = fs.readdirSync(path.join(output, 'js/generated'));
 const code = [
     ...publicCode.map(name => path.extname(name).slice(1) + '/' + name),
