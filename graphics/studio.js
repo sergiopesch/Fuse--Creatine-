@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadBlock } from './models.js';
-import { finishBlock } from './mineral.js';
+import { finishBlock, wettingFront } from './mineral.js';
 
 // Seed grains throughout the rounded tablet. Each grain stays in tablet space
 // until the liquid front in mineral.js reaches it, then follows a curling wake.
@@ -33,8 +33,9 @@ function crystals() {
         seeds[j] = random();
         seeds[j + 1] = random();
         seeds[j + 2] = random();
-        // First possible nonzero opacity, from age = -.015 in the shader.
-        const release = (1.035 + 0.32 * y + 0.06 * x - 0.28 * seeds[j + 2]) / 1.5;
+        // First possible opacity, allowing .106 for all three waves of
+        // contactAge() and .015 for the leading edge of the grain.
+        const release = (1.05 - 0.106 - 0.015 + 0.32 * y + 0.06 * x - 0.28 * seeds[j + 2]) / 1.56;
         bins[i] = seeds[j] < 0.068 ? 0 : Math.floor(release * ends.length);
         ends[bins[i]]++;
     }
@@ -67,43 +68,54 @@ function crystals() {
             attribute vec3 seed;
             uniform mat3 spin;
             uniform float travel,dissolution,resolution,clock;
-            varying float alpha;
+            varying float alpha, defocus;
             varying vec3 tone;
+            ${wettingFront}
             void main() {
                 vec3 p=spin*position;
-                float age=1.5*dissolution-.55-(.50+.32*position.y+.06*position.x)+.28*seed.z;
-                float t=max(0.,age);
-                float a=seed.x*6.28318+.42*sin(clock*1.6+seed.y*5.)*t;
-                float weight=pow(seed.y,4.);
-                // Turbulence carries fine crystals upwards while larger pieces settle.
-                float push=sqrt(t)*(.22+seed.z);
-                p+=vec3(cos(a),.67*sin(a),seed.z-.38)*push;
-                p.x+=t*(.48+sin(4.*p.y+3.*t));
-                p.y+=t*(.82-1.78*weight+cos(3.4*p.x+6.*t)*.45);
-                p.z+=t*(seed.y-.25);
-                alpha=smoothstep(-.015,.038,age)*(1.-smoothstep(.32,.78,t));
-                tone=mix(vec3(1.,.56,.21),vec3(1.,.988,.921),seed.z);
-                // A separate small fraction of loose dust catches light in the dry shot.
-                if(seed.x<.068 && dissolution<.44){
-                    float f=travel*2.2+seed.z*6.28318+clock*(.07+.2*weight);
-                    p=vec3(cos(f),sin(f),seed.y-.18)*(1.045+seed.y*.73);
-                    p.z+=.18*sin(9.*seed.z);
-                    alpha=(.27+.6*seed.z)*smoothstep(.02,.41,travel)*(1.-smoothstep(.19,.44,dissolution));
+                float weight=seed.y*seed.y;
+                weight*=weight;
+                if(seed.x<.068){
+                    // Loose powder travels on the draught around the bevels.
+                    // An asymmetric plume catches the backlight during the turn.
+                    float f=travel*(1.5+1.8*seed.y)+seed.z*6.28318+clock*(.07+.2*weight);
+                    float drift=sin(f*3.+4.*seed.y);
+                    p.xy=vec2(cos(f),sin(f))*(1.03+.51*seed.y+.16*drift);
+                    p.z=(seed.x-.034)*38.+.18*drift;
+                    alpha=(.37+.6*seed.z)*smoothstep(.02,.41,travel)*(1.-smoothstep(.19,.44,dissolution));
+                    tone=mix(vec3(1.,.8,.48),vec3(1.,.99,.95),seed.z);
+                }else{
+                    float age=contactAge(position,dissolution)+.28*seed.z;
+                    float t=max(0.,age);
+                    float a=seed.x*6.28318+.42*sin(clock*1.6+seed.y*5.)*t;
+                    float push=sqrt(t)*(.22+.92*seed.z);
+                    p+=vec3(cos(a),.67*sin(a),seed.z-.38)*push;
+                    // Two eddies carry the fines upwards while heavier pieces
+                    // trail the falling block. Scrubbing rewinds the same wake.
+                    float swirl=.4*sin(4.*p.y+3.*t)+.76*sin(2.*p.x-4.*t);
+                    p.x+=t*(.69+swirl);
+                    p.y+=t*(1.05-1.87*weight+cos(3.4*p.x+6.*t)*.6);
+                    p.z+=t*(seed.y-.25);
+                    alpha=smoothstep(-.015,.038,age)*(1.-smoothstep(.32,.78,t));
+                    tone=mix(vec3(1.,.57,.22),vec3(1.,.992,.952),seed.z);
+                    tone*=mix(vec3(1.),vec3(.91,.47,.16),smoothstep(.06,.6,t));
                 }
-                alpha*=1.-smoothstep(1.33,1.68,max(abs(p.x),abs(p.y)));
-                alpha*=1.-smoothstep(.82,1.,dissolution);
-                gl_PointSize=max(1.,resolution*(.0016+.012*weight*weight));
                 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+                vec2 clip=abs(gl_Position.xy/gl_Position.w);
+                alpha*=1.-smoothstep(.78,.985,max(clip.x,clip.y));
+                alpha*=1.-smoothstep(.82,1.,dissolution);
+                defocus=smoothstep(.66,1.45,abs(p.z-.24));
+                gl_PointSize=max(1.,resolution*(.0018+.012*weight*weight+.009*defocus));
                 if(alpha<.003) gl_Position=vec4(3.,3.,3.,1.);
             }
         `,
         fragmentShader: `
-            varying float alpha;
+            varying float alpha, defocus;
             varying vec3 tone;
             void main(){
                 vec2 uv=gl_PointCoord*2.-1.;
                 float d=length(uv);
-                float edge=1.-smoothstep(.44,1.,d);
+                float edge=(1.-smoothstep(.44-.36*defocus,1.,d))*(1.-.78*defocus);
                 gl_FragColor=vec4(tone*(.89-.33*uv.y-.10*uv.x),alpha*edge);
             }
         `,
@@ -136,23 +148,40 @@ function droplets() {
         },
         vertexShader: `
             uniform float travel,sink,resolution,clock;
-            varying float opacity, depth;
+            varying float opacity, focus;
             void main() {
-                depth=position.y;
-                float angle=6.28318*position.x+travel*(depth-.48)*5.+sink*2.+clock*(.06+depth*.21);
-                float r=1.05+.54*position.z;
-                vec3 p=vec3(cos(angle)*r,sin(angle)*r,(depth-.5)*3.35);
-                p.y+=(.54+depth)*sink-2.2*travel*(1.-sink);
-                p.x+=.15*depth*sin(6.*travel);
-                p.xy+=vec2(.19,.03)*(depth-.5);
+                float depth=position.y;
+                float a=position.x*6.28318;
+                vec3 p;
+                if(travel<.42){
+                    float angle=a+travel*(depth-.48)*5.+clock*(.06+depth*.21);
+                    float r=1.11+.48*position.z;
+                    p=vec3(cos(angle)*r,sin(angle)*r,(depth-.5)*3.);
+                    p.y-=2.2*travel;
+                    p.x+=.15*depth*sin(6.*travel);
+                    opacity=1.-smoothstep(.07,.42,travel);
+                }else{
+                    // Air dragged under by the leading corner separates and
+                    // climbs past the edges. Large bubbles accelerate first.
+                    float age=clamp((sink-.23-.31*position.z)*1.7,0.,1.);
+                    float rise=age*(.59+age*(1.77+depth));
+                    float side=sin(a);
+                    float start=fract(17.3*position.x+.7*position.z);
+                    p=vec3(sign(side)*(.65+.51*abs(side)+.35*age),
+                           -1.22+.67*start+.26*depth+rise,(depth-.5)*2.54);
+                    p.x+=.15*age*sin(clock*1.3+9.*age+a*1.8);
+                    opacity=smoothstep(.0,.16,age)*(1.-smoothstep(.72,1.,sink));
+                }
                 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-                gl_PointSize=max(2.,resolution*(.003+.05*pow(depth,5.))*(.31+.79*position.x));
-                opacity=1.-smoothstep(1.43,1.67,max(abs(p.x),abs(p.y)));
-                opacity*=1.-smoothstep(.07,.42,travel)+smoothstep(.23,.57,sink)*(1.-smoothstep(.72,1.,sink));
+                vec2 clip=abs(gl_Position.xy/gl_Position.w);
+                opacity*=1.-smoothstep(.8,.95,max(clip.x,clip.y));
+                focus=1.-smoothstep(.62,1.6,abs(p.z-.15));
+                float size=fract(.7*depth+2.4*position.x+13.*position.z);
+                gl_PointSize=max(2.,resolution*(.005+.049*pow(depth,5.))*(.4+.71*size));
             }
         `,
         fragmentShader: `
-            varying float opacity, depth;
+            varying float opacity, focus;
             void main(){
                 vec2 p=2.*gl_PointCoord-1.;
                 float r=length(p);
@@ -163,8 +192,9 @@ function droplets() {
                 float glint=pow(max(0.,dot(n,sun)),17.)+pow(max(0.,dot(n,vec3(-.84,.21,.5))),44.);
                 float caustic=smoothstep(.42,.91,dot(n,vec3(-.4,.87,.2)));
                 vec3 coffee=vec3(.15,.023,.003)+vec3(.95,.375,.057)*(caustic+.65*edge);
-                coffee+=vec3(2.,1.78,1.5)*glint;
-                gl_FragColor=vec4(coffee,opacity*(.75+.25*edge)*(1.-smoothstep(.79,1.,r)));
+                coffee+=vec3(2.,1.78,1.5)*glint*(.55+.45*focus);
+                float rim=1.-smoothstep(.15+.66*focus,1.,r);
+                gl_FragColor=vec4(coffee,opacity*(.29+.46*focus+.25*edge)*rim);
             }
         `,
     });
@@ -183,8 +213,12 @@ export async function createStudio(mount, onFailure) {
     });
     if (!context) throw new Error('WebGL 2 unavailable');
     const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias });
-    const camera = new THREE.OrthographicCamera(-1.7, 1.7, 1.7, -1.7, 0.1, 20);
-    camera.position.z = 6;
+    // Preserve the width of the stage at the tablet's centre. A macro lens
+    // now separates the near and far edges as the block turns towards us.
+    const distance = 7.4;
+    const fov = THREE.MathUtils.radToDeg(2 * Math.atan(1.7 / distance));
+    const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 20);
+    camera.position.z = distance;
     const scene = new THREE.Scene();
     const file = await loadBlock().catch(error => {
         renderer.dispose();
@@ -256,28 +290,33 @@ export async function createStudio(mount, onFailure) {
         lastTurn = turn;
         lastSink = sink;
         const spin = Math.sin(turn * Math.PI);
+        const bank = Math.sin(turn * Math.PI * 2);
+        const plunge = Math.sin(sink * Math.PI);
+        // Limit pointer and wheel tilt at the bank's apex so the engraved
+        // face stays readable even with the cursor at a screen corner.
+        const lean = 1 - 0.5 * spin;
         block.rotation.set(
-            -0.34 +
-                0.61 * turn +
-                0.42 * spin -
-                0.56 * sink +
-                aimY * 0.23 +
-                0.065 * Math.sin(time * 1.18) +
-                velocity * 0.09,
-            -0.46 +
-                0.85 * turn +
-                0.31 * spin -
-                1.24 * sink +
-                aimX * 0.32 +
-                0.108 * Math.sin(time * 0.86) -
-                velocity * 0.14,
-            0.29 - 0.51 * turn - 0.14 * spin + 0.9 * sink + 0.06 * Math.sin(time * 0.94),
+            -0.3 +
+                0.59 * turn +
+                0.49 * spin -
+                0.64 * sink +
+                0.17 * plunge +
+                lean * (aimY * 0.23 + velocity * 0.09) +
+                0.065 * Math.sin(time * 1.18),
+            -0.39 +
+                0.78 * turn -
+                0.43 * bank -
+                1.27 * sink +
+                0.21 * plunge +
+                lean * (aimX * 0.32 - velocity * 0.14) +
+                0.108 * Math.sin(time * 0.86),
+            0.27 - 0.49 * turn + 0.19 * bank + 1.08 * sink + 0.05 * Math.sin(time * 0.94),
             'ZXY'
         );
         light(turn, dissolve);
         // Once the dissolution front exceeds the upper corner, every tablet
         // fragment would be discarded. The last crystals still travel on.
-        block.visible = dissolve < 0.96;
+        block.visible = dissolve < 0.985;
         dust.visible = turn > 0.02 && dissolve < 1;
         if (dust.visible) select(dissolve);
         beads.visible = turn < 0.42 || (sink > 0.23 && sink < 1);

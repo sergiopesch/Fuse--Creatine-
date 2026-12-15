@@ -469,7 +469,9 @@ export function createLens(renderer) {
                 halfGate / Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
             // Keep the aisle and the next instrument in focus when walking.
             // A deeper focal range also skips the bokeh kernel on most pixels.
-            const aperture = focal / (walking ? 8 : (shot?.stop ?? 1.65));
+            // On the working floor the operator and the controls often sit
+            // on different planes. Reserve the shallow stop for directed shots.
+            const aperture = focal / (walking ? 8 : shot ? (shot.stop ?? 1.65) : 4);
             const focus = distance + (shot?.focus ?? -0.06);
             uniforms.lens.value.set(
                 Math.min(0.03, (aperture * focal * distance) / (0.048 * (distance - focal))),

@@ -68,20 +68,33 @@ async function render(browser) {
     for (const view of views) {
         const { width, height, suffix } = view;
         await page.setViewportSize({ width, height });
-        for (const id of [null, ...stations.map(s => s.id)]) {
-            const name = (id || 'home') + suffix + '.avif';
-            const pins = await page.evaluate(async station => {
-                window.shift.station = station;
-                window.room.go(station);
-                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-                const canvas = document.querySelector('canvas');
-                if (
-                    canvas.width !== innerWidth * devicePixelRatio ||
-                    canvas.height !== innerHeight * devicePixelRatio
-                )
-                    throw new Error('Renderer did not reach the capture resolution');
-                return window.pins;
-            }, id);
+        const setups = [
+            { id: null },
+            ...stations.map(({ id }) => ({ id })),
+            ...stations.map(({ id, owner }) => ({ id, owner })),
+        ];
+        for (const { id, owner } of setups) {
+            const name = (owner?.toLowerCase() || id || 'home') + suffix + '.avif';
+            const pins = await page.evaluate(
+                async ({ station, owner }) => {
+                    window.shift.station = station;
+                    window.shift.call = owner ? 'ask' + owner : null;
+                    window.shift.talking = owner?.toLowerCase() ?? null;
+                    window.room.go(station);
+                    if (owner) window.room.answer();
+                    await new Promise(done =>
+                        requestAnimationFrame(() => requestAnimationFrame(done))
+                    );
+                    const canvas = document.querySelector('canvas');
+                    if (
+                        canvas.width !== innerWidth * devicePixelRatio ||
+                        canvas.height !== innerHeight * devicePixelRatio
+                    )
+                        throw new Error('Renderer did not reach the capture resolution');
+                    return window.pins;
+                },
+                { station: id, owner }
+            );
             if (!id) console.log(name, 'normalised pin positions', JSON.stringify(pins));
             const image = await encode(await page.screenshot(), view);
             images.set(name, image);

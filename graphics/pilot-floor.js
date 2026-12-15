@@ -158,6 +158,7 @@ export async function mountFloor(canvas, options) {
         frame = 0,
         last = 0,
         time = 0;
+    let conversation = false;
     let state = options.state,
         free = false,
         paused = false,
@@ -174,6 +175,10 @@ export async function mountFloor(canvas, options) {
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return;
+        if (conversation && !state.call?.startsWith('ask')) {
+            conversation = false;
+            nav.go(state.station, motion.matches);
+        }
         const manual = keys.size || taps.size || stickX || stickZ;
         const moving = manual || nav.moving() || drag;
         const delta = last ? max(0, (now - last) * 0.001) : 0;
@@ -269,6 +274,7 @@ export async function mountFloor(canvas, options) {
     }
     function takeControl() {
         if (!free) {
+            conversation = false;
             free = true;
             nav.steer(0, 0);
             options.free?.();
@@ -382,7 +388,14 @@ export async function mountFloor(canvas, options) {
     draw(performance.now());
     return {
         move,
+        answer() {
+            if (free || !state.station || conversation) return;
+            conversation = true;
+            nav.go(state.station, motion.matches, true);
+            queue();
+        },
         go(id) {
+            conversation = false;
             release();
             free = false;
             nav.go(id, motion.matches);

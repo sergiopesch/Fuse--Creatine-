@@ -8,16 +8,29 @@ Cold-load `/research-lab`. Check that you can adjust a setting before the team a
 
 Use **Auto-run** and inspect the drop in both views. The jaws release about 447 ms into Mixing. Contact follows at 625 ms, after a simulated 156 mm fall. The close-up uses the ballistic path until contact, then samples the Rust wave and buoyancy solver. Check zero rpm separately from the stirred sample. Only the enlarged instrument should draw while it fills the screen. Compare with the [model notes](pilot-science.md) when changing timing or the mass display.
 
+## Fit the fictional crew
+
+The same six fictional portraits provide the notebook photos, caption avatars, facial textures, hair colours and neck shading. The original meshes projected these images onto similar heads. The new Blender export builds a separate jaw, brow, cheek and nose from each portrait. The eyes and mouth are open loops with separate surfaces. A blink brings the two eyelid edges together and an open jaw exposes a recessed mouth. Hair roots are fitted to the head by ray casting during export.
+
+- [MediaPipe Face Mesh](https://github.com/google-ai-edge/mediapipe/blob/v0.10.21/docs/solutions/face_mesh.md) describes the weak-perspective landmarks and the attention model. Run this once on each source portrait. Use the two iris centres for the local horizontal axis and scale. Roll and pitch belong to the actor controller. The depth of a profile from one image is an estimate. The back of the skull, ears and hair volume are modelled in Blender.
+- The [MediaPipe tessellation](https://github.com/google-ai-edge/mediapipe/blob/v0.10.21/mediapipe/python/solutions/face_mesh_connections.py) supplies 852 triangles. The outer 36 vertices form the join with the cranium. Keep [the modified topology notice and Apache licence](../assets/vendor/mediapipe-LICENSE.txt) with the exported models.
+- The [glTF morph target specification](https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/Specification.adoc#morph-targets-overview) and [Three.js face example](https://github.com/mrdoob/three.js/blob/r187/examples/webgl_morphtargets_face.html) describe how expression weights compose. Preserve the seven target names and order in [the regression test](../tests/pilot-portraits.test.js). The [Three.js shader](https://github.com/mrdoob/three.js/blob/r187/src/renderers/shaders/ShaderChunk/morphtarget_vertex.glsl.js) adds weighted offsets to the neutral surface. Check the most open vowel, a blink and a gaze change together.
+- [Crew lighting](../graphics/lab-portrait.js) softens the portrait shadows and rolls off strong light from the coffee bar. The temple uses filtered colour from the same portrait to limit stretching in profile. Both the software and full room apply it. This approximates the appearance of skin under the lab lights.
+
+Only refit when replacing a fictional 412 × 412 portrait. Use a separate Python 3.12 environment with `mediapipe==0.10.21`. Run `python graphics/blender/fit_portraits.py` and inspect the source crop, neck and hair swatches before [rebuilding with Blender](../README.md#regenerating-the-models). The browser never loads MediaPipe, uses a webcam or processes a visitor image.
+
+At each numbered station select **Ask**. Check both eyes above the dashboard and below the caption on a phone. The camera should clear the central glass, the conversation should finish at the instrument and walking should interrupt the move. Repeat with reduced motion and with Data Saver. Keep the live controls and batch clock available while a reply is playing.
+
 ## Regenerate the station views
 
-The opening image and each of the six empty stations come from the real floor, with separate portrait and landscape cameras. Run the commands below from the repository root with Chromium installed for Playwright. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if using a system binary.
+The opening view, the six workstations and six conversations come from the same simulated floor with separate portrait and landscape cameras. Run the commands below from the repository root with Chromium installed for Playwright. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if using a system binary.
 
 ```sh
 npm run graphics
 node scripts/pilot-stills.cjs
 ```
 
-The [capture script](../scripts/pilot-stills.cjs) runs the full lighting path in an isolated local page and encodes 14 AVIFs. Verify the normalised home coordinates against [the pin placement](../graphics/pilot-markers.js) after changing the camera or equipment. The fallback uses one crop at a time. Select **Lab book → Room graphics** to switch renderers mid-batch. Data Saver and browsers without WebGL 2 use the matched stills without downloading the 3D cast. Only the live instrument inset represents the batch on a static background.
+The [capture script](../scripts/pilot-stills.cjs) runs the full lighting path in an isolated local page and encodes 26 AVIFs. Verify the normalised home coordinates against [the pin placement](../graphics/pilot-markers.js) after changing the camera or equipment. The fallback uses one crop at a time. Select **Lab book → Room graphics** to switch renderers mid-batch. Data Saver and browsers without WebGL 2 use the matched stills without downloading the 3D cast. Only the live instrument inset represents the batch on a static background.
 
 The original scripted shot sequence is available under `?view=bench`. Its directed room is at `?view=archive`.
 

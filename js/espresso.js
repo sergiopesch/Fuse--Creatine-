@@ -8,6 +8,7 @@
         precision highp float;
         uniform vec4 crop;          // top left and visible fraction of the source
         uniform vec3 motion;        // seconds, scroll position, signed momentum
+        uniform vec2 screen, tablet;
         uniform int scene;
         uniform float pixels;
         uniform bool spray;
@@ -91,6 +92,28 @@
                 z=mass*(.042*swell.x+.023*chop.y+.04*kick);
                 slope=mass*dot(chop,vec3(.125,.073,.036));
                 crest=mass*swell.z;
+
+                // Convert the actual tablet position back through the push-in
+                // on the liquid layer. The wake follows a reversed scroll too.
+                float impact=smoothstep(.29,.52,scroll)*(1.-smoothstep(.64,.94,scroll));
+                vec2 pivot=vec2(.7,.5);
+                float zoom=1.2-.2*smoothstep(.03,.99,scroll);
+                vec2 source=pivot+(tablet-pivot)/zoom;
+                vec2 aspect=screen/min(screen.x,screen.y);
+                vec2 offset=(grid-source)*aspect;
+                offset.y=(offset.y-.085)*1.28;
+                offset.x+=.13*offset.y;
+                // A pressure wave travels away from the leading edge. The
+                // trough darkens the liquid and the crest bends the key light.
+                float r=max(.004,length(offset));
+                float front=r-.105-.67*(scroll-.31);
+                float pulse=impact*(1.-smoothstep(.055,.275,abs(front)));
+                float ring=front*32.+.62*sin(t*1.4+offset.x*18.+offset.y*7.);
+                float ridge=pulse*cos(ring);
+                p+=crop.zw/aspect*(offset/r)*(.014*pulse*sin(ring));
+                z+=.035*ridge;
+                slope+=.23*ridge;
+                crest+=.65*ridge;
             }else{
                 vec2 q=uv-axis;
                 float r=length(q);
@@ -201,7 +224,16 @@
         }
         gl.useProgram(program);
         const u = {};
-        for (const name of ['scene', 'crop', 'motion', 'pixels', 'shade', 'screen', 'spray']) {
+        for (const name of [
+            'scene',
+            'crop',
+            'motion',
+            'pixels',
+            'shade',
+            'screen',
+            'spray',
+            'tablet',
+        ]) {
             u[name] = gl.getUniformLocation(program, name);
         }
         const indices = gl.createBuffer();
@@ -262,7 +294,7 @@
             textures.clear();
         }
         canvas.addEventListener('webglcontextlost', dispose, { once: true });
-        function paint(scene, seconds, position, velocity) {
+        function paint(scene, seconds, position, velocity, tablet) {
             if (disposed) return false;
             if (current !== scene) {
                 current = scene;
@@ -270,6 +302,10 @@
                 resized = true;
             }
             const { img, map } = texture(scene);
+            // Decode the next exposure during the turn, while the current
+            // splash is already fading. A first visit at rest still loads
+            // only the opening image.
+            if (scene === 'cup' && position > 0.5) texture('liquid');
             if (!map) return false;
             if (resized) {
                 const w = canvas.clientWidth,
@@ -314,6 +350,7 @@
             }
             gl.bindTexture(gl.TEXTURE_2D, map);
             gl.uniform3f(u.motion, seconds, position, velocity);
+            if (scene === 'liquid' && tablet) gl.uniform2fv(u.tablet, tablet);
             gl.uniform1i(u.spray, 0);
             gl.disable(gl.BLEND);
             gl.drawElements(gl.TRIANGLE_STRIP, stripLength, gl.UNSIGNED_SHORT, 0);

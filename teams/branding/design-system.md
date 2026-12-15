@@ -4,6 +4,7 @@
 
 Use [studio.css](../../css/studio.css) for the campaign and [research-lab.css](../../css/research-lab.css) for the simulation. Keep the following choices specific to those surfaces.
 
+- Keep the opening clear of button clusters and scroll instructions. Use the lab heading as a link. Put playback preferences in the header menu and research updates near the FAQ.
 - Keep the FUSE wordmark red (`#ff3b30`) on dark headers and the lab wall. Use vermilion (`#ff552b`) on the key italic word, with darker red on ivory. Run primary action backgrounds from `#ff4332` to `#ff6626` with dark ink. The homepage uses `#fff9ef` for paper and `#100909` for ink.
 - Set headlines in Inter with one phrase in Instrument Serif italic. Use Inter for interactive labels and keep the primary action readable against the brightest part of the photograph.
 - Keep the block visible between the espresso and powder scenes in both scroll directions. Compose for portrait and landscape separately. Give reduced-motion readers the same information in stationary sections.

@@ -18,6 +18,18 @@ const heights = {
 };
 export const stationIds = Object.keys(heights);
 
+// Resting elbow and gesture arc for the free hand. Jules presents the
+// vial, Nina traces a short circle, Theo closes a grip, Ava opens hers
+// and Max sweeps the sample toward the scanner. Mira holds the tablet.
+// Values are arm side, rest flexion, lift, inward sweep, finger closure.
+const gestures = {
+    jules: [1, 0.49, 0.98, 0.51, 0.14],
+    nina: [-1, 0.52, 0.79, 0.29, 0.18],
+    theo: [1, 0.56, 1.13, 0.26, 0.65],
+    ava: [1, 0.64, 0.76, -0.11, 0.07],
+    max: [-1, 0.48, 0.89, 0.08, 0.21],
+};
+
 // Retain the original rigs for animation and precise ray picking. Shared
 // clothing, hair and ceramic finishes each render in one native multi-draw.
 // Browsers without WEBGL_multi_draw render the individual joints as usual.
@@ -215,7 +227,7 @@ function setStride(model, joints, mark) {
     const progress = (step - start) / (stop - start);
     const lift = sin(PI * progress) ** 2;
     // Lead with the outside foot on a sidestep, so the boots never cross.
-    const leadLeft = sin(course - yaw) >= -0.2;
+    const leadLeft = mark.leadLeft ?? sin(course - yaw) >= -0.2;
     const left = leg % 2 === 0 ? leadLeft : !leadLeft;
     const moving =
         (lerp(Math.max(0, leg - 1), Math.min(steps, leg + 1), smoothstep(progress, 0, 1)) - step) *
@@ -246,11 +258,35 @@ function setStride(model, joints, mark) {
     return (leftFoot - rightFoot) * forward * walk;
 }
 
+// When turning on the spot, alternate the supporting foot.
+// Advance only for a substantial change of heading so a stationary
+// worker never marches while breathing or following a conversation.
+function pivotFeet(model, joints, floor, turn) {
+    const pace = smoothstep(Math.abs(turn) / Math.max(floor.dt, 0.001), 0.45, 2.1);
+    if (!pace) return;
+    floor.pivot = ((floor.pivot || 0) + Math.abs(turn) / 0.93) % 2;
+    const left = floor.pivot < 1;
+    const step = 0.82 * pace * sin(PI * floor.pivot) ** 2;
+    const leg = left ? joints.legL : joints.legR;
+    const shin = left ? joints.shinL : joints.shinR;
+    const drop = setLeg(leg, shin, 0, 0, step);
+    model.position.y += model.scale.y * Math.max(0, drop - 0.875);
+}
+
 // The direction to a speaker behind a bench crosses ±π. Keep the eyes ahead
 // there instead of making the whole upper body spin through an instant turn.
 function lookOffset(angle, yaw) {
     const delta = angleDelta(angle, yaw);
     return delta * (1 - smoothstep(Math.abs(delta), 2.18, PI));
+}
+
+// Limit turns in radians per second. A handoff can change the goal by
+// half a turn between two frames, even when the simulation runs at 60 Hz.
+function followAngle(current, goal, speed, response, actor) {
+    if (!actor || actor.snap) return goal;
+    const step = speed * actor.dt;
+    const delta = angleDelta(goal, current) * (1 - Math.exp(-response * actor.dt));
+    return current + clamp(delta, -step, step);
 }
 
 function gazeAt(to, from) {
@@ -308,6 +344,10 @@ export function createScientist(model, room, id, index) {
     const contacts = createContacts(model, id, spine, joints, vessel);
     const palmLocal = new THREE.Vector3();
     const forearms = [joints.forearmL, joints.forearmR];
+    // Store the unassisted arm pose separately from the reach solver.
+    const armPoses = [{}, {}];
+    const [side, flex, arc, sweep, curlAmount] = gestures[id] || [];
+    const target = new THREE.Vector3();
 
     const mark = {},
         neighbour = {},
@@ -391,9 +431,11 @@ export function createScientist(model, room, id, index) {
               (1 - 0.66 * glance)
             : 0;
         const beat = (t + 0.31 * sin(0.6 * t)) % (3.8 + index * 0.13);
-        const blink = robot
-            ? smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23))
-            : expression.blink(t, beatTime, inPair);
+        const blink = floor?.snap
+            ? 0
+            : robot
+              ? smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23))
+              : expression.blink(t, beatTime, !floor && inPair);
         if (robot) {
             lids.scale.y = 1 - 0.87 * blink;
             lids.position.x = 0.011 * Math.tanh(3 * sin(t * 1.13));
@@ -429,7 +471,7 @@ export function createScientist(model, room, id, index) {
         }
         // Acknowledge a visitor in front of the bench between tasks. Taper
         // attention at the edge of the field of view to avoid abrupt turns.
-        if (visitor && !inPair && !operating) {
+        if (visitor && !inPair && !operating && (!floor || floor.roaming)) {
             const range = Math.hypot(visitor.x - x, visitor.z - z);
             const angle = angleDelta(Math.atan2(visitor.x - x, visitor.z - z), location.facing);
             const notice =
@@ -458,21 +500,46 @@ export function createScientist(model, room, id, index) {
             Math.max(inspect, trigger, collect),
             sip,
             glance,
-            floor?.reaction ?? (inPair ? reactionTo(cue) : 0)
+            floor?.reaction ?? (inPair ? reactionTo(cue) : 0),
+            floor
         );
         const pivot = clamp(turn * (robot ? 0.26 : 0.64), -1.52, 1.52) * orient;
-        const toward = lookOffset(viewer, location.facing + pivot);
-        model.rotation.y = yaw + pivot + 0.58 * toward * glance + 0.016 * breath * still;
-        spine.rotation.x =
+        // A selected operator can turn away from the back wall to answer.
+        // Let the feet carry a large turn and keep the neck within its range.
+        const toward = floor
+            ? angleDelta(viewer, yaw)
+            : lookOffset(viewer, location.facing + pivot);
+        const shoulderTurn = floor ? toward - clamp(toward * 0.36, -0.48, 0.48) : 0.58 * toward;
+        const previousYawRoot = model.rotation.y;
+        const previousBody = previousYawRoot + spine.rotation.y;
+        const desired = yaw + pivot + shoulderTurn * glance + 0.016 * breath * still;
+        model.rotation.y = followAngle(model.rotation.y, desired, 3.75, 11, floor);
+        if (floor && !robot && !floor.snap && !walk)
+            pivotFeet(model, joints, floor, angleDelta(model.rotation.y, previousYawRoot));
+        spine.rotation.x = followAngle(
+            spine.rotation.x,
             still *
-            (0.033 +
-                0.102 * inspect +
-                0.05 * delivery +
-                0.009 * breath +
-                0.11 * trigger +
-                0.086 * collect -
-                0.037 * sip);
-        spine.rotation.y = turn * 0.105 * orient + 0.042 * sin(t * 0.82) * still + 0.22 * swing;
+                (0.033 +
+                    0.102 * inspect +
+                    0.05 * delivery +
+                    0.009 * breath +
+                    0.11 * trigger +
+                    0.086 * collect -
+                    0.037 * sip),
+            1.25,
+            16,
+            floor
+        );
+        spine.rotation.y = followAngle(
+            spine.rotation.y,
+            turn * 0.105 * orient +
+                0.036 * sin(t * 0.82) * still +
+                0.22 * swing +
+                0.047 * listen * envelope(line, 0.18, 0.46, 0.55, 0.94),
+            1.6,
+            14,
+            floor
+        );
         spine.rotation.z =
             0.016 * sin(t * 0.6) + still * (0.022 * reply + 0.05 * sip - 0.04 * trigger);
         const working = Math.max(trigger, collect, delivering);
@@ -485,10 +552,11 @@ export function createScientist(model, room, id, index) {
         if (!robot) {
             const inhale = still * (breath * 0.0028 + reply * 0.002);
             spine.position.y = 0.95 + inhale;
-            spine.rotation.y += 0.047 * listen * envelope(line, 0.18, 0.46, 0.55, 0.94);
             for (const arm of [joints.armL, joints.armR]) {
                 arm.userData.restHeight ??= arm.position.y;
-                const leading = (index % 2 === 0) === (arm === joints.armR);
+                const leading = side
+                    ? (side === 1) === (arm === joints.armL)
+                    : (index % 2 === 0) === (arm === joints.armR);
                 arm.position.y =
                     arm.userData.restHeight +
                     inhale * 0.65 +
@@ -498,10 +566,13 @@ export function createScientist(model, room, id, index) {
         const tilt = robot
             ? -0.27 * focus + 0.18 * check
             : lerp(0.21 + 0.17 * check, 0.03, focus) +
-              (pair ? 0.48 : 0.34) * inspect +
-              0.5 * delivery;
+              (floor ? 0.17 : pair ? 0.48 : 0.34) * inspect +
+              (floor ? 0.32 : 0.5) * delivery;
         const head = clamp(turn * 0.42 + 0.15 * sin(0.74 * t) * (1 - focus), -0.84, 0.84);
-        joints.head.rotation.set(
+        const neck = joints.head.rotation;
+        const previousPitch = neck.x,
+            previousYaw = neck.y;
+        neck.set(
             lerp(
                 lerp(still * tilt, robot ? -0.19 : 0.36 - 0.18 * (floor?.lift ?? 0), working),
                 -0.11,
@@ -517,19 +588,6 @@ export function createScientist(model, room, id, index) {
             ),
             0.035 * sin(0.96 * t) + 0.032 * listen
         );
-        // Trace the moving meniscus as Max lifts the vial to eye level.
-        // Resolve in local space so the head follows his turn at the scanner.
-        if (floor?.hold) {
-            const local = model.worldToLocal(palmLocal.copy(floor.witness));
-            const neck = joints.head.rotation;
-            const yaw = clamp(Math.atan2(local.x, local.z), -0.79, 0.79);
-            neck.y = lerp(neck.y, yaw - spine.rotation.y, floor.hold);
-            const pitch = Math.atan2(
-                (height - 0.126) / model.scale.y - local.y,
-                Math.hypot(local.x, local.z)
-            );
-            neck.x = lerp(neck.x, clamp(pitch - spine.rotation.x, -0.12, 0.61), floor.hold);
-        }
         for (let sign = -1; sign <= 1; sign += 2) {
             const upper = sign === 1 ? joints.armL : joints.armR;
             const lower = sign === 1 ? joints.forearmL : joints.forearmR;
@@ -554,11 +612,18 @@ export function createScientist(model, room, id, index) {
                           (1 - glance)
                         : 0;
                 const point = Math.max(indicating, sign === 1 ? (floor?.point ?? deciding) : 0);
-                expression.grip(
-                    sign,
-                    Math.max(point, sign === 1 ? trigger : 0, 0.6 * explain),
-                    0.26 + 0.21 * work + 0.19 * walk
+                const direct = floor && sign === side ? glance : 0;
+                const extend = lerp(
+                    0.6 * explain,
+                    id === 'jules' ? 0.75 * reply * gesture : 0,
+                    direct
                 );
+                const curl = lerp(
+                    0.26 + 0.21 * work + 0.19 * walk,
+                    lerp(0.23, curlAmount, reply * gesture),
+                    direct
+                );
+                expression.grip(sign, Math.max(point, sign === 1 ? trigger : 0, extend), curl);
                 shoulder = lerp(-0.24 - 0.36 * work - 0.13 * tap, -0.063 - 0.39 * explain, discuss);
                 elbow = lerp(
                     -0.77 - 0.22 * check + 0.1 * sin(t * 2.64 + sign),
@@ -586,10 +651,34 @@ export function createScientist(model, room, id, index) {
                 }
             }
             const free = !holding && (!sampling || sign > 0);
-            const blend = free ? walk + glance * 0.45 : 0;
+            if (floor && free) {
+                // Alternate between a single poised hand and a relaxed
+                // elbow. Let the explanation come from the free hand.
+                const lead = sign === side;
+                const speaking = reply * gesture * (lead ? 1 : 0.12);
+                const idle = (1 - meeting) * (1 - (lead ? 0.7 : 0.2) * inspect) * (1 - trigger);
+                const relaxed = lead ? 0.38 : 0.86;
+                const rest = idle * lerp(relaxed, 1, glance);
+                shoulder = lerp(shoulder, -0.07 - 0.018 * breath - 0.22 * speaking, rest);
+                const lift = id === 'nina' ? arc + 0.12 * cos(15 * line) : arc;
+                const trace =
+                    id === 'max' ? 0.2 - 0.65 * line : id === 'nina' ? 0.17 * sin(15 * line) : 0;
+                elbow = lerp(elbow, -(lead ? flex : 0.32) - lift * speaking, rest);
+                yaw = lerp(yaw, -sign * (0.08 + (sweep + trace) * speaking), rest);
+            }
+            const blend = free ? walk + (floor ? 0 : glance * 0.45) : 0;
+            shoulder = lerp(shoulder, sign * 0.74 * swing, blend);
+            elbow = lerp(elbow, -0.18, blend);
+            yaw *= 1 - blend;
+            if (floor && !robot) {
+                const arm = armPoses[sign > 0 ? 1 : 0];
+                shoulder = arm.shoulder = followAngle(arm.shoulder, shoulder, 3, 15, floor);
+                elbow = arm.elbow = followAngle(arm.elbow, elbow, 4, 15, floor);
+                yaw = arm.yaw = followAngle(arm.yaw, yaw, 4, 15, floor);
+            }
             // Solve contact from the neutral roll, even after a reverse seek.
-            upper.rotation.set(lerp(shoulder, sign * 0.74 * swing, blend), 0, 0);
-            lower.rotation.set(lerp(elbow, -0.18, blend), yaw * (1 - blend), 0, 'YXZ');
+            upper.rotation.set(shoulder, 0, 0);
+            lower.rotation.set(elbow, yaw, 0, 'YXZ');
         }
         if (floor) {
             contacts.instrument(floor.switch, trigger);
@@ -626,6 +715,45 @@ export function createScientist(model, room, id, index) {
                 0,
                 'YXZ'
             );
+        }
+        if (floor && !robot) {
+            // Follow the actual object after the hands have moved. Aim
+            // from the neck in torso space, then let the pupils finish
+            // the motion in head space. A nod does not break eye contact.
+            const direct = visitor && glance > 0.01;
+            let weight = 0;
+            if (direct) {
+                target.copy(visitor);
+                weight = glance;
+            } else if (floor.hold) {
+                target.copy(floor.witness);
+                weight = floor.hold;
+            } else if (trigger) {
+                target.fromArray(floor.switch);
+                weight = trigger;
+            } else if (floor.point && floor.prop) {
+                floor.prop.getWorldPosition(target);
+                weight = floor.point;
+            } else if (inspect && (tablet || vessel)) {
+                (tablet || vessel).getWorldPosition(target);
+                weight = inspect;
+            }
+            if (weight) {
+                const goal = spine.worldToLocal(palmLocal.copy(target)).sub(joints.head.position);
+                const pitch = Math.atan2(0.11 - goal.y, Math.hypot(goal.x, goal.z));
+                const yaw = Math.atan2(goal.x, goal.z);
+                neck.x = lerp(
+                    neck.x,
+                    clamp(pitch * (direct ? 1 : 0.78), -0.36, 0.52) + nod + 0.015 * breath,
+                    weight
+                );
+                neck.y = lerp(neck.y, clamp(0.92 * yaw, -0.84, 0.84), weight);
+            }
+            // Let the shoulders catch up under the head during a pivot.
+            const bodyDelta = angleDelta(model.rotation.y + spine.rotation.y, previousBody);
+            neck.x = followAngle(previousPitch, neck.x, 2.85, 17, floor);
+            neck.y = clamp(followAngle(previousYaw - bodyDelta, neck.y, 4.4, 21, floor), -0.9, 0.9);
+            if (weight) expression.attend(target, weight, direct);
         }
     }
     return { id, model, height, pose, prop: tablet ?? vessel };

@@ -4,15 +4,24 @@
     const toggle = byId('mobileToggle');
     const menu = byId('mobileMenu');
 
+    const narrow = window.matchMedia('(max-width: 820px)');
     function setMenu(open) {
+        const main = narrow.matches;
         menu.classList.toggle('is-open', open);
         toggle.setAttribute('aria-expanded', String(open));
-        toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-        if (open) menu.querySelector('a').focus({ preventScroll: true });
+        toggle.setAttribute('aria-controls', main ? 'mobileMenu' : 'preferences');
+        toggle.setAttribute(
+            'aria-label',
+            (open ? 'Close ' : 'Open ') + (main ? 'menu' : 'settings')
+        );
+        if (open)
+            menu.querySelector(main ? 'a' : 'button:not([hidden])')?.focus({ preventScroll: true });
     }
+    setMenu(false);
     toggle.addEventListener('click', () => setMenu(!menu.classList.contains('is-open')));
     document.addEventListener('click', event => {
-        if (!toggle.contains(event.target)) setMenu(false);
+        if (!menu.classList.contains('is-open') || toggle.contains(event.target)) return;
+        if (!menu.contains(event.target) || event.target.closest('a')) setMenu(false);
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && menu.classList.contains('is-open')) {
@@ -23,7 +32,7 @@
     document.addEventListener('focusin', event => {
         if (!menu.contains(event.target) && !toggle.contains(event.target)) setMenu(false);
     });
-    window.matchMedia('(max-width: 820px)').addEventListener('change', () => setMenu(false));
+    narrow.addEventListener('change', () => setMenu(false));
 
     const range = byId('doseRange');
     const cupSize = byId('cupSize');

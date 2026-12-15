@@ -3356,3 +3356,23 @@ body.at-bench {
         background-position: 27% center;
     }
 }
+
+/* Continue the home camera move into the lab, keeping the wordmark in focus. */
+@media (prefers-reduced-motion: no-preference) {
+    .world-logo {
+        view-transition-name: fuse-mark;
+    }
+    ::view-transition-group(*) {
+        animation-duration: 0.4s;
+    }
+    ::view-transition-old(root) {
+        animation: approach-lab 0.4s ease-in both;
+        transform-origin: 61% 48%;
+    }
+    @keyframes approach-lab {
+        to {
+            opacity: 0;
+            transform: scale(1.07);
+        }
+    }
+}

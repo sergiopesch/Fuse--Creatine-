@@ -1,10 +1,12 @@
 # Branding Team — Current Context
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 **Team Code**: BRD
 **Orchestration Mode**: manual
 
 ## Current State
+
+Keep the opening frame free of prompts and signup buttons. The product, headline and red espresso wave lead the story. The lab chapter heading opens the simulation. Keep the header settings and footer signup reachable by keyboard. Use each fictional portrait as the identity reference for the 3D character, caption, notebook and lighter station views.
 
 The site presents the block as a design concept. Its appearance, dimensions and behaviour in coffee still need physical validation. Keep concept labels visible when reusing images. The lab’s six researchers and Pipette are fictional characters. Their AI portraits illustrate the simulation and must never be presented as staff photographs or endorsements.
 

@@ -21,41 +21,6 @@ const focusYaw = {
     max: -0.52,
 };
 
-// A warm terminator around cheekbones, ears and the jaw. Approximate diffuse
-// wrap from the window in the existing material pass. Keep eye glints,
-// hair and lab coats on their own, unmodified BRDFs.
-function lightFaces(root) {
-    root.traverse(node => {
-        const material = node.material;
-        if (!material?.isMeshStandardMaterial || !material.name.endsWith(' complexion')) return;
-        // The source portraits already carry studio contrast. Soften the
-        // baked shadows in linear space before applying the moving key.
-        material.customProgramCacheKey = () => 'fuse-complexion-2';
-        material.onBeforeCompile = shader => {
-            shader.fragmentShader = shader.fragmentShader
-                .replace(
-                    '#include <map_fragment>',
-                    `
-                #include <map_fragment>
-                diffuseColor.rgb = pow(max(diffuseColor.rgb,vec3(0.0001)),vec3(.86));
-                `
-                )
-                .replace(
-                    '#include <opaque_fragment>',
-                    `#if NUM_DIR_LIGHTS > 0
-                    float sun = dot(normal, directionalLights[0].direction);
-                    float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-                    float wrap = 1.0 - smoothstep(0.0, 0.65, abs(sun + 0.07));
-                    vec3 bounce = diffuseColor.rgb * vec3(0.85, 0.36, 0.24);
-                    vec3 fill = vec3(.145,.133,.122) * diffuseColor.rgb;
-                    outgoingLight += fill + bounce * (0.05 + 0.21 * wrap + 0.14 * edge * edge);
-                #endif
-                #include <opaque_fragment>`
-                );
-        };
-    });
-}
-
 export async function mountLab(canvas, labels, onLoss) {
     // A label-free mount is the homepage establishing shot. It never starts a
     // simulation, captures input or runs a timer. The page supplies both clocks.
@@ -99,7 +64,6 @@ export async function mountLab(canvas, labels, onLoss) {
         throw error;
     }
     if (block) room.setBlock(block.scene);
-    lightFaces(gltf.scene);
     const ids = preview ? stationIds : labels.map(label => label.dataset.agent);
     const models = ids.map(id => gltf.scene.getObjectByName(id));
     if (models.some(node => !node)) {
@@ -111,10 +75,7 @@ export async function mountLab(canvas, labels, onLoss) {
         return createScientist(model, room, ids[i], i);
     });
     if (renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
-    if (software) {
-        renderer.shadowMap.type = THREE.BasicShadowMap;
-        useCompactLighting(scene);
-    }
+    if (software) useCompactLighting(scene);
     const backdrop =
         software && context.getExtension('EXT_color_buffer_float')
             ? createBackdrop(renderer, scene)

@@ -115,8 +115,6 @@ h1 span {
 }
 .bar,
 .links,
-.actions,
-.actions a,
 .legal,
 .update-button,
 summary {
@@ -134,13 +132,11 @@ summary {
     font-size: clamp(15px, 1.22vw, 20px);
 }
 .links a,
-.actions a,
 .legal a,
 .legal button {
     padding-block: 10px;
 }
 .links a:hover,
-.actions a:hover,
 .legal a:hover,
 .legal button:hover {
     color: var(--fuse-red);
@@ -166,24 +162,6 @@ summary {
     background-color: #bc2915;
     transform: translateY(-2px);
 }
-.bar .update-button {
-    font-size: clamp(15px, 1.2vw, 20px);
-    min-height: 2.64em;
-    padding-inline: 1.18em;
-}
-.masthead .update-button {
-    border: 1.5px solid #fff;
-    background: #0004;
-    font-weight: 650;
-}
-.masthead .update-button:hover {
-    color: #000;
-    background: white;
-}
-#mobileToggle {
-    display: none;
-}
-
 .dismiss {
     display: grid;
     place-items: center;
@@ -445,10 +423,6 @@ html:has(#waitlistModal[open]) {
     .bar {
         gap: 15px;
     }
-    .bar .update-button {
-        margin-left: auto;
-        font-size: 14px;
-    }
     .masthead .links {
         display: none;
     }
@@ -479,21 +453,15 @@ html:has(#waitlistModal[open]) {
         transform: rotate(45deg);
     }
     #mobileToggle {
-        display: grid;
-        align-content: center;
         gap: 6px;
-        width: 44px;
-        height: 44px;
-        justify-content: center;
-        margin-right: -10px;
     }
     #mobileToggle span {
         display: block;
         width: 24px;
         height: 2px;
-        background: white;
+        background: currentColor;
     }
-    #mobileToggle[aria-expanded='true'] span:first-child {
+    #mobileToggle[aria-expanded='true'] span:first-of-type {
         transform: translateY(4px) rotate(45deg);
     }
     #mobileToggle[aria-expanded='true'] span:last-child {
@@ -540,21 +508,11 @@ html:has(#waitlistModal[open]) {
     }
 }
 @media (max-width: 370px) {
-    .bar .update-button {
-        font-size: 13px;
-        padding-inline: 0.7em;
-    }
     .wordmark {
         font-size: 22px;
     }
     .bar {
         gap: 8px;
-    }
-    .actions {
-        gap: 12px;
-    }
-    .actions .update-button {
-        padding-inline: 0.9em;
     }
 }
 @media (prefers-reduced-motion: no-preference) {

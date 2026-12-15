@@ -64,12 +64,14 @@ test('explore the continuous story and check amounts in reduced motion', async (
     await expect(page.locator('[data-studio], #blockStudio, .gallery')).toHaveCount(0);
     await expect(page.locator('#journey')).not.toHaveClass(/moving/);
     await expect(page.locator('.stand-in')).toBeVisible();
-    await page.getByRole('link', { name: 'Scroll to explore' }).click();
+    await expect(page.locator('#hero :is(button,a)')).toHaveCount(0);
+    await expect(page.locator('[data-updates]:visible')).not.toBeInViewport();
+    await scrollToChapter(page, '#product');
     await expect(page.locator('#conceptTitle')).toBeInViewport();
     await page.getByText('Inside the block').click();
     await expect(page.getByText(/It needs to hold together/)).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
-    const menu = page.locator('#mobileToggle');
+    const menu = page.getByRole('button', { name: 'Open menu' });
     if (await menu.isVisible()) await menu.click();
     await page.locator('header').getByText('Science', { exact: true }).click();
     await expect(page).toHaveURL(/#science$/);
@@ -163,8 +165,11 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
     expect(assetPath(downloads[0][0])).toBe('/assets/models/fuse.bin');
     expect(downloads[0][1]).toBeGreaterThan(0);
     expect(downloads[0][1]).toBeLessThan(30000);
-    const initial = await model.boundingBox();
-    const width = async () => (await model.boundingBox()).width;
+    // Measure the scroll transform on the rig. The canvas also rotates gently
+    // at rest, changing its axis-aligned bounds even at the same scroll position.
+    const rig = page.locator('#flight');
+    const initial = await rig.boundingBox();
+    const width = async () => (await rig.boundingBox()).width;
     await scrollToChapter(page, '#product', 0.5);
     await expect.poll(width).toBeGreaterThan(initial.width * 1.12);
     const halfway = await width();
@@ -246,20 +251,30 @@ test('sign-in gates, viewport fit and WCAG checks across all pages', async ({ pa
     }
 });
 
-test('sound stays silent until requested and can be muted further down the page', async ({
+test('playback settings stay out of the story until requested, then close on Escape', async ({
     page,
 }) => {
     await page.goto('/');
     const sound = page.locator('#sound');
+    const menu = page.locator('#mobileToggle');
+    await expect(sound).toBeHidden();
+    await expect(page.locator('#chatToggle')).not.toBeInViewport();
+    await menu.click();
+    await expect(sound).toHaveAccessibleName('Ambient sound');
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
     await sound.click();
-    await expect(sound).toHaveAccessibleName('Sound on');
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await expect(sound).toBeHidden();
     await scrollToChapter(page, '#science');
+    await menu.click();
     await expect(sound).toBeInViewport();
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
     await page.reload();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await expect(sound).toBeHidden();
 });
 
 test('the lab light follows the beaker in both directions and the motion preference keeps the subject', async ({
@@ -280,12 +295,14 @@ test('the lab light follows the beaker in both directions and the motion prefere
     await expect(page.locator('.room')).toHaveCSS('opacity', '1');
     await scrollToChapter(page, '.questions article:last-child');
     await expect(page.locator('.room')).toHaveCSS('opacity', '0');
+    await page.locator('#mobileToggle').click();
     await motion.click();
     await expect(motion).toHaveAttribute('aria-pressed', 'true');
     await expect(heat.locator('img')).toBeInViewport();
     await expect(page.locator('.optics')).toBeHidden();
     await motion.click();
     await expect(motion).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Escape');
     await expect(heat.locator('.finding')).toHaveCSS('opacity', '1');
     await page.locator('.evidence summary').click();
     await page.getByLabel('Cup size').selectOption('350');

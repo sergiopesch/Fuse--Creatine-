@@ -3,7 +3,7 @@
 import { MathUtils, Vector3, Quaternion } from 'three';
 import { envelope } from './lab-blocking.js';
 
-const { clamp, smoothstep } = MathUtils;
+const { clamp, smoothstep, lerp } = MathUtils;
 const { sin, cos } = Math;
 
 function shapes(node) {
@@ -49,30 +49,37 @@ export function createExpression(id, joints) {
         right = shapes(joints.forearmR);
     const [dwell, brow, smile] = character[id] ?? [1, 0, 0];
     // Each actor has a different fixation interval. The eyes move first,
-    // hold the new target, then settle as the neck catches up. All envelopes
-    // are evaluated against the voice clock so a seek needs no warm-up.
-    const interval = dwell + 1.26;
+    // hold the new target, then settle as the neck catches up. Archive
+    // cues read the voice clock directly so a seek needs no warm-up.
+    const interval = dwell + 1.65;
+    const eyeLine = new Vector3(0, 0.122, 0.094);
+    let fixation = 0;
+    const direction = new Vector3();
     return {
         blink(t, phase, member) {
-            const cycle = (t + 0.16 * sin(t * 1.7)) / interval;
-            const elapsed = (cycle % 1) * interval;
-            const resting = envelope(elapsed, 0.32, 0.386, 0.407, 0.526);
-            const follow =
-                Math.floor(cycle) % 4 === 1 ? 0.7 * envelope(elapsed, 0.64, 0.695, 0.71, 0.82) : 0;
+            // Shift the onset inside each interval. A rapid closure is
+            // followed by a slower reopening, occasionally a smaller echo.
+            const cycle = Math.floor(t / interval);
+            const elapsed = (t % interval) - 0.95 - 0.73 * sin(2.41 * cycle + dwell);
+            const resting = envelope(elapsed, 0, 0.069, 0.089, 0.215);
+            const follow = cycle % 5 === 3 ? 0.64 * envelope(elapsed, 0.32, 0.388, 0.41, 0.534) : 0;
             const handoff = member ? envelope(phase, 0.468, 0.477, 0.48, 0.496) : 0;
             return Math.max(resting, follow, handoff);
         },
-        speak(t, replying, vocal, listening, blink, turn, inspect, sip, glance, reaction) {
+        speak(t, replying, vocal, listening, blink, turn, inspect, sip, glance, reaction, floor) {
             if (!face) return;
             // Recorded lines supply an envelope. Preview and legacy data
             // retain short procedural vowels, closing on intervening stops.
             const vowel = 0.43 + 0.32 * sin(23 * t) + 0.16 * cos(36 * t) + 0.09 * sin(t * 13);
-            face[0] = vocal ?? replying * vowel * smoothstep(sin(8.9 * t), -1.05, -0.48);
+            const open = vocal ?? replying * vowel * smoothstep(sin(8.9 * t), -1.05, -0.48);
+            // Ease the 25 Hz sampled jaw over the next display frames. A
+            // static view and the reversible archive read the sample directly.
+            face[0] = floor && !floor.snap ? MathUtils.damp(face[0], open, 41, floor.dt) : open;
             if (face.length < 7) return;
             const emphasis = Math.max(0, cos(5.1 * t)) ** 4;
             const eyeTime = t / dwell;
             const index = Math.floor(eyeTime);
-            const shift = MathUtils.lerp(
+            fixation = lerp(
                 sin(index * 2.21),
                 sin((index + 1) * 2.21),
                 smoothstep(eyeTime % 1, 0, 0.046)
@@ -81,22 +88,19 @@ export function createExpression(id, joints) {
             const articulation = clamp(face[0], 0, 1);
             face[1] =
                 brow +
-                0.42 * emphasis * replying +
+                0.26 * emphasis * replying +
+                0.11 * articulation +
                 0.24 * listening -
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
-            face[2] =
-                (1 - blink) *
-                (1 - glance) *
-                clamp(0.4 * turn + shift * (0.09 + 0.2 * refocus), -1, 1);
+            const glanceWeight = (1 - blink) * (floor ? 1 : 1 - glance);
+            face[2] = glanceWeight * clamp(0.16 * turn + fixation * (0.08 + 0.12 * refocus), -1, 1);
             face[3] =
-                (1 - blink) *
-                (1 - glance) *
-                (0.044 * cos(2 * t) - 0.13 * refocus - 0.66 * inspect - 0.19 * sip);
+                glanceWeight * (0.032 * cos(2 * t) - 0.11 * refocus - 0.55 * inspect - 0.19 * sip);
             face[4] =
                 (smile +
-                    0.34 * listening * emphasis +
+                    0.2 * listening * emphasis +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *
@@ -104,6 +108,19 @@ export function createExpression(id, joints) {
                 (1 - sip);
             face[5] = Math.max(sip, 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3);
             face[6] = blink;
+        },
+        // Resolve eye contact from the animated sockets. The pupils
+        // compensate for the actual neck rotation, including a nod or
+        // a raised shoulder. A small saccade shifts between the two eyes.
+        attend(target, weight, direct) {
+            if (!face || face.length < 7) return;
+            joints.head.worldToLocal(direction.copy(target)).sub(eyeLine);
+            const dx = direct ? fixation * 0.03 : 0;
+            const x = Math.atan2(direction.x + dx, direction.z);
+            const y = Math.atan2(direction.y, Math.hypot(direction.x, direction.z));
+            // 4.5 mm of lateral travel on an approximately 12 mm radius.
+            face[2] = lerp(face[2], (1 - face[6]) * clamp(x / 0.37, -0.85, 0.85), weight);
+            face[3] = lerp(face[3], (1 - face[6]) * clamp(y / 0.25, -0.8, 0.8), weight);
         },
         grip(sign, point, amount) {
             const hand = sign === 1 ? left : right;
@@ -232,7 +249,7 @@ export function createContacts(model, id, spine, joints, vessel) {
             );
             if (!contact) return;
             carry.set(-0.147, 1.233 + 0.156 * lift, 0.482 - 0.044 * lift);
-            lip.set(0, 0.053, 0.111);
+            lip.set(0, 0.047, 0.111);
             model.worldToLocal(joints.head.localToWorld(lip));
             lip.sub(target.set(0, 0.046, -0.048).applyQuaternion(vessel.quaternion));
             carry.lerp(lip, sip);

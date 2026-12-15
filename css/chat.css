@@ -7,8 +7,7 @@
 }
 
 .fuse-chat [hidden],
-.chat-window:not([open]),
-.chat-icon-close {
+.chat-window:not([open]) {
     display: none;
 }
 
@@ -23,7 +22,6 @@
     border: 0;
 }
 
-.chat-toggle,
 .chat-avatar,
 .chat-send,
 .chat-close {
@@ -40,28 +38,8 @@
     color: var(--ink);
 }
 
-.chat-toggle {
-    width: 50px;
-    height: 50px;
-    box-shadow:
-        0 4px 18px #0004,
-        inset 0 0 0 1px #fff2;
-    transition:
-        background 160ms,
-        transform 160ms;
-}
-
-.chat-toggle svg {
-    width: 23px;
-    height: 23px;
-}
-
 .chat-send:hover:not(:disabled) {
     background: var(--accent);
-}
-
-.chat-toggle:active {
-    transform: scale(0.96);
 }
 
 .chat-window {
@@ -351,11 +329,6 @@ html:has(.chat-window[open]) {
 @media (max-width: 520px), (max-height: 480px) {
     .fuse-chat {
         --chat-gutter: 16px;
-    }
-
-    .chat-toggle {
-        width: 46px;
-        height: 46px;
     }
 
     .chat-window {

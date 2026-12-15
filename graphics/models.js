@@ -1,3 +1,4 @@
+import { lightCrew } from './lab-portrait.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshopt-js';
 
@@ -20,4 +21,8 @@ async function load(path) {
 }
 
 export const loadBlock = () => load('/assets/models/fuse');
-export const loadTeam = () => load('/assets/lab/team');
+export async function loadTeam() {
+    const cast = await load('/assets/lab/team');
+    lightCrew(cast.scene);
+    return cast;
+}

@@ -79,8 +79,13 @@ export function createMarkers(stage, state, marks) {
         const tall = width / height < 0.92;
         const aspect = tall ? 760 / 1440 : 1792 / 1120;
         const h = Math.max(width / aspect, height);
-        const path =
-            '/assets/lab/floor/' + (state.station || 'home') + (tall ? '-portrait' : '') + '.avif';
+        const station = stations.find(item => item.id === state.station);
+        const answering =
+            station &&
+            state.call?.startsWith('ask') &&
+            station.owner.toLowerCase() === state.talking;
+        const still = answering ? state.talking : state.station || 'home';
+        const path = '/assets/lab/floor/' + still + (tall ? '-portrait' : '') + '.avif';
         if (path !== image) {
             image = path;
             backdrop.style.backgroundImage = 'url("' + image + '")';

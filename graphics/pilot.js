@@ -136,6 +136,8 @@ export function mount() {
         const station = stations.find(st => st.owner.toLowerCase() === id);
         if (station && s.station !== station.id) go(station.id);
         radio.say(advice(id, s.settings));
+        floor?.answer();
+        flat();
     }
     function render() {
         const stop = selected(),
@@ -470,7 +472,14 @@ export function mount() {
                 }
             }
         }
+        const speaking = s.call;
         radio.update(now);
+        // A reduced-motion floor draws on demand, including the return
+        // from a conversation once the last caption clears.
+        if (speaking && !s.call) {
+            floor?.set(s);
+            flat();
+        }
         const steam = s.completed >= 4 && (s.station === 'heat' || s.station === 'stir');
         const interval = s.active
             ? reduced.matches
@@ -547,6 +556,8 @@ export function mount() {
             });
             mode = stage.dataset.view = 'room';
             if (cameraMoved && !free) floor.go(s.station);
+            if (s.call?.startsWith('ask') && s.talking === selected()?.owner.toLowerCase())
+                floor.answer();
             floor.pause(document.hidden || zoomed || log.open);
             quality();
             render();

@@ -31,9 +31,10 @@ const posts = {
     },
     ava: {
         station: 'heat',
-        work: [1.065, -4.155, 3.11],
+        work: [1.065, -4.155, 2.84],
         check: [-0.27, -4.13, -2.97],
-        key: [0.82, 1.29, -4.78, 0.07],
+        // Allow time to turn from a question before the pump opens at 21%.
+        key: [0.82, 1.29, -4.78, 0.18],
     },
     mira: {
         station: 'stir',
@@ -91,6 +92,8 @@ function walk(actor, away, dt, visitor) {
     mark.step = along * mark.steps;
     mark.stride = length / mark.steps;
     mark.course = course;
+    // Keep the same leading foot through a turning sidestep.
+    mark.leadLeft = Math.sin(course - work[2]) >= -0.2;
 }
 
 function drive(robot, destination, receiver, visitor, dt) {
@@ -159,6 +162,7 @@ export function createCrew(team) {
             travel: 0,
             discuss: 0,
             attention: 0,
+            greeting: 0,
             reaction: 0,
             switch: posts[id]?.key,
             cue: { batch: {} },
@@ -198,6 +202,9 @@ export function createCrew(team) {
         const scan = (time + 14.61) % 20.3;
         const reading = active === 'assay' || completed === 6;
         for (const actor of order) {
+            actor.dt = dt;
+            actor.snap = snap;
+            actor.roaming = !station && !active;
             actor.voice = actor.listen = actor.point = actor.inspect = actor.tap = 0;
             actor.line = (time % 3.5) / 3.5;
             actor.cup = 0;
@@ -256,9 +263,11 @@ export function createCrew(team) {
                 actor.line = Math.min(1, (time - speakingSince) / 2.2);
             }
         }
-        // Lift the reference cup and inspect it against the window between jobs.
-        // The grip is solved in world space. Only leave the counter once it is down.
-        if (!ava.travel && bar > 9) ava.cup = 4.45 + 2.35 * smoothstep(bar, 10.3, 16.3);
+        // Ava checks the reference between jobs. Skip the pickup while
+        // answering a question and always finish a lift already in progress.
+        if (bar < 9 || bar >= 16.3) ava.tasting = false;
+        else if (bar < 10.3) ava.tasting = !ava.travel && focus !== 'heat' && ava.attention < 0.05;
+        if (ava.tasting) ava.cup = 4.45 + 2.35 * smoothstep(bar, 10.3, 16.3);
 
         for (const actor of order) {
             const { id, rig, mark, cue } = actor;
@@ -279,16 +288,20 @@ export function createCrew(team) {
             );
             const dx = visitor ? visitor.x - mark.x : 0;
             const dz = visitor ? visitor.z - mark.z : 0;
-            const welcome =
-                ((address && state.call?.startsWith('ask')) ||
-                    (owner === station && !active && !handoff)) &&
-                !actor.present &&
-                actor.exchange < 0.1;
-            actor.attention = MathUtils.damp(actor.attention, welcome ? 1 : 0, 5, dt);
+            // Greet a visitor once they reach the bench. Settle back into
+            // work instead of watching them indefinitely. Give a direct
+            // question priority once both hands are free of a transfer.
+            const asking = address && state.call?.startsWith('ask');
+            const arrived = owner === station && !active && !handoff && hypot(dx, dz) < 3.85;
+            actor.greeting = arrived ? actor.greeting + dt : 0;
+            let welcome = arrived ? 1 - smoothstep(actor.greeting, 4.6, 6.1) : 0;
+            if (asking) welcome = 1;
+            if (!visitor || actor.present || actor.exchange >= 0.1) welcome = 0;
+            actor.attention = snap ? welcome : MathUtils.damp(actor.attention, welcome, 6, dt);
             if (address) {
                 const elapsed = time - speakingSince;
                 actor.voice = envelope(elapsed, 0, 0.24, 3.55, 4.02);
-                actor.line = (elapsed % 2.02) / 2.02;
+                actor.line = Math.min(elapsed / 3.25, 1);
             }
             // Nobody knows the verdict until the assay has finished.
             const verdict = reading && completed === 6 && result ? (result.pass ? 1 : -0.8) : 0;

@@ -4,14 +4,26 @@ const { min, max, atan2, hypot, sin, cos } = Math;
 const destinations = {
     // eye x, y, z · aim x, y, z · vertical field of view
     home: [-3.28, 2.01, 4.63, 0.29, 1.24, -0.04, 62],
-    grain: [4.01, 1.69, 0.4, 3.83, 1.45, 2.84, 35],
-    blend: [2.42, 1.67, 0.5, 2.32, 1.4, 2.84, 35],
+    grain: [4.01, 1.69, 0.4, 4.13, 1.45, 2.84, 36],
+    blend: [2.42, 1.67, 0.5, 2.68, 1.42, 2.84, 36],
     press: [0.55, 1.58, 1.92, 0, 1.57, 0, 38],
-    heat: [0.81, 1.6, -2.36, 0.28, 1.47, -4.98, 40],
+    heat: [0.81, 1.6, -2.36, 0.64, 1.47, -4.98, 40],
     stir: [1.59, 1.62, -0.93, 0, 1.43, 0, 34],
     witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36],
-    assay: [3.68, 1.63, -3.67, 5.82, 1.46, -2.57, 38],
+    assay: [3.68, 1.63, -3.67, 5.82, 1.46, -2.18, 39],
 };
+// Answer a direct question at the operator's eye level. At the wet
+// stations step around the glass instead of looking through the tank.
+// These are destinations on the same collision-checked walkable floor.
+const conversations = {
+    grain: [3.8, 1.675, 0.49, 4.35, 1.59, 2.04, 24],
+    blend: [2.14, 1.585, 0.58, 2.82, 1.477, 2.03, 24],
+    press: [-1.52, 1.705, 2.01, -1.83, 1.631, 0.82, 31],
+    heat: [1.65, 1.607, -2.65, 1.065, 1.523, -4.155, 24],
+    stir: [-1.58, 1.576, -2.12, -1.82, 1.481, -0.71, 27],
+    assay: [4.72, 1.65, -3.78, 4.9, 1.59, -2.25, 25],
+};
+
 export const pins = {
     grain: [3.75, 1.55, 2.87],
     blend: [2.23, 1.56, 2.87],
@@ -107,8 +119,8 @@ function path(start, end, clear) {
     return null;
 }
 
-function frame(id) {
-    const [x, y, z, tx, ty, tz, fov] = destinations[id ?? 'home'];
+function frame(id, speaking = false) {
+    const [x, y, z, tx, ty, tz, fov] = speaking ? conversations[id] : destinations[id ?? 'home'];
     const range = hypot(x - tx, z - tz);
     return {
         x,
@@ -119,6 +131,7 @@ function frame(id) {
         pitch: atan2(y - ty, range),
         focus: hypot(range, y - ty),
         offset: id ? 1 : 0,
+        portrait: speaking ? 1 : 0,
     };
 }
 
@@ -144,9 +157,9 @@ export function navigatorFor(team, footstep) {
         }
         return true;
     }
-    function go(id, instant) {
-        const end = frame(id);
-        atScanner = id === 'assay';
+    function go(id, instant, speaking = false) {
+        const end = frame(id, speaking);
+        atScanner = id === 'assay' && !speaking;
         weight = 0;
         if (instant) {
             ride = null;
@@ -160,7 +173,10 @@ export function navigatorFor(team, footstep) {
         if (!points) return;
         let length = 0;
         const lengths = points.map((p, i) => (length += i ? distance(points[i - 1], p) : 0));
-        const duration = clamp(0.52 + length * 0.195, 0.6, 2.65);
+        // Leave time for eye contact even on the shortest spoken line.
+        const duration = speaking
+            ? clamp(0.36 + length * 0.16, 0.48, 1.06)
+            : clamp(0.52 + length * 0.195, 0.6, 2.65);
         ride = { start, end, length, lengths, points, duration, time: 0 };
         amplitude = 0;
     }
@@ -186,7 +202,7 @@ export function navigatorFor(team, footstep) {
             pose.x = p.x;
             pose.z = p.z;
             pose.yaw = r.start.yaw + t * delta(r.start.yaw, r.end.yaw);
-            for (const key of ['y', 'pitch', 'fov', 'focus', 'offset'])
+            for (const key of ['y', 'pitch', 'fov', 'focus', 'offset', 'portrait'])
                 pose[key] = lerp(r.start[key], r.end[key], t);
             // Ease the lens wide in transit to retain peripheral landmarks.
             pose.fov += max(0, 60 - pose.fov) * sin(t * Math.PI) * min(1, r.length * 0.48);
@@ -215,6 +231,7 @@ export function navigatorFor(team, footstep) {
             pose.focus = lerp(pose.focus, 2.7, settle);
             pose.fov = lerp(pose.fov, 59, settle);
             pose.offset = lerp(pose.offset, 0, settle);
+            pose.portrait = lerp(pose.portrait, 0, settle);
             pose.yaw -= turn * d * 1.48;
             const dx = step * (side * cos(pose.yaw) - forward * sin(pose.yaw));
             const dz = -step * (side * sin(pose.yaw) + forward * cos(pose.yaw));
@@ -242,9 +259,9 @@ export function navigatorFor(team, footstep) {
         camera.position.set(p.x, p.y + 0.014 * amplitude * sin(2 * stride), p.z);
         camera.rotation.set(-p.pitch, p.yaw, 0, 'YXZ');
         const portrait = clamp((1.24 - width / height) * 1.6, 0, 1);
-        camera.fov = lerp(p.fov, min(84, p.fov + 36), portrait);
+        camera.fov = lerp(p.fov, min(84, p.fov + lerp(36, 14, p.portrait)), portrait);
         const x = lerp(0.11, 0, portrait) * p.offset;
-        const y = lerp(0.05, 0.17, portrait) * p.offset;
+        const y = lerp(0.05, lerp(0.17, 0.095, p.portrait), portrait) * p.offset;
         camera.setViewOffset(width, height, -x * width, y * height, width, height);
         camera.updateMatrixWorld();
     }

@@ -208,6 +208,12 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await expect(page.locator('#p-slider')).toHaveValue('45');
     await page.locator('#p-ask').click();
     await expect(page.locator('#p-line')).toContainText('ease the pressure');
+    const skyline = page.locator('#skyline');
+    await expect(skyline).toHaveCSS('background-image', /floor\/theo(-portrait)?\.avif/);
+    await page.clock.fastForward(5000);
+    await expect(page.locator('#p-speech')).toBeHidden();
+    await expect(skyline).toHaveCSS('background-image', /floor\/press(-portrait)?\.avif/);
+    await expect(page.locator('#p-slider')).toHaveValue('45');
     await page.locator('#p-delegate').click();
     await page.locator('#openRecord').click();
     await page.clock.fastForward(41000);

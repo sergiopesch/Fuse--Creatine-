@@ -13,7 +13,7 @@ npm run dev
 
 Open [the website](http://127.0.0.1:3000/). Change the port with `PORT=3100 npm run dev`. The server listens on loopback, reloads server code on edits and serves static files directly. Refresh the page after editing HTML, CSS or browser scripts.
 
-Scroll in either direction to follow the block through coffee, study the three research questions and approach the lab. The wind button switches to a stationary layout. Sound is optional. You can explore the concept, the amount calculator, the built-in guide and the lab without accounts or keys. [Health](http://127.0.0.1:3000/api/health) reports `degraded` when custom chat or signup storage is unavailable. It checks configuration without contacting providers.
+Scroll in either direction to follow the block through coffee, study the three research questions and approach the lab. The header menu contains motion and sound settings. Sound starts muted. The lab chapter heading opens the simulation. You can explore the concept, the amount calculator, the built-in guide and the lab without accounts or keys. [Health](http://127.0.0.1:3000/api/health) reports `degraded` when custom chat or signup storage is unavailable. It checks configuration without contacting providers.
 
 | Path | What to expect |
 | --- | --- |
@@ -29,7 +29,7 @@ Scroll down the homepage to follow a single 3D block from a red-lit espresso wav
 
 [Enter the lab](http://127.0.0.1:3000/research-lab) to test a 3 g square in coffee. Try to break it up within six seconds and leave at most 50 mg in clumps after 15 seconds. Both targets are fictional. See [how the model works](docs/pilot-science.md) for the assumptions and limitations.
 
-- Drag to look. Walk with WASD, the arrow keys or the phone stick. Select a researcher for advice on your settings. Press **E** near a highlighted machine, use the bottom bar or press 1–6 to visit a station. Escape backs out of a close-up or returns to the floor.
+- Drag to look. Walk with WASD, the arrow keys or the phone stick. Select a researcher or use **Ask** at a station for advice on your settings. The camera returns to the experiment when they finish. Walking away or choosing a station gives you immediate control. Press **E** near a highlighted machine, use the bottom bar or press 1–6 to visit a station. Escape backs out of a close-up or returns to the floor.
 - Choose the grain size, blending time, compaction pressure, coffee temperature and stirring speed. Each operation locks its own setting. You can set up the next machine while the team works. Select the instrument's expand icon for a close-up.
 - Use **Auto-run** on the floor to follow the sample from the scales to the scanner. Walk away or choose another station at any time. **Follow** rejoins the sample. **Take over** lets the current operation finish and hands control back to you.
 - Check the report after analysis. Try the recommended change or copy a previous recipe. The **Lab book** keeps up to ten reports in this tab. It compares the last two runs and shows trends from the third batch onwards.
@@ -60,7 +60,7 @@ blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/bench
 npm run build
 ```
 
-`block.py` exports the product mesh and Cycles stills. `team.py` rebuilds the team from the fictional portraits. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
+`block.py` exports the product mesh and Cycles stills. `team.py` rebuilds the team from the fictional portraits and the measurements committed alongside it. See [fitting the crew](docs/lab-rendering.md#fit-the-fictional-crew) before replacing a portrait. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
 
 ### Rebuild the bench physics
 

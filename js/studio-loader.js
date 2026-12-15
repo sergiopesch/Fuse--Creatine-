@@ -15,9 +15,7 @@
     const formula = select('.formula');
     const intro = select('.introduction');
     const copy = select('.science-head');
-    const down = select('.down');
     const meter = document.querySelector('.scroll-meter');
-    const [firstCaption, secondCaption] = select('.caption').children;
     function reveal(layer, amount, origin) {
         // A travelling, feathered boundary preserves contrast between exposures.
         const radius = 145 * amount - 40;
@@ -139,7 +137,7 @@
         const specimen = select('.specimen').getBoundingClientRect();
         const start = product.getBoundingClientRect();
         const closeSize = phone.matches
-            ? Math.min(width * 0.96, specimen.height * 1.41)
+            ? Math.min(width, specimen.height * 1.41)
             : Math.min(width * 0.6, height * 1.09);
         // These landmarks only change with layout. Reading their viewport
         // positions on every animation tick would force repeated style flushes.
@@ -247,6 +245,8 @@
         idle = 0;
         if (!document.hidden && !reduced) schedule();
     }
+    // The liquid simulation receives the same centre as the tablet, in viewport space.
+    const tablet = new Float32Array(2);
     function waterFrame(scene, t, position) {
         if (!espresso || !scene) return;
         if (scene !== lastScene) {
@@ -254,7 +254,12 @@
             else (scene === 'liquid' ? liquid : research.swirl).append(water);
             lastScene = scene;
         }
-        espresso.paint(scene, t, clamp(position), velocity);
+        espresso.paint(scene, t, clamp(position), velocity, tablet);
+    }
+    function positionCopy(element, opacity, shift) {
+        element.style.opacity = opacity;
+        element.style.translate = opacity ? '0 ' + shift + 'px' : '';
+        element.style.pointerEvents = opacity < 0.08 ? 'none' : '';
     }
     function render(now) {
         frame = 0;
@@ -270,8 +275,10 @@
             meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
             document.body.classList.toggle('away', top > height * 0.05);
             header.classList.toggle(
-                'in-lab',
-                !reduced && second < height * 0.23 && labTop > -height * 0.53
+                'paper-light',
+                (first < height * (reduced ? 0.06 : 0.28) &&
+                    second > height * (reduced ? 0.06 : 0.67)) ||
+                    geometry.faq - top < height * 0.055
             );
             const cut = height * 0.5;
             const link =
@@ -323,15 +330,13 @@
                     : first > height * 0.25
                       ? 'cup'
                       : null;
-        if (scene !== lastScene || ambient || (activeGPU && delta)) {
-            const amount =
-                scene === 'swirl'
-                    ? (chapter - 1) / 2
-                    : scene === 'cup'
-                      ? 1 - first / height
-                      : 1 - second / height;
-            waterFrame(scene, t, amount);
+        const paintWater = scene !== lastScene || ambient || (activeGPU && delta);
+        // Hand off to the first microscope shot at the same speed as the copy.
+        if (second <= 0) {
+            positionCopy(copy, 1 - smooth(0.06, 0.43, chapter), chapter * height * 0.68);
         }
+        if (paintWater && second <= 0)
+            waterFrame(scene, t, scene === 'swirl' ? (chapter - 1) / 2 : 1);
         if (ambient) lastAmbient = now;
         const background = !!(scene && espresso) || chapter > 0 || (activeGPU && second > 0);
         if ((background || velocity) && !idle) idle = setTimeout(ambientFrame, interval - 7);
@@ -403,9 +408,6 @@
                     'deg)';
             });
             reveal(paper, light, '37% 43%');
-            firstCaption.style.opacity =
-                smooth(0.26, 0.42, progress) * (1 - smooth(0.6, 0.74, progress));
-            secondCaption.style.opacity = smooth(0.26, 0.41, dive) * (1 - smooth(0.59, 0.72, dive));
             story.classList.toggle('resting', progress === 0);
             paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
             reveal(liquid, amber, '73% 66%');
@@ -423,6 +425,8 @@
             const zoom = handheld ? 1 - (1 - turn) ** 2 : turn;
             const size = heroSize + (closeSize - heroSize) * zoom;
             const scale = (size / heroSize) * (1 + (handheld ? 0 : 0.135 * arc) - 0.29 * sink);
+            tablet[0] = (x + toLeft + slide) / width;
+            tablet[1] = (y + lift + fall) / height;
             flight.style.transform =
                 'translate3d(' +
                 (toLeft + slide) +
@@ -433,22 +437,23 @@
                 ')';
             fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
             fallback.style.opacity = 1 - dissolve;
-            // Keep text fully legible on each photograph. Never hide a focused link.
-            const heroFade = 1 - smooth(0.06, 0.4, progress);
-            const productFade = smooth(0.59, 0.84, progress) * (1 - smooth(0.05, 0.39, dive));
-            const scienceFade = smooth(0.64, 0.87, dive);
-            intro.style.opacity = heroFade;
-            down.style.opacity = 1 - smooth(0, 0.15, progress);
-            formula.style.opacity = productFade;
-            copy.style.opacity = scienceFade;
-            for (const [el, opacity] of [
-                [intro, heroFade],
-                [formula, productFade],
-                [copy, scienceFade],
-            ]) {
-                el.style.pointerEvents = opacity < 0.08 ? 'none' : '';
-            }
+            // Counter some natural scroll while a title is visible. On narrow screens
+            // the block must clear the text before it starts to sink, in either direction.
+            positionCopy(
+                intro,
+                1 - smooth(0.08, 0.4, progress),
+                progress * height * (handheld ? 0.88 : 0.68)
+            );
+            const productFade = handheld
+                ? smooth(0.75, 0.96, progress) * (1 - smooth(0.025, 0.23, dive))
+                : smooth(0.7, 0.9, progress) * (1 - smooth(0.05, 0.39, dive));
+            const arrival = Math.max(0, first) * (handheld ? 0.44 : 0.68);
+            const departure = Math.max(0, height - second) * (handheld ? 1.24 : 0.68);
+            positionCopy(formula, productFade, departure - arrival);
+            if (second > 0)
+                positionCopy(copy, smooth(0.64, 0.87, dive), (dive - 1) * height * 0.68);
         }
+        if (paintWater && second > 0) waterFrame(scene, t, scene === 'cup' ? progress : dive);
         if (
             renderer &&
             renderer.paint(
@@ -480,15 +485,12 @@
                 intro,
                 formula,
                 copy,
-                down,
                 cup,
                 flight,
                 liquid,
                 paper,
                 shadow,
                 fallback,
-                firstCaption,
-                secondCaption,
                 ...beans,
             ]) {
                 node.removeAttribute('style');
@@ -561,6 +563,12 @@
     }
     media.addEventListener('change', () => changeMotion(media.matches));
     motion.addEventListener('click', () => changeMotion(!reduced));
+    // A visitor can opt out here even when their OS permits motion.
+    function respectMotion(event) {
+        if (reduced) event.viewTransition?.skipTransition();
+    }
+    window.addEventListener('pageswap', respectMotion);
+    window.addEventListener('pagereveal', respectMotion);
     mode();
     // Warm only the static lab interface after an intentional hover or
     // keyboard focus. The simulation starts exclusively on the lab page.

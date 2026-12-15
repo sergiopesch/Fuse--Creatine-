@@ -62,12 +62,26 @@ function grainTexture() {
 }
 
 const vertexShader = `
+    uniform vec3 origin;
     varying vec3 surface;
     varying vec3 face;
     void main() {
-        surface = position;
+        // The vermilion inlay is a separate mesh with a translated origin.
+        // Sample the same liquid front as the tablet beneath it.
+        surface = position + origin;
         face = normal;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }
+`;
+
+// In the tablet's local frame the leading corner hits the coffee first.
+// Keep the wetted surface and the point of release identical across shaders.
+export const wettingFront = `
+    float contactAge(vec3 p, float progress) {
+        vec3 swell = p.x * vec3(4.3,11.3,26.7)
+            + p.z * vec3(1.53,-4.1,6.7) + p.y * vec3(1.12,2.2,5.8);
+        float height = .50 + .32*p.y + .06*p.x + dot(sin(swell),vec3(.057,.033,.016));
+        return progress*1.56 - .55 - height;
     }
 `;
 
@@ -78,6 +92,7 @@ const fragmentShader = `
     uniform float dissolution;
     varying vec3 surface;
     varying vec3 face;
+    ${wettingFront}
 
     // Three planar projections keep consistent grain across the bevel and stamp.
     vec4 sampleFace(vec2 coord) {
@@ -88,13 +103,17 @@ const fragmentShader = `
     }
 
     void main() {
+        float wet=0., film=0.;
         if (dissolution > 0.) {
-            // The coffee reaches the underside first, breaking apart the surface
-            // at different depths instead of fading the whole model uniformly.
+            // Capillary action darkens the powder ahead of the dissolving edge.
+            // Small cavities flood earlier, leaving a ragged boundary.
             vec2 uv=surface.xy+surface.z*vec2(.56,.39);
             float scatter=texture2D(mineral,uv*.07).a+texture2D(mineral,uv*.39).a;
-            float height=.5+.32*surface.y+.06*surface.x;
-            if (height - scatter*.24 < dissolution*1.5-.55) discard;
+            float age=contactAge(surface,dissolution);
+            if (age+scatter*.22 > 0.) discard;
+            float front=age+.17+.087*scatter;
+            wet=smoothstep(-.105,.06,front);
+            film=smoothstep(-.02,.13,front);
         }
         vec3 unitNormal = normalize(face);
         vec3 N = normalize(turn * unitNormal);
@@ -134,7 +153,18 @@ const fragmentShader = `
         float spec = max(dot(N,specular),0.);
         float edgeLight = pow(1.-clamp(N.z,0.,1.), 3.);
         float sparkle = pow(spec,16.) * (.055 + 1.4 * metallicGlint);
-        vec3 colour = ao * (base * diffuse + sparkle + edgeLight * (.14 + gold * .39));
+        // A long, warm strip reflected by the curved edge faces the splash.
+        vec3 reflection = reflect(vec3(0.,0.,-1.), N);
+        float strip = pow(max(0.,1.-abs(reflection.x-.68)),8.) * max(0.,N.x);
+        vec3 rim = edgeLight * (.14 + gold * .39) + gold * strip * .54;
+        vec3 colour = ao * (base * diffuse + sparkle + rim);
+        if (wet>0.) {
+            // Coffee soaks into the outer grains. A thinner specular film
+            // advances behind the stain, breaking into warm flecks at the lip.
+            colour *= mix(vec3(1.), vec3(.51,.225,.092), wet);
+            vec3 sheen=vec3(1.,.86,.69)*(strip + 2.3*pow(spec,60.));
+            colour += film*(sheen+vec3(.98,.39,.075)*(.5*edgeLight+metallicGlint));
+        }
         // A soft shoulder preserves the surface detail on the lit upper edge.
         vec3 over = max(colour - .68, vec3(0.));
         colour = min(colour,vec3(.68)) + .32 * (vec3(1.) - exp(-over/.32));
@@ -167,6 +197,7 @@ export function finishBlock(root) {
             fragmentShader,
             uniforms: {
                 mineral: { value: mineral },
+                origin: { value: mesh.position },
                 ...lighting,
                 dissolution,
                 turn: { value: turn },
@@ -186,7 +217,7 @@ export function finishBlock(root) {
             edge.value
                 .set(0.92 - 1.9 * light, 0.52 + 0.08 * light, -0.24 - 0.08 * light)
                 .normalize();
-            gold.value.set(1, 0.22 + 0.44 * light, 0.086 + 0.254 * light);
+            gold.value.set(1, 0.17 + 0.49 * light, 0.053 + 0.287 * light);
             fill.value.set(0.28 + 0.03 * light, 0.119 + 0.099 * light, 0.091 + 0.047 * light);
             specular.value.copy(lamp.value);
             specular.value.z += 1;

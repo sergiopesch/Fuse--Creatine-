@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Fit the crew offline and let the visitor lead the conversation
+
+Measure the six fictional portraits offline and ship their fitted Blender geometry with the existing textures. Drive expression weights with the same dialogue, gaze and task state on both rendering paths. On a direct question, move the camera to the operator and return to the instrument afterwards. Use the same views for low bandwidth mode. Keep the homepage focused on the block and reserve sound and motion settings for the header menu.
+
 ## 2026-12-15 | Follow a physical sample and keep the lab usable without a GPU
 
 Calculate the machine state once from batch progress for both views. Allow manual navigation to release the camera without stopping the team. The courier carries a witness vial for inspection while the automated line measures residue. Keep the model deterministic across visits and frame rates. Use captured room stills for the first frame and the lighter station view, with the full instrument feed available in both modes.

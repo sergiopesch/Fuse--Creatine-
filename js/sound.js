@@ -21,12 +21,15 @@
     let lastPosition = scrollY;
     let lastTime = 0;
 
+    // The home menu uses a stable toggle label. The lab also shows the state in text.
+    const stateLabel = button.querySelector('span');
     function indicate() {
         const on = enabled && audio?.state === 'running';
-        const label = on ? 'Sound on' : 'Sound off';
         button.setAttribute('aria-pressed', String(on));
-        button.setAttribute('aria-label', label);
-        button.querySelector('span').textContent = label;
+        if (stateLabel) {
+            stateLabel.textContent = on ? 'Sound on' : 'Sound off';
+            button.setAttribute('aria-label', stateLabel.textContent);
+        }
     }
 
     // Breath, a slightly detuned open fifth, and an upper harmonic to carry
