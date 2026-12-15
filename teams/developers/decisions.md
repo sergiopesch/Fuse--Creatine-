@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Restore the liquid sequence behind native touch scrolling
+
+Removing the shared camera made the research section feel static. Keep text, tap targets and focus in the document and use the same camera for the opening, immersion, research and lab light. Delay the drop until the product answers have cleared the shot. Share one small water buffer across the three coffee scenes, skip decorative frames under load and keep transforms reversible without WebGL. Use a stable phone stage during toolbar changes. WebKitGTK reported an 843.984375 px chapter against an 844 px stage, which reversed two midpoint offsets and invalidated the entire macro animation. Bound the chapter length by the stage height and cover the fractional case in the browser suite.
+
 ## 2026-12-15 | Let mobile text follow the swipe
 
 A 100 px scroll moved the science heading up only 4 px and the product description down 24 px. Sharing timelines had preserved the unwanted movement. Give coarse pointers a separate layout with a short sticky opening. Keep the 3D block, let the text move with the document and use local photo motion for the remaining sections. This also avoids a second mobile WebGL pass and rebuilding the lab crop during Safari toolbar changes. See the [touch checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).

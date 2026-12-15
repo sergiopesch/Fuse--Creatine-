@@ -358,31 +358,42 @@ test.describe('touch scrolling', () => {
         await page.evaluate(async () => {
             await document.fonts.ready;
             document.querySelector('#journey').style.setProperty('--scene', '835px');
+            // Reproduce WebKit's subpixel chapter height with an integral
+            // sticky clientHeight. The midpoint keyframes must stay ordered.
+            for (const article of document.querySelectorAll('.questions article'))
+                article.style.minHeight = '834.984375px';
         });
         await scrollToChapter(page, '#lab');
-        await expect(page.locator('#lab img')).toBeInViewport();
+        await expect(page.locator('.room img')).toBeInViewport();
         const shared = await page.evaluate(() => {
             const animations = selector => document.querySelector(selector).getAnimations();
             const chapter = animations('.formula').find(a => a.animationName === 'chapter-travel');
             return (
                 chapter?.timeline instanceof ViewTimeline &&
-                ['.flight', '.cup', '.powder', '.bean-a', '.bean-d', '#aroma'].every(selector =>
-                    animations(selector).some(a => a.timeline === chapter.timeline)
+                ['.flight', '.cup', '.powder', '.liquid', '.bean-a', '.bean-d', '#aroma'].every(
+                    selector => animations(selector).some(a => a.timeline === chapter.timeline)
                 )
             );
         });
         expect(shared).toBe(true);
-        // These photos ride with their own articles, outside the opening camera.
-        await expect(page.locator('.questions article img, #lab img')).toHaveCount(4);
+        // The same native timelines carry the continuous macro and the
+        // glass-to-lab move, including without a GPU or on Data Saver.
+        const optics = page.locator('.exposure, .room img');
+        await expect(optics).toHaveCount(4);
         expect(
-            await page
-                .locator('.questions article img, #lab img')
-                .evaluateAll(images =>
-                    images.every(image =>
-                        image.getAnimations().some(a => a.timeline instanceof ViewTimeline)
-                    )
+            await optics.evaluateAll(nodes =>
+                nodes.every(node =>
+                    node.getAnimations().some(a => a.timeline instanceof ViewTimeline)
                 )
+            )
         ).toBe(true);
+        expect(
+            await page.evaluate(() =>
+                performance
+                    .getEntriesByType('resource')
+                    .some(entry => entry.name.endsWith('/espresso.js'))
+            )
+        ).toBe(false);
         const halfway = async () => {
             await page.evaluate(() => window.scrollTo({ top: 418, behavior: 'instant' }));
             await expect
@@ -398,6 +409,39 @@ test.describe('touch scrolling', () => {
         await scrollToChapter(page, '#hero');
         await expect(page.locator('.powder')).toHaveCSS('opacity', '0');
         expect(await halfway()).toEqual(start);
+    });
+
+    test('one compact water surface ripples at rest and yields to reduced motion', async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.addInitScript(() => {
+            // CI uses SwiftShader. Exercise the optional hardware path and
+            // count completed submissions independently of the sticky camera.
+            const gl = WebGL2RenderingContext.prototype;
+            const query = gl.getParameter;
+            const draw = gl.drawElements;
+            gl.getParameter = function (key) {
+                return key === 0x9246 ? 'Test GPU' : query.call(this, key);
+            };
+            gl.drawElements = function (...args) {
+                draw.apply(this, args);
+                if (this.canvas.classList.contains('surface')) {
+                    this.canvas.frames = (this.canvas.frames || 0) + 1;
+                }
+            };
+        });
+        await page.goto('/');
+        const water = page.locator('.cup .surface');
+        await expect(water).toBeVisible();
+        await expect.poll(() => water.evaluate(canvas => canvas.frames || 0)).toBeGreaterThan(1);
+        const buffer = await water.evaluate(canvas => canvas.width * canvas.height);
+        expect(buffer).toBeGreaterThan(300 * 150);
+        expect(buffer).toBeLessThan(361000);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(page.locator('.surface')).toHaveCount(0);
+        await expect(page.locator('.questions article img, #lab img')).toHaveCount(4);
+        await expect(page.locator('.optics')).toBeHidden();
     });
 
     for (const native of [true, false]) {
@@ -441,12 +485,29 @@ test.describe('touch scrolling', () => {
             }
             await scrollToChapter(page, '#product');
             await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
-            const titleTop = () =>
-                page.locator('#conceptTitle').evaluate(el => el.getBoundingClientRect().top);
-            const title = await titleTop();
-            await page.locator('#comparison summary').click();
+            // Read the actual first frame. Checking only after the resize
+            // settles misses a one-frame jump of the block on disclosure.
+            const [start, first, settled] = await page
+                .locator('#comparison summary')
+                .evaluate(async summary => {
+                    const frame = () => new Promise(requestAnimationFrame);
+                    const pose = () =>
+                        ['#conceptTitle', '.flight'].map(
+                            selector => document.querySelector(selector).getBoundingClientRect().top
+                        );
+                    await frame();
+                    const before = pose();
+                    summary.click();
+                    await frame();
+                    const opened = pose();
+                    await frame();
+                    return [before, opened, pose()];
+                });
             await expect(page.locator('#comparison p')).toBeVisible();
-            expect(await titleTop()).toBeCloseTo(title, 0);
+            for (const [title, block] of [first, settled]) {
+                expect(title).toBeCloseTo(start[0], 0);
+                expect(block).toBeCloseTo(start[1], 0);
+            }
             // An expanded answer must not pin the product across its own title.
             const gap = () =>
                 page.evaluate(() => {
@@ -456,9 +517,26 @@ test.describe('touch scrolling', () => {
                         flight.top
                     );
                 });
-            const before = await gap();
             await page.evaluate(() => scrollBy({ top: 170, behavior: 'instant' }));
-            await expect.poll(gap).toBeCloseTo(before, 0);
+            await expect.poll(gap).toBeCloseTo(start[0] - start[1], 0);
+            // The words follow the finger while the crema turns underneath.
+            // Check a small reversal in the middle of the shot on both paths.
+            const angles = await page.evaluate(async () => {
+                const shot = document.querySelector('.exposure:nth-child(2)');
+                const article = document.querySelector('.questions article:nth-child(2)');
+                const y = Math.round(scrollY + article.getBoundingClientRect().top);
+                const values = [];
+                for (const step of [0, 80, 0]) {
+                    scrollTo({ top: y + step, behavior: 'instant' });
+                    await new Promise(requestAnimationFrame);
+                    await new Promise(requestAnimationFrame);
+                    const matrix = new DOMMatrix(getComputedStyle(shot).transform);
+                    values.push(Math.atan2(matrix.b, matrix.a));
+                }
+                return values;
+            });
+            expect(angles[1] - angles[0]).toBeGreaterThan(0.08);
+            expect(angles[2]).toBeCloseTo(angles[0], 4);
             await scrollToChapter(page, '#lab');
             await expect(page.locator('#lab a')).toBeInViewport();
             expect(
@@ -466,7 +544,7 @@ test.describe('touch scrolling', () => {
                     () =>
                         performance
                             .getEntriesByType('resource')
-                            .filter(entry => /\/(wheel|espresso)\.js$/.test(entry.name)).length
+                            .filter(entry => entry.name.endsWith('/wheel.js')).length
                 )
             ).toBe(0);
         });

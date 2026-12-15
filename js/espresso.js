@@ -2,6 +2,7 @@
 // the surface colour. The water mesh, light and suspended drops move separately.
 (() => {
     const phone = matchMedia('(max-width: 820px)');
+    const stacked = matchMedia('(max-width: 820px) and (orientation: portrait)');
     const cols = phone.matches ? 72 : 96;
     const rows = phone.matches ? 48 : 64;
     const surface = `#version 300 es
@@ -198,7 +199,7 @@
         return indices;
     }
 
-    window.createEspresso = async (canvas, compactGPU) => {
+    window.createEspresso = async (canvas, compactGPU, touch = false) => {
         const gl = canvas.getContext('webgl2', {
             alpha: false,
             antialias: false,
@@ -277,7 +278,9 @@
                     mask: cup ? style.maskImage : 'none',
                 };
                 if (cup) continue;
-                const limit = compactGPU || phone.matches ? 640000 : 1152000;
+                // A phone gets one small surface shared by the three shots.
+                // Keep its buffer fixed even as a square exposure turns.
+                const limit = touch ? 360000 : compactGPU || phone.matches ? 640000 : 1152000;
                 const scale = Math.min(
                     devicePixelRatio,
                     2,
@@ -368,7 +371,9 @@
                 gl.uniform3f(u.pixels, (width * dx) / sx, dx, dy);
                 gl.uniform2f(u.screen, width, height);
                 gl.uniform1i(u.scene, scene === 'cup' ? 0 : scene === 'liquid' ? 1 : 2);
-                gl.uniform1i(u.shade, scene === 'liquid' ? (phone.matches ? 2 : 1) : 0);
+                // The phone title crosses the foam with its own moving gradient.
+                const grade = scene === 'liquid' && !(touch && stacked.matches);
+                gl.uniform1i(u.shade, grade ? (phone.matches ? 2 : 1) : 0);
                 canvas.style.maskImage = mask ?? 'none';
                 canvas.style.transition = 'opacity .22s ease';
                 canvas.style.opacity = 1;
@@ -381,7 +386,7 @@
             gl.drawElements(gl.TRIANGLE_STRIP, stripLength, gl.UNSIGNED_SHORT, 0);
             gl.enable(gl.BLEND);
             gl.uniform1i(u.spray, 1);
-            gl.drawArrays(gl.POINTS, 0, compactGPU ? 110 : 220);
+            gl.drawArrays(gl.POINTS, 0, touch ? 80 : compactGPU ? 110 : 220);
             fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
             return true;
         }

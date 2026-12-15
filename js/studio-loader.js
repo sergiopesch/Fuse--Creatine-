@@ -36,21 +36,11 @@
             })
         );
     }
-    // Choose once so rotating the phone or connecting a mouse can't move
-    // content between containers during a gesture.
+    // Keep the gesture model stable through rotation or an attached mouse.
     const touch = matchMedia('(pointer: coarse)').matches;
     const portrait = matchMedia('(max-aspect-ratio: 23/25)');
-    const research = touch
-        ? null
-        : window.createResearch(story, nativeCopy, chapterTimeline, portrait);
-    if (touch) {
-        // Only the opening needs a shared camera. Its containing block lets
-        // sticky positioning release the product with its own description.
-        const opening = document.createElement('div');
-        stage.before(opening);
-        opening.append(stage, select('#hero'), product);
-        story.classList.add('handheld');
-    }
+    story.classList.toggle('handheld', touch);
+    const research = window.createResearch(story, nativeCopy, chapterTimeline, portrait, touch);
     let vapour;
     const water = document.createElement('canvas');
     water.className = 'surface';
@@ -95,7 +85,7 @@
             image.dataset.motionSrc &&
             !reduced &&
             !navigator.connection?.saveData &&
-            (image.parentElement !== research?.swirl || !espresso);
+            (image.parentElement !== research.swirl || !espresso);
         if (soft) {
             image.classList.add('feathered');
             image.addEventListener('error', () => originalPhoto(image), { once: true });
@@ -198,7 +188,7 @@
         };
         dispersed = false;
         renderer?.resize(closeSize);
-        research?.measure(width, height, landscape.matches);
+        research.measure(width, height, landscape.matches);
         syncCamera(previous);
         schedule();
     }
@@ -214,9 +204,10 @@
         // On a narrow screen the image precedes the copy. Let it travel offscreen
         // along with that space as an expanded answer moves up the page.
         const excess = stacked ? Math.max(0, geometry.productHeight - height) : 0;
-        const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
+        const offset = Math.max(touch ? -height * 0.68 : -excess, Math.min(0, first)) * (1 - sink);
         const lift = (endY - y) * turn - arc * height * 0.045 + offset;
-        const fall = ((stacked ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
+        const level = touch && stacked ? 0.38 : stacked ? 0.63 : 0.61;
+        const fall = (level * height - endY) * sink + wave * height * 0.1;
         // Ease into the close-up without overshooting on the narrow portrait stage.
         const zoom = stacked ? 1 - (1 - turn) ** 2 : turn;
         const size = heroSize + (closeSize - heroSize) * zoom;
@@ -234,6 +225,17 @@
         // the smaller foreground objects and the current in the live mesh.
         return 'scale(' + (1 + 0.68 * turn) + ') translate(' + -turn * 3 + '%,' + -turn * 10 + '%)';
     }
+    // On phones the block and its label leave together. The paper occludes
+    // the turn, then reveals the block meeting the coffee above the next title.
+    function immersion(dive) {
+        return touch ? smooth(0.35, 0.94, dive) : smooth(0.03, 0.99, dive);
+    }
+    function dispersion(dive) {
+        return touch ? smooth(0.69, 1, dive) : smooth(0.22, 0.91, dive);
+    }
+    function coffeePose(sink) {
+        return 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
+    }
     const depths = [25, 32, 18, 61];
     function beanPose(i, turn, height, x = 0, y = 0) {
         const depth = depths[i];
@@ -241,13 +243,12 @@
         const dy = (y * -0.78 - (turn * height) / 100) * depth;
         return `translate3d(${dx}px,${dy}px,0) rotate(${turn * depth * 5}deg)`;
     }
-    // Keep the block moving from the first touch until the sticky stage
-    // releases. A flat easing tangent at either end feels like a brake.
+    // Keep the block moving from the first touch to the end of the turn.
     function turnAt(progress) {
         const eased = smooth(0.03, 0.97, progress);
         return touch ? 0.65 * progress + 0.35 * eased : eased;
     }
-    const touchFade = [0.43, 0.63];
+    const touchFade = [0.46, 0.61];
     const touchWideFade = [0.8, 0.95];
     const phoneFade = [0.71, 0.86, 0.125, 0.26];
     const wideFade = [0.7, 0.9, 0.05, 0.39];
@@ -280,7 +281,9 @@
             )
         )
             return;
-        stopCamera();
+        // A new timeline can have a pending first sample for one frame.
+        // Keep the existing view timeline alive while an answer expands.
+        if (!touch || previous?.height !== height) stopCamera();
         const span = height + length;
         const block = [],
             splash = [],
@@ -299,8 +302,7 @@
         if (!touch) description.push(fade(leave, 1, length), fade(end, 0, length));
         const title = [fade(0.08, 1), fade(0.4, 0)];
         const steam = [fade(0.02, 1), fade(0.32, 0)];
-        const shade = [fade(0.67, 0), fade(0.98, 1)];
-        if (!touch) shade.push(fade(0, 1, length), fade(0.24, 0, length));
+        const shade = [fade(0.67, 0), fade(0.98, 1), fade(0, 1, length), fade(0.24, 0, length)];
         // Explicit endpoints prevent interpolation back to the element's
         // underlying opacity before entry or after leaving the shot.
         for (const frames of [description, title, shade, steam]) {
@@ -311,27 +313,26 @@
             const offset = distance / span;
             const first = height - distance;
             const progress = clamp(distance / height);
-            const dive = touch ? 0 : clamp((distance - length) / height);
+            const dive = clamp((distance - length) / height);
             const turn = turnAt(progress);
-            const sink = smooth(0.03, 0.99, dive);
+            const sink = immersion(dive);
             block.push({ offset, transform: pose(first, turn, sink) });
             splash.push({ offset, transform: cupPose(turn) });
             still.push({
                 offset,
                 transform: 'rotate(' + (turn * 27 - 35 * sink) + 'deg)',
-                opacity: 1 - smooth(0.22, 0.91, dive),
+                opacity: 1 - dispersion(dive),
             });
             powder.push({
                 offset,
                 opacity: smooth(0.27, 0.78, progress),
                 transform: 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')',
             });
-            if (!touch)
-                coffee.push({
-                    offset,
-                    opacity: smooth(0.18, 0.68, dive),
-                    transform: 'scale(' + (1 + 0.2 * (1 - sink)) + ')',
-                });
+            coffee.push({
+                offset,
+                opacity: smooth(0.18, 0.68, dive),
+                transform: coffeePose(sink),
+            });
         }
         // Include both sides of an expanded answer. Its middle section
         // tracks the document linearly while the camera holds its angle.
@@ -340,16 +341,10 @@
         const steps = Math.ceil(height / 20);
         for (let i = 0; i < steps; i++) sample((Math.min(length, height) * i) / steps);
         if (length > height) sample(height);
-        // On touch the stage leaves with the article once it unpins.
-        // Two identical endpoints are enough to hold that last pose.
-        if (touch) {
-            sample(length);
-            sample(span);
-        } else {
-            for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
-        }
+        if (touch && length > height * 1.68) sample(height * 1.68);
+        for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
         try {
-            const timeline = chapterTimeline(product, formula, height);
+            const timeline = tracks[0]?.timeline ?? chapterTimeline(product, formula, height);
             const layers = [
                 [flight, block],
                 [cup, splash],
@@ -359,8 +354,8 @@
                 [fallback, still],
                 [paper, powder],
                 [mist, steam],
+                [liquid, coffee],
             ];
-            if (!touch) layers.push([liquid, coffee]);
             // A touch swipe has no mouse tilt. Let the browser carry each
             // bean with the coffee, even between JavaScript paint callbacks.
             if (!finePointer.matches) {
@@ -383,6 +378,11 @@
                 });
             }
             for (const [target, frames] of layers) {
+                const track = tracks.find(a => a.effect.target === target);
+                if (track) {
+                    track.effect.setKeyframes(frames);
+                    continue;
+                }
                 const animation = target.animate(frames, { timeline, fill: 'both' });
                 tracks.push(animation);
                 if (animation.timeline !== timeline) return stopCamera();
@@ -405,7 +405,6 @@
     let waterRequested = false;
     function loadWater() {
         if (
-            touch ||
             waterRequested ||
             reduced ||
             navigator.connection?.saveData ||
@@ -414,7 +413,7 @@
             return;
         waterRequested = true;
         import('/js/espresso.js')
-            .then(() => window.createEspresso(water, renderer?.compact))
+            .then(() => window.createEspresso(water, renderer?.compact, touch))
             .then(surface => {
                 if (!renderer) return surface?.dispose();
                 espresso = surface;
@@ -463,12 +462,15 @@
             lastInput = now;
             // Slow wheel ticks can be several frames apart. Sample the
             // next display callback to measure paint cadence independently.
-            if (!congested && !slowGPU)
+            // On a long swipe, resume the water as soon as the display
+            // recovers. A single late frame must not freeze later chapters.
+            if ((touch || !congested) && !slowGPU)
                 requestAnimationFrame(next => {
                     const elapsed = next - now;
                     if (reduced || document.hidden || elapsed >= 160) return;
-                    pressure = Math.max(0, pressure + (elapsed > 38 ? 4 : elapsed > 23 ? 2 : -1));
-                    congested = pressure >= 4;
+                    const cost = elapsed > 38 ? 4 : elapsed > 23 ? 2 : -1;
+                    pressure = Math.min(8, Math.max(0, pressure + cost));
+                    congested = pressure >= 4 || (congested && pressure > 0);
                 });
         }
         return now - lastInput < 160;
@@ -665,26 +667,26 @@
         lastTime = now;
         // Once the last chapter has scrolled away, native document scrolling
         // and the header are the only work left.
-        if (labTop <= -height || (touch && second <= 0)) return;
+        if (labTop <= -height) return;
         const moving = budget(now, delta);
         const busy = moving && (slowGPU || congested);
-        // Touch uses one GPU pass for the product. No competing water
-        // shader or velocity tail while the compositor is scrolling.
+        // Touch feedback belongs to the water. Keep momentum out of the block
+        // and never schedule extra frames to chase a swipe after it ends.
         const activeGPU = renderer?.hardware && !slowGPU && !touch;
         // Only the live renderer needs a tail after the gesture. The
         // illustration and photographs are already at their final poses.
         if (activeGPU && !congested && Math.abs(velocity) > 0.06 && labTop > height * 0.8)
             schedule();
-        const interval = busy ? 84 : activeGPU ? 40 : 66;
+        const interval = busy ? 84 : touch && espresso ? 32 : activeGPU ? 40 : 66;
         const sinceAmbient = now - lastAmbient;
-        const ambient = sinceAmbient >= interval && !(touch && moving);
+        const ambient = sinceAmbient >= interval && !(touch && busy);
         const t = now * 0.001;
         const damp = (from, to) =>
             Math.abs(to - from) < 0.005 ? to : to - (to - from) * Math.exp(-elapsed / 72);
         aimX = damp(aimX, targetX);
         aimY = damp(aimY, targetY);
         if (aimX !== targetX || aimY !== targetY) schedule();
-        const chapter = research?.paint(-second, t, velocity, aimX, aimY, ambient) ?? 0;
+        const chapter = research.paint(-second, t, velocity, aimX, aimY, ambient);
         const scene =
             chapter > 1.04 && chapter < 2.85
                 ? 'swirl'
@@ -706,18 +708,20 @@
         // During a quick swipe the full-screen photograph still follows
         // every scroll sample. Give the block priority over a second GPU
         // pass when both canvases are visible and competing for a frame.
-        const waterInterval = scene !== 'swirl' && Math.abs(velocity) > 0.32 ? 32 : 15;
+        const fast = Math.abs(velocity) > 0.32;
+        const waterInterval = touch ? (fast ? 48 : 32) : scene !== 'swirl' && fast ? 32 : 15;
         const paintWater =
             !busy &&
             (scene !== lastScene || (delta ? now - lastSurface >= waterInterval : ambient));
         // Hand off to the first microscope shot at the same speed as the copy.
         if (second <= 0 && geometry.copy !== Math.min(0.8, chapter)) {
             geometry.copy = Math.min(0.8, chapter);
-            positionCopy(
-                copy,
-                1 - (phone.matches ? smooth(0.18, 0.46, chapter) : smooth(0.06, 0.43, chapter)),
-                chapter * height * (phone.matches ? 0.96 : 0.68)
-            );
+            if (!touch)
+                positionCopy(
+                    copy,
+                    1 - (phone.matches ? smooth(0.18, 0.46, chapter) : smooth(0.06, 0.43, chapter)),
+                    chapter * height * (phone.matches ? 0.96 : 0.68)
+                );
             liquid.classList.toggle('off-camera', chapter >= 0.8);
         }
         if (paintWater && second <= 0)
@@ -731,7 +735,8 @@
             !!(scene && espresso) ||
             (scene === 'cup' && first > height * 0.68 && vapour !== null) ||
             chapter > 0 ||
-            (activeGPU && second > 0);
+            (activeGPU && second > 0) ||
+            (touch && espresso && first > -height * 0.34);
         // Once the steam has cleared there is no more time-driven motion.
         // A fresh scroll, resize or reversal schedules its own paint.
         if (chapter <= 3.68 && (background || (!touch && velocity) || moving) && !idle)
@@ -745,12 +750,12 @@
         // Read both legs from the same sample as the header, copy and
         // liquid. Only inertia and pointer tilt have a separate time base.
         const progress = clamp(1 - first / height);
-        const dive = touch ? 0 : clamp(1 - second / height);
+        const dive = clamp(1 - second / height);
         const turn = turnAt(progress);
-        const sink = smooth(0.03, 0.99, dive);
+        const sink = immersion(dive);
         const light = smooth(0.27, 0.78, progress);
         const amber = smooth(0.18, 0.68, dive);
-        const dissolve = smooth(0.22, 0.91, dive);
+        const dissolve = dispersion(dive);
         const stacked = geometry.stacked;
 
         const travel = geometry.first !== first;
@@ -783,7 +788,7 @@
                 if (light && amber < 1)
                     paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
                 liquid.style.opacity = amber;
-                if (amber) liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
+                if (amber) liquid.style.transform = coffeePose(sink);
                 flight.style.transform = pose(first, turn, sink, tablet);
             } else if (espresso && scene === 'liquid') {
                 pose(first, turn, sink, tablet);
@@ -802,15 +807,19 @@
             const arrival = Math.max(0, first) * (stacked ? 0.44 : 0.68);
             const departure = Math.max(0, height - second) * (stacked ? 1.24 : 0.68);
             positionCopy(formula, productOpacity(progress, dive), departure - arrival);
-            if (!touch && second > 0) {
+            if (second > 0) {
                 geometry.copy = null;
-                positionCopy(copy, smooth(0.64, 0.87, dive), (dive - 1) * height * 0.68);
+                if (!touch)
+                    positionCopy(copy, smooth(0.64, 0.87, dive), (dive - 1) * height * 0.68);
             }
         }
-        if (paintWater && second > 0) waterFrame(scene, now, scene === 'cup' ? progress : dive);
+        // The pressure ring meets the block later on phones, after the
+        // answers have passed. Its centre and zoom share the block's pose.
+        if (paintWater && second > 0)
+            waterFrame(scene, now, scene === 'cup' ? progress : touch ? sink : dive);
         // Product orientation tracks scroll. Keep slow light changes on
         // their own clock so repeated samples of a settled shot are free.
-        if (activeGPU && (ambient || moving)) {
+        if ((activeGPU && (ambient || moving)) || (touch && ambient && !moving && espresso)) {
             lightTime += Math.min(now - lastLight, 100) * 0.001;
             lastLight = now;
         }
@@ -839,12 +848,7 @@
         lastY = position();
         velocity = 0;
         story.classList.toggle('moving', !reduced);
-        if (touch) {
-            story.classList.toggle('tracking', !reduced);
-            const notes = select('.evidence');
-            if (reduced) select('.questions').after(notes);
-            else select('.questions article:last-child .finding').append(notes);
-        } else research.mode(!reduced);
+        research.mode(!reduced);
         dispersed = false;
         lastScene = null;
         if (reduced) {
@@ -913,6 +917,14 @@
         remeasure = true;
         schedule();
     }
+    // A disclosure changes the product timeline immediately. Waiting for
+    // the next resize frame would briefly sample the old poses against the
+    // new height. Only an actual open/close needs this pre-paint measure.
+    if (touch) {
+        new MutationObserver(() => {
+            if (!reduced && tracks.length) measure();
+        }).observe(formula, { subtree: true, attributeFilter: ['open'] });
+    }
     const sizes = new ResizeObserver(invalidate);
     sizes.observe(document.body);
     sizes.observe(story);
@@ -922,7 +934,7 @@
         if (innerWidth !== geometry.viewport || devicePixelRatio !== geometry.ratio) invalidate();
         else {
             // Browser chrome can slide while the scene height stays fixed.
-            research?.viewport();
+            research.viewport();
             geometry.range = Math.max(1, geometry.total - innerHeight);
             geometry.lastTop = undefined;
             schedule();

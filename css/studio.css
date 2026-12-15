@@ -1602,168 +1602,107 @@ html:has(#journey:not(.moving)) {
     }
 }
 
-/* Touch layout: the type, controls and section backgrounds travel with
-   the document. Only the imagery inside each shot has its own motion. */
+/* On phones the type, links and answers follow the document. Reuse each
+   chapter's timeline for the imagery, with no offset on the words. */
 .handheld.moving :is(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
     --arrival: 0;
     --departure: 0;
     will-change: auto;
 }
-.handheld.moving :is(.science-head, .finding, .lab-entry .wrap) {
-    animation: none !important;
-}
-.handheld.moving .optics,
-.handheld.moving .liquid {
-    display: none;
-}
-/* Expanding an answer should add space below the tapped row. */
 .handheld.moving #product {
     align-items: start;
     padding-top: max(52px, 8svh);
-}
-.handheld.moving #science,
-.handheld.tracking .lab-entry {
-    overflow: clip;
-    isolation: isolate;
-    background-color: #100301;
-}
-.handheld.moving #science::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: 60% center / cover;
-}
-.handheld.moving.diving #science::before {
-    background-image:
-        linear-gradient(0deg, #100301, transparent 25%, transparent 47%, #120502db 84%, #0f0301),
-        var(--crema);
-}
-.handheld.tracking .research {
-    width: 100%;
-    background: #100301;
-}
-.handheld.tracking .questions article {
-    position: relative;
-    overflow: clip;
-    isolation: isolate;
-    padding-inline: var(--gutter);
-    background: radial-gradient(ellipse at 60% 42%, #91270a, transparent 63%);
-}
-.handheld.tracking .questions img {
-    position: absolute;
-    z-index: -2;
-    width: 160%;
-    height: 86%;
-    left: -28%;
-    top: -8%;
-    margin: 0;
-    object-fit: cover;
-}
-.handheld.tracking .questions article::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    background: linear-gradient(#100301, transparent 21%, transparent 37%, #100301f2 72%, #100301);
-}
-.handheld.tracking .lab-entry::before {
-    display: block;
-    background: linear-gradient(#100301, transparent 18%, transparent 41%, #100301d9 76%, #100301);
+    padding-bottom: max(13svh, var(--scene) - 87svh);
 }
 .handheld.moving :is(summary, .lab-entry a) {
     scroll-margin-top: calc(var(--bar) + 10px);
 }
-@media (orientation: portrait) {
-    /* The large stage leaves room for retracted Safari bars. Reuse that
-       space for the next image once the reader scrolls past the answers. */
-    .handheld.moving #product {
-        padding-bottom: calc(var(--scene) - 98svh);
+/* The paper travels with the answers, revealing the immersion below it. */
+.handheld.moving .formula {
+    isolation: isolate;
+}
+.handheld.moving .formula::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: -10svh -10vw -12svh -14vw;
+    background: linear-gradient(
+        transparent,
+        #fbe8cf 10svh,
+        #fbe8cf calc(100% - 12svh),
+        transparent
+    );
+}
+@media (min-width: 821px), (min-width: 560px) and (min-aspect-ratio: 3/2) and (max-height: 520px) {
+    .handheld.moving .formula::before {
+        mask-image: linear-gradient(90deg, transparent, black 22%);
     }
+}
+@media (max-width: 820px) and (orientation: portrait) {
     .handheld.moving #science {
-        margin-top: calc(100svh - var(--scene));
-        min-height: max(490px, 78svh);
+        align-items: end;
+        padding-bottom: max(9svh, var(--scene) - 90svh);
     }
-    .handheld.tracking .questions article {
-        min-height: max(510px, 85svh);
-        padding-block: 42svh max(6svh, 42px);
+    .handheld.moving .liquid::after {
+        background: linear-gradient(#0c010075, transparent 21%, transparent 48%, #1101008f);
     }
-    .handheld.tracking .questions article:last-child {
-        align-items: start;
-        padding-top: 47svh;
-    }
-    .handheld.tracking .questions article:last-child img {
-        height: max(438px, 73svh);
-        top: -7svh;
-    }
-    .handheld.tracking .questions article:last-child::before {
-        height: max(510px, 85svh);
+    .handheld.moving.diving .liquid {
+        background-image: var(--crema);
     }
 }
-@media (orientation: landscape) {
-    .handheld.tracking .questions article:last-child {
-        align-items: start;
-    }
-    .handheld.tracking .questions img {
-        width: 85%;
-        height: 125%;
-        left: 27%;
-        top: -12%;
-    }
-    .handheld.tracking .questions article::before,
-    .handheld.tracking .lab-entry::before {
-        background:
-            linear-gradient(90deg, #100301, #100301cc 34%, transparent 75%),
-            linear-gradient(#100301, transparent 20%, transparent 80%, #100301);
-    }
+.handheld.tracking .questions article:last-child {
+    align-items: start;
+    padding-top: 47svh;
 }
-@supports (animation-timeline: view()) {
-    .handheld.moving #science::before,
-    .handheld.tracking .questions img {
-        animation: drift-past linear both;
-        animation-timeline: view();
-    }
-    .handheld.tracking .questions article:nth-child(even) img {
-        animation-direction: reverse;
-    }
-    .handheld.tracking .lab-entry img {
-        animation: enter-room linear both;
-        animation-timeline: view();
-        animation-range: entry 0% entry 100%;
-        transform-origin: 70% 28%;
-    }
-    @keyframes drift-past {
-        from {
-            transform: translateY(-5%) scale(1.15) rotate(-6deg);
-        }
-        to {
-            transform: translateY(5%) scale(1.27) rotate(7deg);
-        }
-    }
-    @keyframes enter-room {
-        from {
-            transform: scale(1.5);
-        }
-        to {
-            transform: scale(1);
-        }
-    }
+.handheld.tracking :is(.science-head, .finding, .lab-entry .wrap) {
+    position: relative;
+    isolation: isolate;
+    text-shadow: 0 1px 8px #100100db;
 }
-/* A negative end margin on the sticky element itself extends its
-   containing block and lets the product collide with the text on exit. */
-.handheld.moving .cinema {
-    margin-bottom: 0;
-}
-.handheld.moving .hero {
-    margin-top: calc(-1 * var(--scene));
-}
-.handheld.moving #science::after {
+/* Carry the contrast with the lines as they cross the brighter foam. */
+.handheld.tracking :is(.science-head, .finding, .lab-entry .wrap)::before {
     content: '';
     position: absolute;
     pointer-events: none;
-    inset: 0;
+    inset: -18svh -12vw;
     z-index: -1;
-    background: linear-gradient(#10030194, #100301aa 33%, transparent 60%, #100301);
+    background: linear-gradient(transparent, #150100bc 34%, #100100d4 66%, transparent);
+}
+@media (orientation: landscape) {
+    .handheld.tracking .questions article:last-child {
+        padding-top: max(15svh, 64px);
+    }
+    .handheld.tracking :is(.science-head, .finding, .lab-entry .wrap)::before {
+        display: none;
+    }
+}
+/* A low-power visit still has a rolling surface between scroll samples.
+   Keep this motion on the photo itself, inside the camera transform. */
+@media (prefers-reduced-motion: no-preference) {
+    .handheld.moving .cup:not(:has(.surface)) #campaign {
+        transform-origin: 70% 48%;
+        animation: swell 5s ease-in-out infinite alternate;
+    }
+    .handheld.moving .liquid:not(:has(.surface)) {
+        animation: tide 6s ease-in-out infinite alternate;
+    }
+    @keyframes swell {
+        from {
+            transform: scale(1.045) rotate(-2deg);
+        }
+        to {
+            transform: scale(1.12) rotate(4deg);
+        }
+    }
+    @keyframes tide {
+        from {
+            scale: 1.02;
+        }
+        to {
+            scale: 1.12;
+        }
+    }
 }
 @media (pointer: coarse) {
     .masthead::before {

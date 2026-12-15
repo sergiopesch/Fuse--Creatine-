@@ -1,6 +1,12 @@
 // One sticky lens for all three questions. The articles and controls stay in
 // the document flow. Their heights give us the length of each camera move.
-window.createResearch = function createResearch(story, nativeCopy, chapterTimeline, portrait) {
+window.createResearch = function createResearch(
+    story,
+    nativeCopy,
+    chapterTimeline,
+    portrait,
+    touch
+) {
     const room = document.createElement('div');
     room.className = 'room';
     const stage = story.querySelector('.optics');
@@ -12,12 +18,12 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
         .concat(lab.querySelector('.wrap'));
     const notes = story.querySelector('.evidence');
     notes.addEventListener('focusin', e => {
-        if (!tracking || !e.target.matches(':focus-visible')) return;
+        if (touch || !tracking || !e.target.matches(':focus-visible')) return;
         if (e.target.tagName === 'SUMMARY')
             articles[2].scrollIntoView({ block: 'start', behavior: 'instant' });
     });
     lab.addEventListener('focusin', e => {
-        if (tracking && e.target.matches(':focus-visible'))
+        if (!touch && tracking && e.target.matches(':focus-visible'))
             lab.scrollIntoView({ block: 'start', behavior: 'instant' });
     });
     const sources = articles.concat(lab).map(section => section.querySelector('img'));
@@ -113,8 +119,11 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
         viewport();
     }
     function viewport() {
-        if (visibleHeight === innerHeight && pendant?.tall === portrait.matches) return;
-        visibleHeight = innerHeight;
+        // The phone's address bar moves independently from the scene. Its
+        // frame-by-frame height changes must not rebuild the glass-to-lab move.
+        const frame = touch ? height : innerHeight;
+        if (visibleHeight === frame && pendant?.tall === portrait.matches) return;
+        visibleHeight = frame;
         previous = pendant = undefined;
     }
     function prepareLab() {
@@ -179,7 +188,10 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
         const y = height * (phone ? 0.29 : 0.47);
         try {
             for (const i of [0, 1]) {
-                const length = marks[i + 2] - marks[i + 1];
+                // WebKit can report two adjacent chapter origins 1/64 px
+                // closer than clientHeight. A reversed pair of offsets at
+                // the midpoint would invalidate the entire native animation.
+                const length = Math.max(height, marks[i + 2] - marks[i + 1]);
                 const timeline = chapterTimeline(articles[i], panels[i], height);
                 const frames = [];
                 for (let leg = 0; leg < 2; leg++) {
@@ -284,6 +296,28 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
             stopLab();
         }
     }
+    function positionPanels(distance) {
+        const h = height;
+        for (let i = 0; i < panels.length; i++) {
+            const top = marks[i + 1] - distance;
+            const ahead = clamp(top / h);
+            const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
+            const offset = behind - ahead;
+            if (offset === offsets[i]) continue;
+            offsets[i] = offset;
+            const amount = 1 - ease(phone ? 0.26 : 0.16, 0.46, ahead + behind);
+            const prior = amounts[i];
+            if (!amount && prior === 0) continue;
+            const style = panels[i].style;
+            if (amount !== prior) style.opacity = amount;
+            if (!nativeCopy) style.transform = 'translate3d(0,' + offset * h * 0.68 + 'px,0)';
+            const disabled = amount < 0.12;
+            const wasDisabled = prior < 0.12;
+            if (prior === undefined || disabled !== wasDisabled)
+                style.pointerEvents = disabled ? 'none' : '';
+            amounts[i] = amount;
+        }
+    }
     function paint(distance, t, velocity, aimX, aimY, ambient) {
         if (!tracking) return 0;
         const w = width,
@@ -306,25 +340,7 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
                 roomFade(0);
                 haloFade(0);
             }
-            for (let i = 0; i < panels.length; i++) {
-                const top = marks[i + 1] - distance;
-                const ahead = clamp(top / h);
-                const behind = i === 3 ? 0 : clamp(1 - (marks[i + 2] - distance) / h);
-                const offset = behind - ahead;
-                if (offset === offsets[i]) continue;
-                offsets[i] = offset;
-                const amount = 1 - ease(phone ? 0.26 : 0.16, 0.46, ahead + behind);
-                const prior = amounts[i];
-                if (!amount && prior === 0) continue;
-                const style = panels[i].style;
-                if (amount !== prior) style.opacity = amount;
-                if (!nativeCopy) style.transform = 'translate3d(0,' + offset * h * 0.68 + 'px,0)';
-                const disabled = amount < 0.12;
-                const wasDisabled = prior < 0.12;
-                if (prior === undefined || disabled !== wasDisabled)
-                    style.pointerEvents = disabled ? 'none' : '';
-                amounts[i] = amount;
-            }
+            if (!touch) positionPanels(distance);
             previous = p;
             if ((!p || p > 3.68) && airVisible) {
                 air.style.visibility = 'hidden';
