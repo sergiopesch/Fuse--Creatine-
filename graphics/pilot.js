@@ -1,9 +1,9 @@
 import { createShift, stations } from './pilot-run.js';
 import { targets, controls } from './pilot-model.js';
-import { setup, icon, num, who, portrait } from './pilot-ui.js';
+import { setup, icon, num, who, portrait, benchNote } from './pilot-ui.js';
 import { createRadio, advice } from './pilot-audio.js';
 import { createMarkers } from './pilot-markers.js';
-import { bookPages } from './pilot-book.js';
+import { bookPages, findings } from './pilot-book.js';
 import { sensorReading } from './pilot-cycle.js';
 import { drawMacro } from './pilot-macro.js';
 
@@ -12,20 +12,14 @@ const key = 'fuse.shift.1';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const names = Object.fromEntries(stations.map(s => [s.id, s]));
 const focus = el => el.focus({ preventScroll: true });
-const goal =
-    'Get a 3 g capsule to break up in coffee within 6 seconds. Leave no more than 50 mg in clumps after 15 seconds.';
+const goal = `Let’s press 3 g of creatine. Can it break up in coffee within ${targets.seconds} s and leave at most ${targets.residue} mg in clumps at ${targets.window} s?`;
 const text = (el, value) => {
     if (el.textContent !== value) el.textContent = value;
 };
 
 function report({ seconds, residue }) {
-    return (
-        '<div><strong>' +
-        seconds.toFixed(1) +
-        ' s</strong><span>Break-up · ≤ 6 s</span></div><div><strong>' +
-        residue +
-        ' mg</strong><span>Clumps · ≤ 50 mg</span></div>'
-    );
+    return `<div><strong>${seconds.toFixed(1)} s</strong><span>Break-up · ≤ ${targets.seconds} s</span></div>
+        <div><strong>${residue} mg</strong><span>Clumps at ${targets.window} s · ≤ ${targets.residue} mg</span></div>`;
 }
 function load() {
     try {
@@ -49,6 +43,7 @@ export function mount() {
     const stage = $('world-main'),
         log = $('p-log'),
         cam = $('p-camera'),
+        description = $('p-description'),
         lens = $('p-macro'),
         slider = $('p-slider');
     const nav = Array.from(document.querySelectorAll('#p-floor-nav button'));
@@ -146,6 +141,7 @@ export function mount() {
             done = complete();
         const i = stop?.index ?? -1;
         const reportOpen = done && (!stop || stop.id === 'assay');
+        const previous = s.history.at(done ? -2 : -1);
         const c = stop?.control;
         const lock = i < s.completed || s.active === s.station;
         followMode(following);
@@ -161,7 +157,9 @@ export function mount() {
         $('p-job').hidden = !active && !(free || (stop && i !== s.completed && !done));
         $('p-batch').textContent = 'Batch ' + num(s.run);
         $('p-section').textContent = reportOpen
-            ? 'Simulated report'
+            ? previous
+                ? 'Simulation vs batch ' + num(previous.run)
+                : 'Simulated report'
             : stop
               ? num(i + 1) + ' / 06'
               : 'Simulation';
@@ -176,31 +174,21 @@ export function mount() {
         const title = $('p-title');
         const start = !stop && !active && !s.completed;
         stage.classList.toggle('p-intro', start);
-        if (start) title.innerHTML = 'Build a FUSE <em>capsule.</em>';
+        if (start)
+            title.innerHTML = previous
+                ? 'Test a new <em>batch.</em>'
+                : 'Build a FUSE <em>capsule.</em>';
         else
             title.textContent = reportOpen
                 ? s.result.pass
                     ? 'Targets met.'
-                    : 'Refine the capsule.'
+                    : 'Adjust the batch.'
                 : stop
                   ? stop.name
                   : active
                     ? active.name
                     : next.name;
-        let copy = goal;
-        if (reportOpen) copy = s.result.reason + ' ' + s.result.advice;
-        else if (stop)
-            copy =
-                c?.help ||
-                'Max measures break-up time and the mass still clumped after 15 seconds.';
-        else if (s.completed || active)
-            copy = active
-                ? active.owner +
-                  ' is working on ' +
-                  active.name.toLowerCase() +
-                  '. Visit any station to check the batch.'
-                : next.owner + ' is ready at ' + next.name.toLowerCase() + '. ' + goal;
-        text($('p-description'), copy);
+        text(description, reportOpen ? findings(s) : start ? goal : benchNote(s, stop || next));
         cam.hidden = !stop;
         $('p-setting').hidden = !c;
         if (c) {
@@ -208,7 +196,6 @@ export function mount() {
             slider.max = c.max;
             slider.step = c.step;
             slider.disabled = lock;
-            $('p-label').textContent = c.label + (lock ? ' · Set' : '');
             slider.value = s.settings[c.id];
             value();
         }
@@ -230,9 +217,18 @@ export function mount() {
         } else action = stop.action;
         text(primary.firstElementChild, action);
         delegate.hidden = done && !reportOpen;
-        text(delegate, reportOpen ? 'Compare batches' : s.auto ? 'Take over' : 'Auto-run');
+        text(
+            delegate,
+            reportOpen
+                ? previous
+                    ? 'Compare batches'
+                    : 'Review settings'
+                : s.auto
+                  ? 'Take over'
+                  : 'Auto-run'
+        );
         delegate.title = reportOpen
-            ? 'Compare simulated batch reports'
+            ? 'Review simulated batch reports'
             : s.auto
               ? 'Finish the current operation, then wait for my input'
               : 'Let the team run every remaining station with these settings';
@@ -254,6 +250,10 @@ export function mount() {
     }
     function value() {
         const c = selected().control;
+        const before = s.history.at(complete() ? -2 : -1)?.settings[c.id];
+        const changed = before !== undefined && before !== s.settings[c.id];
+        const name = c.id === 'press' && changed ? 'Pressure' : c.label;
+        text($('p-label'), changed ? `${name} (was ${before} ${c.unit})` : name);
         const label = s.settings[c.id] + ' ' + c.unit;
         text($('p-value'), label);
         slider.setAttribute('aria-valuetext', label);
@@ -281,24 +281,30 @@ export function mount() {
             );
             track.style.setProperty('--p-pct', (working ? s.phase : 0) * 100 + '%');
         }
+        if (working && (!stop || stop === working)) text(description, benchNote(s, working));
         if (!stop) return;
         const running = stop === working,
             p = running ? s.phase : Number(stop.index < s.completed);
-        if (running)
-            text(primary.firstElementChild, stop.action + ' · ' + Math.floor(p * 100) + '%');
+        if (running) {
+            const action = stop.id === 'stir' && s.wet > 0 ? 'Mixing' : stop.action;
+            text(primary.firstElementChild, action + ' · ' + Math.floor(p * 100) + '%');
+        }
         primary.style.setProperty('--p-pct', (running ? p * 100 : 0) + '%');
         text($('p-sensor'), sensorReading(s, stop, p));
+    }
+    function trackSample() {
+        save();
+        if (s.auto && s.station !== s.active) go(s.active, false, true);
+        else {
+            followMode(s.auto);
+            render();
+        }
     }
     function begin(auto) {
         if (!shift.start(auto)) return;
         radio.say(s.active === 'grain' && s.history.length ? 'retry' : s.active);
         last = performance.now();
-        save();
-        if (auto && !s.station) go(s.active, false, true);
-        else {
-            followMode(auto && s.station === s.active);
-            render();
-        }
+        trackSample();
     }
     function finish(id) {
         const r = s.result;
@@ -322,7 +328,7 @@ export function mount() {
         const { adjust, value } = record.result;
         const changed = suggested && adjust && shift.configure(adjust, value);
         save();
-        go(adjust || 'grain');
+        go(changed ? adjust : 'grain');
         notice(
             'Batch ' +
                 s.run +
@@ -343,9 +349,7 @@ export function mount() {
         if (complete()) openLog();
         else if (s.active) {
             s.auto = !s.auto;
-            followMode(s.auto && selected() === current());
-            save();
-            render();
+            trackSample();
         } else begin(true);
     };
     slider.oninput = () => {
@@ -549,6 +553,7 @@ export function mount() {
             const { mountFloor } = await import('/js/generated/pilot-floor.js');
             floor = await mountFloor(canvas, {
                 state: s,
+                following: () => following,
                 project: markers.project,
                 person,
                 loss: fallback,

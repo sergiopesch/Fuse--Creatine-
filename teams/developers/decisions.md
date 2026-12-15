@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Use one physical scale on the pilot floor
+
+Frame a 19 mm concept square by changing the lens. Keep the die, cup, tooling, hands and sample line in the same metre system. Derive release time from the measured distance in the virtual rig and share the movement curve between views. Treat the nominal dimensions as provisional until R&D supplies measured ones. Keep the comparison between runs in the report so visitors can see what changing one setting did.
+
 ## 2026-12-15 | Fit one moving uniform per operator
 
 Apply the Anyone3D displacement method to clothing in Blender. Bind sleeves and trouser panels to the same joints that reach for the equipment and plant each foot. Adapt Charbaby’s gaze, speech and eye shading to the existing fictional portraits. Keep the fit and recording analysis offline. Reuse the seven face controls and the WebGL 2 lighting paths so the lab fits its existing download budget. Check both model encodings because mesh compression rounds eyelid and lip motion separately from the resting surface.

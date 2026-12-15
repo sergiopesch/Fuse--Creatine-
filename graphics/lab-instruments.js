@@ -1,3 +1,4 @@
+import { scale, cell } from './pilot-scale.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -38,134 +39,140 @@ function batch(scene, geometry, material, count) {
     return { put, commit, mesh };
 }
 
-// Two clear mould faces close ahead of the dosing stroke. The engraved
-// graduations ride with the facing instead of floating on the camera.
-function dieFaces(scene, basis) {
-    const opening = { value: 0 };
-    const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(0.119, 0.26));
-    geometry.instanceCount = 2;
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.62, 0.056), 0.4);
-    const faces = new THREE.Mesh(
-        geometry,
-        new THREE.ShaderMaterial({
-            uniforms: { opening },
-            transparent: true,
-            depthWrite: false,
-            vertexShader: `
-            uniform float opening;
-            varying vec2 lens;
-            void main(){
-                float side=gl_InstanceID==0?1.:-1.;
-                lens=vec2(side*position.x/.119+.5,uv.y);
-                vec3 p=position+vec3(side*(.0598+.133*opening),1.63,.056);
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-            }`,
-            fragmentShader: `
-            varying vec2 lens;
-            void main(){
-                float edge=min(lens.x,1.-lens.x);
-                float mark=abs(fract(lens.y*24.)-.5);
-                float ruler=(1.-smoothstep(.04,.079,mark))*step(.82,lens.x);
-                float reflection=.32*exp(-abs(lens.x+.16*lens.y-.29)*33.);
-                float bevel=1.-smoothstep(.004,.017,edge);
-                float alpha=.048+ruler*.56+reflection+.33*bevel;
-                gl_FragColor=vec4(mix(vec3(.81,.95,1.),vec3(.046,.02,.002),ruler),alpha);
-                #include <tonemapping_fragment>
-                #include <colorspace_fragment>
-            }
-        `,
-        })
-    );
-    faces.applyMatrix4(basis);
-    scene.add(faces);
-    return progress => {
-        opening.value = progress;
-        faces.visible = progress < 0.999;
-    };
-}
-
-// A split die supports the charge until the two lower leaves part. The die
-// opens laterally; the plunger keeps the finished block registered until then.
+// Split over a metered charge. The anvil halves support the underside at
+// cell.seat until release. The ram bottoms against the top of the compact.
 function die(scene, sampleMap) {
-    const tooling = batch(scene, new RoundedBoxGeometry(1, 1, 1, 1, 0.045), steel(), 32);
-    tooling.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.639, 0), 0.39);
+    const tooling = batch(scene, new RoundedBoxGeometry(1, 1, 1, 1, 0.07), steel(), 32);
+    tooling.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, cell.seat, 0), 0.135);
     tooling.mesh.frustumCulled = true;
-    const basis = new THREE.Matrix4().makeRotationY(0.34);
-    const faces = dieFaces(scene, basis);
+    const basis = new THREE.Matrix4().makeRotationY(cell.angle);
+    // Clear insert above the front ledge retains loose powder while
+    // leaving a sightline through the mould until its two halves part.
+    const insert = batch(
+        scene,
+        new THREE.BoxGeometry(),
+        new THREE.MeshStandardMaterial({
+            transparent: true,
+            opacity: 0.19,
+            roughness: 0.15,
+            depthWrite: false,
+        }),
+        2
+    );
+    insert.mesh.boundingSphere = tooling.mesh.boundingSphere;
+    insert.mesh.frustumCulled = true;
+    const half = scale.width / 2;
     const powder = new THREE.Mesh(
-        new RoundedBoxGeometry(0.231, 1, 0.106, 2, 0.007),
+        new RoundedBoxGeometry(scale.width, 1, scale.width, 2, 0.001),
         new THREE.MeshStandardMaterial({
             map: sampleMap,
             bumpMap: sampleMap,
-            bumpScale: 0.0015,
-            roughness: 0.81,
+            bumpScale: 0.000045,
+            roughness: 0.85,
         })
     );
-    powder.rotation.y = 0.34;
-    // Powder accumulates in a cone until the ram compresses it level.
     const mound = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.23, 0.105, 18, 10).rotateX(-PI / 2),
+        new THREE.PlaneGeometry(scale.width, scale.width, 14, 14).rotateX(-PI / 2),
         powder.material
     );
     const vertices = mound.geometry.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
-        const x = vertices.getX(i) / 0.115,
-            z = vertices.getZ(i) / 0.0525;
-        const grain = 1 + 0.092 * sin(x * 27 + z * 59);
-        vertices.setY(i, grain * (1 - x * x) * (1 - z * z));
+        const x = vertices.getX(i) / half,
+            z = vertices.getZ(i) / half;
+        vertices.setY(i, (1 + 0.06 * sin(x * 27 + z * 59)) * (1 - x * x) * (1 - z * z));
     }
     mound.geometry.computeVertexNormals();
-    mound.rotation.y = 0.34;
+    powder.rotation.y = mound.rotation.y = cell.angle;
     scene.add(powder, mound);
     return (run, shaft) => {
-        const { ram, feed, press, open, release, fold, powderDepth } = run;
-        // Keep the free end clear of the coffee, even with the jaws extended.
-        const base = 1.5 + 0.246 * fold;
-        faces(open);
-        const x = 0.127 + 0.058 * open;
-        const gap = 0.125 * release;
+        const { ram, feed, press, open, release, powderDepth } = run;
         const block = tooling.put;
+        const base = cell.seat;
+        const slide = 0.014 * release;
         for (const side of [-1, 1]) {
-            // The fixed bushings in the lid carry two telescoping columns.
+            const x = side * 0.048;
+            // Guide rods sit behind the aperture, outside the fall path.
             shaft(
                 basis,
                 chrome,
-                side * 0.181,
-                (1.782 + base) / 2,
-                -0.112,
-                0.024,
-                1.782 - base + 0.028
+                x,
+                (cell.guide + base) / 2,
+                -0.034,
+                0.007,
+                cell.guide - base + 0.014
             );
-            shaft(basis, copper, side * 0.181, base + 0.014, -0.112, 0.041, 0.051);
-            block(basis, black, side * 0.181, base - 0.01, -0.022, 0.042, 0.029, 0.219);
-            block(basis, copper, side * 0.181, base - 0.003, 0.084, 0.049, 0.019, 0.021);
-            block(basis, chrome, side * (0.065 + gap), base - 0.006, 0, 0.129, 0.012, 0.134);
-            block(basis, black, side * (0.065 + gap), base - 0.015, 0.065, 0.122, 0.01, 0.012);
-            block(basis, red, side * (0.065 + gap), base - 0.014, 0.072, 0.084, 0.004, 0.002);
-
-            // Precision slides run beneath the two halves of the bed.
-            block(basis, copper, side * 0.165, base - 0.012, -0.058, 0.115, 0.014, 0.017);
-            block(basis, chrome, side * 0.165, base - 0.012, 0.051, 0.115, 0.014, 0.017);
-            const wall = 0.255 * (1 - fold) + 0.002;
-            block(basis, chrome, side * x, base + wall / 2, 0, 0.017, wall, 0.142);
-            block(basis, black, side * x, base + wall / 2, 0.073, 0.014, wall, 0.006);
-            block(basis, copper, side * x, base + wall * 0.81, 0.077, 0.018, 0.028, 0.004);
-            block(basis, red, side * x, base + wall * 0.81, 0.08, 0.007, 0.019, 0.004);
+            shaft(basis, copper, x, base + 0.005, -0.034, 0.015, 0.028);
+            block(basis, black, x, base - 0.005, -0.01, 0.014, 0.012, 0.065);
+            block(basis, chrome, x, base - 0.005, 0.023, 0.013, 0.009, 0.002);
+            block(basis, red, x, base - 0.005, 0.024, 0.009, 0.0015, 0.001);
+            // Each ledge retracts into its own carriage.
+            block(basis, copper, side * (0.017 + slide), base - 0.002, 0, 0.034, 0.004, 0.029);
+            for (const z of [-0.017, 0.017])
+                block(basis, chrome, side * 0.032, base - 0.003, z, 0.047, 0.005, 0.005);
+            const wall = side * (half + 0.0022 + 0.019 * open);
+            block(basis, chrome, wall, base + 0.007, 0, 0.004, 0.014, 0.021);
+            block(basis, black, wall, base + 0.007, 0.011, 0.004, 0.013, 0.001);
+            block(basis, copper, wall, base + 0.011, 0.012, 0.003, 0.004, 0.001);
+            // A transverse guide connects each sliding cheek to its column.
+            shaft(
+                basis,
+                chrome,
+                (x + wall) / 2,
+                base + 0.006,
+                -0.007,
+                0.003,
+                Math.abs(x - wall),
+                PI / 2
+            );
+            block(basis, black, x, base + 0.002, -0.009, 0.009, 0.011, 0.01);
+            insert.put(
+                basis,
+                0xdaedf6,
+                side * (half / 2 + 0.019 * open),
+                base + 0.009,
+                half + 0.0012,
+                half,
+                0.01,
+                0.002
+            );
+            // Back and front halves form a four-sided cavity until ejection.
+            block(
+                basis,
+                chrome,
+                side * (half / 2 + 0.019 * open),
+                base + 0.007,
+                -half - 0.0012,
+                half,
+                0.014,
+                0.002
+            );
+            block(
+                basis,
+                chrome,
+                side * (half / 2 + 0.019 * open),
+                base + 0.002,
+                half + 0.0012,
+                half,
+                0.004,
+                0.002
+            );
         }
-        // The block emerges with the logo facing the operator.
-        block(basis, chrome, 0, ram + 0.007, 0, 0.235, 0.014, 0.112);
-        block(basis, black, 0, ram + 0.018, 0, 0.254, 0.009, 0.136);
-        block(basis, copper, 0, ram + 0.026, 0, 0.216, 0.008, 0.095);
-        block(basis, red, 0, ram + 0.017, 0.069, 0.132, 0.004, 0.002);
-        // A dark dosing port under the retracting ram.
-        shaft(basis, black, 0, ram - 0.0005, 0, 0.056, 0.002);
+        block(basis, chrome, 0, ram + 0.004, 0, scale.width, 0.008, scale.width);
+        block(basis, black, 0, ram + 0.011, 0, 0.026, 0.006, 0.026);
+        block(basis, copper, 0, ram + 0.016, 0, 0.029, 0.004, 0.029);
+        block(basis, red, 0, ram + 0.011, 0.0131, 0.015, 0.0014, 0.0005);
+        shaft(basis, black, 0, ram - 0.00015, 0, 0.005, 0.0003);
+        shaft(basis, chrome, 0, (cell.guide + ram + 0.018) / 2, 0, 0.017, cell.guide - ram - 0.018);
+        shaft(basis, copper, 0, ram + 0.023, 0, 0.024, 0.008);
+        insert.commit();
         tooling.commit();
-        powder.visible = feed > 0.002 && press < 0.97;
-        powder.position.y = 1.5 + powderDepth * 0.5;
-        powder.scale.y = Math.max(0.001, powderDepth);
-        mound.position.y = 1.5 + powderDepth;
-        mound.visible = powder.visible && feed < 0.977;
-        mound.scale.y = 0.023 * smoothstep(feed, 0.001, 0.067) * (1 - smoothstep(feed, 0.65, 0.98));
+        powder.visible = feed > 0.002 && press < 0.997;
+        powder.position.y = base + powderDepth * 0.5;
+        powder.scale.y = Math.max(0.00001, powderDepth);
+        mound.position.y = base + powderDepth;
+        mound.visible = powder.visible && feed < 0.99;
+        mound.scale.y =
+            0.0028 * smoothstep(feed, 0.001, 0.067) * (1 - smoothstep(feed, 0.65, 0.99));
     };
 }
 
@@ -217,17 +224,25 @@ function reader(scene, scanners) {
             shaft(basis, copper, 0, 0.557, 0, 0.102, 0.043);
             shaft(basis, chrome, x / 2, 0.56, z / 2, 0.036, 0.17, PI / 2, angle);
             shaft(basis, black, x, 0.55, z, 0.065, 0.084);
-            shaft(basis, copper, x, 0.512 - 0.039 * probe, z, 0.028, 0.025 + 0.078 * probe);
-            shaft(basis, chrome, x, 0.489 - 0.051 * probe, z, 0.012, 0.031);
+            shaft(basis, copper, x, 0.505 - 0.046 * probe, z, 0.022, 0.029 + 0.092 * probe);
+            shaft(basis, chrome, x, 0.462 - 0.092 * probe, z, 0.005, 0.061);
             // The paired cells receive the sample and the reference.
-            const h = 0.002 + aliquot * 0.122;
-            shaft(basis, i ? 0x7c3513 : 0x56230a, 0, 0.278 + h * 0.5, 0.17, 0.081, h);
-            shaft(basis, 0xe6a86a, 0, 0.278 + h, 0.17, 0.082, 0.003);
-            const y = 0.292 + 0.106 * run.scanHeight;
-            beam.put(basis, 0xffffff, 0, y, 0.17, 0.093, 0.033, 0.093);
+            const h = cell.readerDepth * aliquot;
+            shaft(
+                basis,
+                i ? 0x7c3513 : 0x56230a,
+                0,
+                0.278 + h * 0.5,
+                0.17,
+                scale.bore,
+                Math.max(0.00001, h)
+            );
+            shaft(basis, 0xe6a86a, 0, 0.278 + h, 0.17, scale.bore, 0.0005);
+            const y = 0.284 + 0.037 * run.scanHeight;
+            beam.put(basis, 0xffffff, 0, y, 0.17, 0.021, 0.013, 0.021);
             for (const side of [-1, 1]) {
-                shaft(basis, chrome, side * 0.085, y, 0.17, 0.026, 0.032);
-                shaft(basis, red, side * 0.068, y, 0.17, 0.015, 0.04, PI / 2);
+                shaft(basis, chrome, side * 0.036, y, 0.17, 0.014, 0.014);
+                shaft(basis, red, side * 0.023, y, 0.17, 0.006, 0.018, PI / 2);
             }
         }
         beam.commit();
@@ -243,7 +258,7 @@ export function instruments(scene, { bar, scanners, sampleMap }) {
     }
     let previousStage, previousPhase;
     return run => {
-        const { ram, phase, stage, time } = run;
+        const { phase, stage, time } = run;
         // During stirring and review all moving hardware is parked. Leave
         // its instance buffers untouched while the liquid continues to move.
         const parked =
@@ -252,8 +267,6 @@ export function instruments(scene, { bar, scanners, sampleMap }) {
         previousStage = stage;
         previousPhase = phase;
         press(run, shaft);
-        shaft(null, chrome, 0, (1.815 + ram + 0.03) / 2, 0, 0.073, 1.815 - ram - 0.03);
-        shaft(null, copper, 0, ram + 0.031, 0, 0.096, 0.011);
         analyse(run, shaft);
         for (let j = 0; j < 3; j++) {
             // The central group serves the batch, the two outer cups are
@@ -279,9 +292,20 @@ export function instruments(scene, { bar, scanners, sampleMap }) {
                       (1 - smoothstep(phase, t + 0.01, t + 0.07))
                 : 0;
         }
-        shaft(null, red, -1.22, 1.09 - push('release', 0.31), 0.62, 0.079, 0.01);
-        shaft(null, red, 5.51, 1.165 - push('analyse', 0.37), -2.54, 0.079, 0.01);
-        shaft(null, red, 0.82, 1.29, -4.785 - push('brew', 0.07), 0.071, 0.01, 0, 0, PI / 2);
+        if (!run.pilot) shaft(null, red, -1.22, 1.09 - push('release', 0.31), 0.62, 0.052, 0.01);
+        shaft(null, red, 5.51, 1.165 - push('analyse', 0.37), -2.54, 0.052, 0.01);
+        shaft(
+            null,
+            red,
+            0.82,
+            1.29,
+            -4.785 - push('brew', run.pilot ? 0.18 : 0.07),
+            0.052,
+            0.01,
+            0,
+            0,
+            PI / 2
+        );
         rods.commit();
     };
 }

@@ -62,15 +62,15 @@ function buildGraphics() {
     };
     const { outputFiles } = esbuild.buildSync({
         ...options,
-        entryPoints: ['graphics/lab.js', 'graphics/bench.js', 'graphics/pilot-floor.js'],
+        entryPoints: ['graphics/lab.js', 'graphics/pilot-floor.js'],
         splitting: true,
         chunkNames: 'shared-[hash]',
     });
-    // The homepage tablet and the visitor controls each fit in one request.
-    // Neither needs to wait for any of the room's shared chunks.
+    // Keep the 2D bench in the standalone build too. Otherwise esbuild can
+    // make it request the 3D bundle's interop helpers before the first draw.
     const standalone = esbuild.buildSync({
         ...options,
-        entryPoints: ['graphics/studio.js', 'graphics/pilot.js'],
+        entryPoints: ['graphics/bench.js', 'graphics/studio.js', 'graphics/pilot.js'],
         external: ['/js/generated/pilot-floor.js'],
     });
     outputFiles.push(...standalone.outputFiles);

@@ -21,6 +21,36 @@ const walkKeys = new Set([
     'ArrowDown',
 ]);
 
+// The tablet leaves the jaws less than half a second into mixing. Start
+// crossing the aisle during the last 800 ms of the pour, keeping the
+// instrument and batch clock at the coffee station until the handoff.
+export function followPour(nav) {
+    let leading = false;
+    return {
+        update(state, following, reduced) {
+            const lead =
+                !!following &&
+                !reduced &&
+                state.auto &&
+                state.station === 'heat' &&
+                state.active === 'heat' &&
+                state.phase >= 0.8;
+            if (lead === leading) return;
+            leading = lead;
+            nav.go(lead ? 'stir' : state.station, reduced);
+        },
+        go(id, reduced, speaking = false) {
+            // Preserve the easing and arrival time if we're already on our way.
+            const continuing = leading && id === 'stir' && !speaking && !reduced;
+            leading = false;
+            if (!continuing) nav.go(id, reduced, speaking);
+        },
+        cancel() {
+            leading = false;
+        },
+    };
+}
+
 // Adapter for the physical rig shared with the site's close-up timeline.
 // No station change advances a job. Only the batch model commands a motor.
 function instrumentFrame(cue, state) {
@@ -134,6 +164,7 @@ export async function mountFloor(canvas, options) {
     const nav = navigatorFor(team, side =>
         canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side }))
     );
+    const pour = followPour(nav);
     const cue = { trial: {}, batch: {} };
     const ray = new THREE.Raycaster();
     // The original rigs remain pickable on layer 1 when multi-draw is active.
@@ -152,6 +183,7 @@ export async function mountFloor(canvas, options) {
     let fence,
         inspection = 0;
     let budget = ceiling,
+        restoreAt = 0,
         slow = 0,
         quick = 0;
     let stickX = 0,
@@ -180,8 +212,9 @@ export async function mountFloor(canvas, options) {
             conversation = false;
             nav.go(state.station, motion.matches);
         }
+        if (!free && !conversation) pour.update(state, options.following?.(), motion.matches);
         const manual = keys.size || taps.size || stickX || stickZ;
-        const moving = manual || nav.moving() || drag;
+        const moving = manual || nav.moving() || drag?.look;
         const delta = last ? max(0, (now - last) * 0.001) : 0;
         const hz = software ? (moving ? 24 : 16) : moving || state.active ? 60 : 30;
         // Reduced motion keeps the readings current while a motor runs.
@@ -203,9 +236,13 @@ export async function mountFloor(canvas, options) {
         last = now;
         const dt = min(0.35, delta);
         if (!motion.matches) time += dt;
+        // Avoid reallocating colour and depth buffers between short swipes.
+        // Static views and reduced motion use the full budget immediately.
+        if (moving && !motion.matches) restoreAt = now + 150;
+        const inTransit = !motion.matches && now < restoreAt;
         // Full UHD on capable GPUs. Reduce fill cost only after sustained
         // missed frames. Ignore a cold compile or an idle tab wake-up.
-        if (delta > 0 && delta < 0.5 && !motion.matches && !(software && moving)) {
+        if (delta > 0 && delta < 0.5 && !motion.matches && !(software && inTransit)) {
             const late = delta > (software ? 0.13 : moving || state.active ? 0.036 : 0.055);
             slow = max(0, slow + (late ? 1 : -1));
             // The idle renderer deliberately runs at a lower cadence.
@@ -222,10 +259,7 @@ export async function mountFloor(canvas, options) {
                 quick = 0;
             }
         }
-        // The room's depth plate is reusable at rest. Hold a separate
-        // moving budget so that stopping immediately restores detail.
-        const pixels =
-            moving && !motion.matches ? min(software ? 162000 : 2560 * 1440, budget) : budget;
+        const pixels = inTransit ? min(software ? 162000 : 2560 * 1440, budget) : budget;
         const density = min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));
         if (canvas.width !== Math.round(w * density) || canvas.height !== Math.round(h * density))
             renderer.setSize(Math.round(w * density), Math.round(h * density), false);
@@ -238,7 +272,8 @@ export async function mountFloor(canvas, options) {
             Number(down('ArrowRight')) - Number(down('ArrowLeft')),
             free,
             motion.matches,
-            inspection
+            inspection,
+            state.wet
         );
         taps.clear();
         nav.project(camera, w, h);
@@ -277,6 +312,7 @@ export async function mountFloor(canvas, options) {
         if (!free) {
             conversation = false;
             free = true;
+            pour.cancel();
             nav.steer(0, 0);
             options.free?.();
         }
@@ -392,14 +428,14 @@ export async function mountFloor(canvas, options) {
         answer() {
             if (free || !state.station || conversation) return;
             conversation = true;
-            nav.go(state.station, motion.matches, true);
+            pour.go(state.station, motion.matches, true);
             queue();
         },
         go(id) {
             conversation = false;
             release();
             free = false;
-            nav.go(id, motion.matches);
+            pour.go(id, motion.matches);
             queue();
         },
         set(next) {

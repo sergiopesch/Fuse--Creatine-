@@ -72,7 +72,7 @@ function walk(legs, mark, scale) {
     const side = sin(course - facing - turn * 0.5);
     const gather = Math.abs(side) > 0.3 || Math.abs(turn) > 0.6;
     const count = gather
-        ? Math.ceil(Math.max((steps * stride) / 0.46, Math.abs(turn) / 1.4))
+        ? Math.ceil(Math.max((steps * stride) / 0.39, Math.abs(turn) / 1.4))
         : steps;
     const t = fraction * count;
     const beat = gather ? Math.min(2 * count - 1, Math.floor(t * 2)) : Math.round(t);
@@ -93,8 +93,17 @@ function walk(legs, mark, scale) {
         const goal = (swing ? moving : planted) / count;
         leg.distance = ((goal - fraction) * steps * stride) / scale;
         leg.course = course;
-        leg.yaw = facing + goal * turn;
-        leg.lift = swing ? lift * (gather ? 0.042 : 0.073) : 0;
+        // A worker may leave the bench halfway through a conversation.
+        // Keep each planted toe at its last heading until that foot swings.
+        if (!leg.travelling) {
+            leg.travelling = true;
+            leg.start = fraction < 0.5 ? 0 : 1;
+            const heading = facing + leg.start * turn;
+            leg.offset = angleDelta(leg.yaw ?? heading, heading);
+        }
+        const plantedWeight = 1 - smoothstep(Math.abs(goal - leg.start) * count, 0, 1);
+        leg.yaw = facing + goal * turn + leg.offset * plantedWeight;
+        leg.lift = swing ? lift * (gather ? 0.034 : 0.059) : 0;
         leg.pitch = leg.lift * cos(PI * phase) * cos(course - yaw) * 2.2;
     }
     return (swingLeft ? -1 : 1) * lift * 0.024;
@@ -117,6 +126,7 @@ export function createGait(model, joints) {
                 pivot = null;
             }
             for (const leg of legs) {
+                leg.travelling = false;
                 leg.distance = leg.lift = leg.pitch = leg.course = 0;
             }
             // Let the torso move independently for small looks. Take a

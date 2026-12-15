@@ -3,6 +3,7 @@
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
 By default writes transparent 3840px, 800px and 480px WebP stills alongside the mesh.
 Optional arguments after --: --size 800 --samples 4 --blend /path/to/Block.blend
+Use -- --lab-profile --output assets/lab/bench for just the release camera's side view.
 The exported glTF is Y-up, 2 x 2 x 0.90, facing +Z. No image maps are required.
 """
 import argparse
@@ -19,6 +20,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--size", type=int)
 parser.add_argument("--samples", type=int, default=16)
 parser.add_argument("--blend", type=Path)
+parser.add_argument("--lab-profile", action="store_true")
 parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "assets/models")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 args.output.mkdir(exist_ok=True, parents=True)
@@ -166,10 +168,11 @@ stripe.location = (0, -.432, -.245)
 finish(stripe)
 
 # Write the lightweight PBR mesh before attaching the Cycles-only texture networks.
-block.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(args.output / "fuse.glb"), export_format="GLB",
-                          use_selection=True, export_yup=True, export_texcoords=True,
-                          export_normals=True, export_materials="EXPORT")
+if not args.lab_profile:
+    block.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(args.output / "fuse.glb"), export_format="GLB",
+                              use_selection=True, export_yup=True, export_texcoords=True,
+                              export_normals=True, export_materials="EXPORT")
 
 
 def microstructure(mat):
@@ -297,12 +300,27 @@ scene.view_settings.look = "AgX - Medium High Contrast"
 scene.render.image_settings.file_format = "WEBP"
 scene.render.image_settings.color_mode = "RGBA"
 scene.render.image_settings.quality = 97
-if args.blend:
-    scene.render.filepath = f"//block-{scene.render.resolution_x}.webp"
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(args.blend), compress=True)
-for size in ([args.size] if args.size else [3840, 800, 480]):
-    scene.render.resolution_x = scene.render.resolution_y = size
-    scene.render.image_settings.quality = 84 if size == 480 else 97
-    scene.render.filepath = str(args.output / f"block-{size}.webp")
+if args.lab_profile:
+    # View the compact resting on its broad face, nine degrees above the
+    # horizontal. Rotate the camera around the model, preserving the relief
+    # of the face stamp and the rolled edge visible above the moving die.
+    elevation = math.radians(9)
+    camera.rotation_quaternion = Quaternion((1, 0, 0), math.pi - elevation)
+    camera.location = camera.rotation_quaternion @ Vector((0, 0, 9))
+    camera_data.ortho_scale = 2.2
+    area("Key · press", (-3, -3, -4), 590, 3, (1, .89, .77))
+    area("Rim · furnace", (2, 3, -1), 310, 2.5, (1, .4, .22))
+    scene.render.resolution_x, scene.render.resolution_y = 528, 300
+    scene.render.image_settings.quality = 88
+    scene.render.filepath = str(args.output / "tablet-profile.webp")
     bpy.ops.render.render(write_still=True)
+else:
+    if args.blend:
+        scene.render.filepath = f"//block-{scene.render.resolution_x}.webp"
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=str(args.blend), compress=True)
+    for size in ([args.size] if args.size else [3840, 800, 480]):
+        scene.render.resolution_x = scene.render.resolution_y = size
+        scene.render.image_settings.quality = 84 if size == 480 else 97
+        scene.render.filepath = str(args.output / f"block-{size}.webp")
+        bpy.ops.render.render(write_still=True)

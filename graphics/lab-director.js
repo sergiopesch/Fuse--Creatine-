@@ -172,30 +172,30 @@ export function createDirector(team) {
                 shot.focus = -0.014;
                 break;
             case 'inlet':
-                goal.x -= p * 0.205;
-                goal.y = 1.482 - 0.087 * t;
+                goal.y = 1.322 - 0.037 * t;
                 goal.distance = 1.778 - 0.304 * t;
                 goal.yaw = -0.247 + 0.532 * u;
                 goal.pitch = 0.128 + 0.123 * t;
-                frame(goal, aspect, lerp(0.796 - 0.132 * t, 1.34 - 0.204 * t, p), 0.519);
+                frame(goal, aspect, lerp(0.322 - 0.134 * t, 0.46 - 0.14 * t, p), 0.141);
                 shot.focus = -0.012;
                 break;
             case 'press':
                 // Keep both tools inside the frame until the powder compacts.
-                goal.y = 1.62 - 0.025 * t;
+                goal.y = 1.476 - 0.025 * t;
                 goal.distance = 1.618 - 0.256 * t;
                 goal.yaw = -0.226 + 0.41 * u + v * 0.104;
                 goal.pitch = 0.141 - 0.119 * t;
-                frame(goal, aspect, lerp(0.704 - 0.18 * t, 1.246 - 0.266 * t, p), 0.457);
-                shot.stop = 3.1;
+                frame(goal, aspect, lerp(0.258 - 0.155 * t, 0.471 - 0.258 * t, p), 0.091);
+                shot.focus = 0;
+                shot.stop = 5;
                 break;
             case 'imprint':
-                goal.y = 1.587 + 0.018 * t;
+                goal.y = 1.447 + 0.003 * t;
                 goal.distance = 1.49 - 0.164 * t;
                 goal.yaw = 0.664 - 0.316 * t + v * 0.122;
                 goal.pitch = 0.063 + 0.109 * u;
-                frame(goal, aspect, lerp(0.511 - 0.107 * t, 0.969 - 0.19 * t, p), 0.36);
-                shot.focus = -0.104;
+                frame(goal, aspect, lerp(0.11 - 0.038 * t, 0.293 - 0.114 * t, p), 0.071);
+                shot.focus = 0;
                 shot.stop = 2.85;
                 shot.gain = 0.94;
                 break;
@@ -214,12 +214,12 @@ export function createDirector(team) {
                 // Anticipate contact, then hold the plane of the meniscus
                 // instead of shaking the lens with the moving specimen.
                 const fall = smoothstep(phase, 0.322, 0.525);
-                goal.y = 1.57 - 0.121 * fall;
+                goal.y = 1.37 - 0.088 * fall;
                 goal.distance = 1.49 - 0.145 * t;
                 goal.yaw = 0.209 + 0.472 * u + 0.096 * v;
                 goal.pitch = 0.079 + 0.21 * t;
-                frame(goal, aspect, lerp(0.594 - 0.15 * t, 1.027 - 0.193 * t, p), 0.389);
-                shot.focus = -0.099 + 0.062 * fall;
+                frame(goal, aspect, lerp(0.401 - 0.19 * t, 0.586 - 0.248 * t, p), 0.154);
+                shot.focus = 0;
                 shot.gain = 0.951;
                 break;
             }
@@ -236,23 +236,23 @@ export function createDirector(team) {
                 break;
             }
             case 'vortex':
-                goal.y = 1.417;
+                goal.y = 1.278;
                 goal.distance = 1.602 - 0.154 * t;
                 goal.yaw = -0.18 + 0.644 * u + v * 0.13;
                 goal.pitch = 0.202 + 0.283 * t;
-                frame(goal, aspect, lerp(0.674 - 0.226 * t, 1.437 - 0.43 * t, p), 0.468);
-                shot.focus = -0.025;
+                frame(goal, aspect, lerp(0.195 - 0.069 * t, 0.395 - 0.11 * t, p), 0.112);
+                shot.focus = 0;
                 shot.stop = 3.4;
                 break;
             case 'dispersion':
                 // Skim the vortex at a different elevation to see the last
                 // pieces crossing the liquid surface under the viewing rim.
-                goal.y = 1.423;
+                goal.y = 1.282;
                 goal.distance = 1.347 + 0.191 * t;
                 goal.yaw = 0.907 - 0.389 * u;
                 goal.pitch = 0.296 - 0.134 * t + v * 0.037;
-                frame(goal, aspect, lerp(0.327 + 0.248 * t, 0.718 + 0.253 * t, p), 0.337);
-                shot.focus = -0.045;
+                frame(goal, aspect, lerp(0.106 + 0.082 * t, 0.243 + 0.08 * t, p), 0.105);
+                shot.focus = 0;
                 shot.gain = 0.967;
                 break;
             case 'observers':
@@ -472,7 +472,7 @@ export function createLens(renderer) {
             // On the working floor the operator and the controls often sit
             // on different planes. Reserve the shallow stop for directed shots.
             const aperture = focal / (walking ? 8 : shot ? (shot.stop ?? 1.65) : 4);
-            const focus = distance + (shot?.focus ?? -0.06);
+            const focus = distance + (shot?.focus ?? (camera.fov < 20 ? 0 : -0.06));
             uniforms.lens.value.set(
                 Math.min(0.03, (aperture * focal * distance) / (0.048 * (distance - focal))),
                 1 / focus

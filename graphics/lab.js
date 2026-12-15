@@ -235,12 +235,12 @@ export async function mountLab(canvas, labels, onLoss) {
         if (mode === 'sample') {
             Object.assign(goal, {
                 x: 0,
-                y: 1.505,
+                y: 1.364,
                 z: 0,
                 pitch: 0.213,
                 yaw: 0.35,
                 distance: lerp(2.05, 2.72, portrait),
-                fov: radToDeg(lerp(0.66, 0.96, portrait)),
+                fov: radToDeg(lerp(0.25, 0.345, portrait)),
                 offset: lerp(0.135, 0.11, portrait),
             });
         }
@@ -650,8 +650,8 @@ export async function mountLab(canvas, labels, onLoss) {
     raycaster.layers.enable(1); // Original joints of multi-draw rigs.
     const pointer = new THREE.Vector2();
     const chamber = new THREE.Box3(
-        new THREE.Vector3(-0.49, 1.04, -0.49),
-        new THREE.Vector3(0.49, 2.05, 0.49)
+        new THREE.Vector3(-0.29, 1.04, -0.29),
+        new THREE.Vector3(0.29, 1.77, 0.29)
     );
     const hitPoint = new THREE.Vector3();
     canvas.addEventListener(

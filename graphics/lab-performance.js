@@ -53,7 +53,9 @@ export function createExpression(id, joints) {
     // cues read the voice clock directly so a seek needs no warm-up.
     const interval = dwell + 1.65;
     const eyeLine = new Vector3(0, 0.122, 0.094);
-    let fixation = 0;
+    let fixation = 0,
+        gazeX = 0,
+        gazeY = 0;
     const direction = new Vector3();
     return {
         blink(t, phase, member) {
@@ -141,6 +143,22 @@ export function createExpression(id, joints) {
             face[2] = lerp(face[2], u * travel, weight);
             face[3] = lerp(face[3], v * travel, weight);
         },
+        // Let the eyes lead a turn over several display frames. Blink
+        // closure itself must stay immediate, even with a slow renderer.
+        settle(floor) {
+            if (!face || face.length < 7) return;
+            const lid = 1 - face[6];
+            if (lid <= 0.001) return;
+            const dx = face[2] / lid - gazeX,
+                dy = face[3] / lid - gazeY;
+            const move = floor.snap
+                ? 1
+                : Math.min(1, (24 * floor.dt) / Math.max(0.001, Math.hypot(dx, dy)));
+            gazeX += dx * move;
+            gazeY += dy * move;
+            face[2] = gazeX * lid;
+            face[3] = gazeY * lid;
+        },
         grip(sign, point, amount) {
             const hand = sign === 1 ? left : right;
             if (!hand) return;
@@ -207,19 +225,57 @@ export function createContacts(model, id, spine, joints, vessel) {
     const reach = createReach(spine);
     const fingertip = new Vector3(0.015, -0.421, 0.173);
     const grip = new Vector3(0.05, -0.353, 0.13);
-    const witnessGrip = new Vector3(-0.041, -0.353, 0.13);
+    // The 40 mm witness vial sits between the thumb and curled fingers.
+    const witnessGrip = new Vector3();
+    const freeHand = new Vector3(0, -0.399, 0.147);
     const target = new Vector3(),
         lip = new Vector3(),
         carry = new Vector3();
     return {
+        // Keep relaxed fingers on the aisle side of a benchtop. Fade out
+        // the constraint as the hand rises. Deliberate reaches are solved
+        // afterwards, so the relevant switch or target still wins.
+        clearance(upper, lower, side) {
+            lower.localToWorld(target.copy(freeHand));
+            const low = 1 - smoothstep(target.y, 1.065, 1.2);
+            if (!low) return;
+            let gap;
+            if (id === 'nina' || id === 'jules') {
+                gap = 2.416 - target.z;
+                target.z = Math.min(target.z, 2.416);
+            } else if (id === 'ava') {
+                gap = target.z + 4.64;
+                target.z = Math.max(target.z, -4.64);
+            } else if (id === 'max') {
+                gap = 5.37 - target.x;
+                target.x = Math.min(target.x, 5.37);
+            } else {
+                const r = Math.hypot(target.x, target.z);
+                gap = r - 1.455;
+                if (gap < 0) {
+                    target.x *= 1.455 / r;
+                    target.z *= 1.455 / r;
+                }
+            }
+            if (gap >= 0) return;
+            model.worldToLocal(target);
+            reach(upper, lower, side, freeHand, target, low);
+        },
         instrument(key, amount) {
             if (!amount) return;
             const [x, y, z] = key;
-            target.set(x, y + 0.12 * (1 - amount), z);
+            // At the powder bench the switch is behind the counter lip.
+            // Lift in the aisle first, then extend the hand over the edge.
+            const powder = id === 'nina' || id === 'jules';
+            const arc = 1 - amount;
+            target.set(x, y + (powder ? 0.24 : 0.12) * arc, z - (powder ? 0.37 : 0) * arc);
             model.worldToLocal(target);
             reach(joints.armL, joints.forearmL, 1, fingertip, target, amount);
         },
-        witness(sample, amount) {
+        witness(sample, amount, lift) {
+            // The elbow swings underneath the vial on the way up.
+            // Roll the contact across the finger pads as the forearm tilts.
+            witnessGrip.set(-0.045 + 0.004 * lift, -0.4 + 0.019 * lift, 0.137 - 0.011 * lift);
             target.copy(sample);
             target.y += (1 - amount) * 0.12;
             model.worldToLocal(target);
@@ -258,7 +314,7 @@ export function createContacts(model, id, spine, joints, vessel) {
         cup(t, sip, lift) {
             const contact = envelope(t, 4.56, 4.65, 6.52, 6.66);
             const held = envelope(t, 4.65, 4.75, 6.4, 6.52);
-            vessel.position.set(1.3, 1.078, -4.8);
+            vessel.position.set(1.3, 1.071, -4.8);
             model.worldToLocal(vessel.position);
             vessel.rotation.set(
                 -0.42 * smoothstep(sip, 0.69, 1),
@@ -270,7 +326,7 @@ export function createContacts(model, id, spine, joints, vessel) {
             carry.set(-0.147, 1.233 + 0.156 * lift, 0.482 - 0.044 * lift);
             lip.set(0, 0.047, 0.111);
             model.worldToLocal(joints.head.localToWorld(lip));
-            lip.sub(target.set(0, 0.046, -0.048).applyQuaternion(vessel.quaternion));
+            lip.sub(target.set(0, 0.037, -0.043).applyQuaternion(vessel.quaternion));
             carry.lerp(lip, sip);
             vessel.position.lerp(carry, held);
             // Reach over the counter lip before settling the fingers on the cup.

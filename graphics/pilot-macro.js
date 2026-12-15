@@ -1,11 +1,12 @@
 // Local instrument cameras use one fixed optical frame, 660 × 400 units.
 // Jobs supply absolute progress so visitors can change stations mid-transfer.
 import { movement } from './pilot-cycle.js';
+import { cell, scale, specimenHeight } from './pilot-scale.js';
 import { contact, release } from './pilot-run.js';
 import { loadTank } from './bench-physics.js';
 import { createFluid } from './bench-fluid.js';
 
-const { min, max, cos, sin, sqrt, exp, PI } = Math;
+const { min, max, cos, sin, sqrt, PI } = Math;
 const tau = PI * 2;
 const clamp = n => max(0, min(1, n));
 const noise = n => (((sin(923.47 * n) * 1576.7) % 1) + 1) % 1;
@@ -159,6 +160,9 @@ function grain(ctx, lens, p, state, t) {
     // As the pan fills, the angle of repose stays approximately constant.
     // A cone's height and radius grow with the cube root of its volume.
     const radius = Math.cbrt(fill);
+    // The 35 mm internal diameter and 24 mm wall set the image scale.
+    const pixels = 302 / 0.035;
+    const lip = 302 - 0.024 * pixels;
     const apex = 299 - radius * (96 + size * 6);
     // Borosilicate weigh boat on a balance pan.
     oval(ctx, 0, 368, 284, 21, '#0c0907b0');
@@ -170,9 +174,9 @@ function grain(ctx, lens, p, state, t) {
     rect(
         ctx,
         -169,
-        170,
+        lip,
         338,
-        153,
+        323 - lip,
         stripe(
             ctx,
             -169,
@@ -186,8 +190,8 @@ function grain(ctx, lens, p, state, t) {
         ),
         11
     );
-    oval(ctx, 0, 171, 169, 26, '#ffdebb80');
-    oval(ctx, 0, 171, 165, 23, '#1b130fab');
+    oval(ctx, 0, lip, 169, 26, '#ffdebb80');
+    oval(ctx, 0, lip, 165, 23, '#1b130fab');
     oval(ctx, 0, 304, 161, 23, '#e2c29e99');
     oval(ctx, 0, 302, 151, 19, '#432f24ab');
     // A conical mound flattens as it meets the walls. The projected top is
@@ -222,11 +226,11 @@ function grain(ctx, lens, p, state, t) {
         }
     }
     if (p > 0.245 && p < 0.85) {
-        for (let i = 0; i < 200; i++) {
-            const age = (noise(i) * 0.192 + 4 * p) % 0.192;
-            const y = (0.27 * age + 4.905 * age * age) * 1074;
+        for (let i = 0; i < 125; i++) {
+            const age = (noise(i) * 0.06 + 4 * p) % 0.06;
+            const y = (0.27 * age + 0.5 * scale.gravity * age * age) * pixels;
             if (53 + y > apex + 4) continue;
-            const x = (noise(i + 2) - 0.5) * (gate * 1.8 + age * 208);
+            const x = (noise(i + 2) - 0.5) * (gate * 1.8 + age * 580);
             const s = (0.6 + size * 2) * (0.5 + noise(i + 1));
             const active = p - age / 4;
             if (active < 0.245 || active > 0.8) continue;
@@ -235,11 +239,12 @@ function grain(ctx, lens, p, state, t) {
     }
     // Front refraction and etched graduations.
     for (const x of [-168, -161, -141, 136, 161, 167])
-        rect(ctx, x, 171, x === -141 ? 9 : 2, 144, x === -141 ? '#ffe4c43e' : '#ffe4b9af');
-    for (let i = 0; i < 13; i++) rect(ctx, 112, 189 + i * 9, i % 4 ? 10 : 23, 1.5, '#fffad5b9');
-    oval(ctx, 0, 171, 169, 25, '#ffdbba14');
+        rect(ctx, x, lip, x === -141 ? 9 : 2, 315 - lip, x === -141 ? '#ffe4c43e' : '#ffe4b9af');
+    for (let i = 0; i < 21; i++)
+        rect(ctx, 112, 298 - i * pixels * 0.001, i % 5 ? 10 : 23, 1.5, '#fffad5b9');
+    oval(ctx, 0, lip, 169, 25, '#ffdbba14');
     ctx.beginPath();
-    ctx.ellipse(0, 171, 169, 25, 0, 0, PI);
+    ctx.ellipse(0, lip, 169, 25, 0, 0, PI);
     ctx.strokeStyle = '#ffe1bd';
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -257,7 +262,8 @@ function blend(ctx, lens, p, state, t) {
     // A glass-fronted rotating drum. Grains ride the lifters up the
     // advancing wall, then cascade under gravity at the free surface.
     ctx.save();
-    ctx.translate(0, 207);
+    ctx.translate(0, 200);
+    ctx.scale(0.824, 0.824);
     const rim = ctx.createConicGradient(-0.52, 0, 0);
     gradient(rim, [
         '#e0b287',
@@ -303,7 +309,7 @@ function blend(ctx, lens, p, state, t) {
         ctx.restore();
     }
     if (drum > 0) {
-        const level = 185 - 163 * drum;
+        const level = 185 - 151 * drum;
         const yAt = x =>
             level -
             x * (0.42 * turn) +
@@ -351,7 +357,7 @@ function blend(ctx, lens, p, state, t) {
             rect(
                 ctx,
                 x,
-                -185 + age * age * (370 - 163 * drum),
+                -185 + age * age * (370 - 151 * drum),
                 1 + noise(i + 23),
                 2 + 4 * age,
                 '#fff4cfd9'
@@ -368,21 +374,38 @@ function blend(ctx, lens, p, state, t) {
     ctx.restore();
 }
 
+// A Cycles orthographic view of the same bevelled model used in the room.
+// The transparent 528 × 300 frame includes a 24 px gutter at either end.
+// Keeping that inset separate from the sample width preserves magnification.
+function compact(ctx, lens, x, y, width) {
+    if (lens.profile.naturalWidth) {
+        ctx.drawImage(
+            lens.profile,
+            x - width * 0.55,
+            y - width * 0.3125,
+            width * 1.1,
+            width * 0.625
+        );
+    } else {
+        const height = (width * scale.thickness) / scale.width;
+        rect(ctx, x - width / 2, y - height / 2, width, height, '#e8d5b8', width * 0.1);
+    }
+}
+
 function press(ctx, lens, p, state) {
-    const { force, die, squeeze, pressure } = movement(state);
-    const packed = 17 + 13 * force;
-    const close = ramp(p, 0.37, 0.391) * (1 - ramp(p, 0.635, 0.818));
-    const plunge = 91 + 59 * close + packed * pressure;
-    const fill = 311 - die * (161 - packed * squeeze);
+    const { die, squeeze, pressure, closed } = movement(state);
+    const pixels = 182 / scale.width;
+    const loose = pixels * cell.loose;
+    const stroke = loose - pixels * scale.thickness;
+    const plunge = 91 + (305 - loose - 91) * closed + stroke * pressure;
+    const fill = 305 - die * (loose - stroke * squeeze);
     support(ctx, lens);
     cylinder(ctx, lens, 0, 304, 362, 52);
     oval(ctx, 0, 306, 181, 22, '#d8b595');
     oval(ctx, 0, 306, 176, 19, '#534238');
     oval(ctx, 0, 305, 132, 16, '#140c08');
-    // The actuator reaches the loose powder, holds, then retracts while
-    // the denser compact keeps its final height.
-    // Follow the square when it leaves the die. After release the empty
-    // die remains visible if the visitor looks back from the next operation.
+    // The split seat holds the compact in place while the punch retracts.
+    // Looking back from mixing shows the empty bore left by its fall.
     const released = state.completed > 4 || (state.active === 'stir' && state.elapsed >= release);
     if (p > 0.174 && p < 0.37) {
         for (let i = 0; i < 180; i++) {
@@ -394,28 +417,27 @@ function press(ctx, lens, p, state) {
         }
     }
     if (die > 0 && !released) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(-91, fill, 182, 311 - fill, 13);
-        ctx.clip();
-        ctx.drawImage(lens.powder, -91, fill, 182, 317 - fill);
-        if (lens.square.naturalWidth) {
-            ctx.globalAlpha = squeeze;
-            ctx.drawImage(
-                lens.square,
-                -130,
-                fill - (312 - fill) * 0.205,
-                260,
-                (312 - fill) * 1.425
-            );
+        oval(ctx, 0, 305, 101, 15, '#140905e0');
+        if (squeeze < 1) {
+            ctx.drawImage(lens.powder, -91, fill, 182, 305 - fill);
+            oval(ctx, 0, fill, 91, 7, '#f6e6c7');
         }
-        ctx.restore();
+        if (squeeze) {
+            ctx.save();
+            ctx.globalAlpha = squeeze;
+            compact(ctx, lens, 0, (fill + 305) / 2, 182);
+            ctx.restore();
+        }
     }
-    cylinder(ctx, lens, -113, 151, 33, 153);
-    cylinder(ctx, lens, 113, 151, 33, 153);
-    for (let i = 0; i < 16; i++) rect(ctx, 97, 168 + i * 8, i % 5 ? 6 : 16, 1, '#110805');
+    const open = 46 * (1 - ramp(p, 0.015, 0.11) + ramp(p, 0.82, 0.96));
+    for (const sign of [-1, 1]) {
+        cylinder(ctx, lens, sign * (110 + open), 175, 38, 135);
+        rect(ctx, sign * (91 + open) - 2, 175, 4, 133, '#debb8acc');
+    }
+    for (let i = 0; i < 14; i++)
+        rect(ctx, 94 + open, 305 - i * pixels * 0.001, i % 5 ? 6 : 16, 1, '#110805');
     const shade = ctx.createLinearGradient(0, plunge, 0, plunge + 40);
-    if (die && !released)
+    if (die && !released && plunge + 40 > fill)
         rect(ctx, -91, max(fill, plunge), 182, 39, gradient(shade, ['#180c08c2', '#180c0800']));
     cylinder(ctx, lens, 0, -150, 169, plunge + 80);
     cylinder(ctx, lens, 0, plunge - 83, 312, 33);
@@ -428,9 +450,34 @@ function press(ctx, lens, p, state) {
 // Draw the glass with the original lip and heel fixed. The two straight
 // segments around the meniscus trade height as espresso enters the vessel.
 function glass(ctx, image, rise, fill) {
-    if (!image.naturalWidth) return;
+    if (!image.naturalWidth) {
+        const top = unit * (cell.surface - cell.rim);
+        const bottom = unit * scale.depth;
+        rect(
+            ctx,
+            -0.48,
+            top,
+            0.96,
+            bottom - top + 0.032,
+            stripe(
+                ctx,
+                -0.48,
+                0.96,
+                '#fff4be88',
+                '#fff4be22',
+                '#fff4be44',
+                '#fff4be18',
+                '#fff4be88'
+            ),
+            0.035
+        );
+        oval(ctx, 0, top, 0.48, 0.062, '#fff9d877');
+        if (fill) rect(ctx, -0.454, rise, 0.908, bottom - rise, '#351704');
+        return;
+    }
     const k = image.naturalWidth / 1254;
-    const s = 0.87 / 894;
+    // Artwork anchors at rows 367 (250 mL line) and 1030 (heel).
+    const s = (unit * scale.depth) / 663;
     const band = (from, to, y, h) =>
         ctx.drawImage(
             image,
@@ -444,7 +491,9 @@ function glass(ctx, image, rise, fill) {
             s * h
         );
     const shift = rise / s;
-    band(0, 222, -367, 222);
+    const lip = ((cell.rim - cell.surface) * unit) / s;
+    const neck = (lip - 145) / 99;
+    band(0, 222, -145 - 222 * neck, 222 * neck);
     const wet = ramp(fill, 0, 0.035);
     // The heel is below the first meniscus. Extend the empty wall to
     // that heel while the initial film of espresso forms over the bottom.
@@ -454,105 +503,150 @@ function glass(ctx, image, rise, fill) {
         // the coffee climbs the wall. Keep the lamp reflections stationary.
         ctx.save();
         ctx.globalAlpha = 1 - fill;
-        oval(ctx, 0, 0.55, 0.484, 0.066, '#fef7e087');
-        oval(ctx, 0, 0.55, 0.474, 0.059, '#23150ecf');
-        oval(ctx, 0, 0.55, 0.463, 0.054, '#ffdbaf50');
-        oval(ctx, 0, 0.55, 0.456, 0.05, '#38281c61');
+        oval(ctx, 0, scale.depth * unit, 0.484, 0.066, '#fef7e087');
+        oval(ctx, 0, scale.depth * unit, 0.474, 0.059, '#23150ecf');
+        oval(ctx, 0, scale.depth * unit, 0.463, 0.054, '#ffdbaf50');
+        oval(ctx, 0, scale.depth * unit, 0.456, 0.05, '#38281c61');
         for (let i = 0; i <= 20; i++)
-            rect(ctx, 0.33, 0.064 + i * 0.025, i % 5 ? 0.017 : 0.036, 0.0024, '#ffeed8cc');
+            rect(ctx, 0.33, 0.069 + i * 0.027, i % 5 ? 0.017 : 0.036, 0.0024, '#ffeed8cc');
         ctx.restore();
     }
     if (fill > 0) {
         ctx.save();
         ctx.globalAlpha = wet;
-        band(264, 460, -103 + shift, 196);
-        band(460, 1030, 93 + shift, 570 - shift);
         band(1030, 1254, 663, 224);
+        // Crop the wet sidewall instead of squeezing the graduations
+        // into the remaining depth when only part of the cup is full.
+        if (shift < 610) band(420 + shift, 1030, 53 + shift, 610 - shift);
+        // The camera plate includes "250 mL" at the right of the foam.
+        // Keep that corner on the wall as the moving centre passes it.
+        ctx.beginPath();
+        ctx.rect(-0.7, -1, 1.4, 1 + s * (53 + shift));
+        ctx.rect(-0.7, s * (53 + shift), 1.02, 0.05);
+        ctx.clip();
+        band(264, 460, -103 + shift, 196);
         ctx.restore();
     }
+}
+
+// The glass texture's 894-unit frame includes the walls. The liquid
+// occupies 90.8% of it. Everything else is projected from metres, including
+// the flight distance, the split gate and the interval between rail marks.
+const unit = 0.908 / scale.diameter;
+function releaseRig(ctx, lens, elapsed) {
+    const mm = unit / 1000;
+    const seat = -scale.clearance * unit;
+    const open = ramp(elapsed, (release * 0.31) / 0.354, release);
+    ctx.save();
+    ctx.scale(mm, mm);
+    const y = seat / mm;
+    cylinder(ctx, lens, 0, 78, 420, 40);
+    oval(ctx, 0, 78, 210, 10, '#b59a79');
+    oval(ctx, 0, 78, 207, 9, '#524137');
+    for (const side of [-1, 1]) {
+        const rail = side * 151;
+        cylinder(ctx, lens, rail, -230, 19, 310);
+        cylinder(ctx, lens, rail, y - 39, 33, 22);
+        collar(ctx, rail, y - 33, 33);
+        cylinder(ctx, lens, rail, 56, 33, 23);
+        for (let i = 0; i <= 31; i++)
+            rect(ctx, rail - 6, -5 * i, i % 2 ? 4 : 10, 0.52, '#130a05cc');
+        const jaw = side * (scale.width * 500 + 14 * open);
+        const lip = jaw - side * 8;
+        cylinder(ctx, lens, side * (48 + 14 * open), -260, 19, 261 + y);
+        rect(ctx, lip, y, side * 54, 5, '#816d5f');
+        rect(ctx, lip, y, side * 54, 0.8, '#f9e5b7');
+        cylinder(ctx, lens, jaw + side * 6, y - 14, 12, 15);
+    }
+    cylinder(ctx, lens, 0, 55, 183, 23);
+    oval(ctx, 0, 55, 91.5, 12, '#ccb599');
+    oval(ctx, 0, 55, 85, 10, '#fff8e5');
+    oval(ctx, 0, 55, 49, 8, '#663c2ec2');
+    ctx.restore();
 }
 
 function coffee(ctx, lens, p, state, t) {
     if (!lens.fluid) {
         lens.fluid = createFluid();
-        lens.glass = picture('/assets/lab/bench/glass-small.webp');
-        lens.grip = picture('/assets/lab/bench/grip-small.webp');
+        const width = navigator.connection?.saveData ? 0 : ctx.canvas.width;
+        const suffix = width > 1800 ? '' : width > 1070 ? '-medium' : '-small';
+        lens.glass = picture('/assets/lab/bench/glass' + suffix + '.webp');
         loadTank()
             .then(tank => {
                 lens.tank = tank;
             })
             .catch(() => {
-                /* Use the analytic spring below. */
+                // The waterline has analytic ripples if the wave solver is unavailable.
             });
     }
     const heat = state.station === 'heat';
-    const { fill, pour: brew } = movement(state);
-    const rise = 0.53 * (1 - fill);
-    const elapsed = heat ? 0 : state.elapsed;
-    const liquid = state.sample;
+    const { fill, pour: brew, draws, turn } = movement(state);
+    const { elapsed, wet, sample: liquid } = state;
     const speed = state.settings.stir;
-    const wet = heat ? 0 : state.wet;
     const stir = speed > 0 ? ramp(wet, 0, 0.7) * (1 - ramp(wet, 13.5, 15)) : 0;
     const impact = elapsed - contact;
-    const flight = heat ? 0 : clamp(state.fall);
-    const solid = liquid.solid;
-    const scale = heat || state.completed < 4 ? 395 : 462;
+    const flight = clamp(state.fall);
+    const size = Math.cbrt(liquid.solid);
+    const rise = unit * (scale.depth * (1 - fill) + draws * cell.drawdown);
+    // Follow the same release all the way to impact. On reduced motion the
+    // instrument cuts directly to the waterline after first contact.
+    const close = heat || state.completed < 4 ? 1 : t ? ramp(impact, 0, 0.82) : Number(impact >= 0);
+    const zoom = 128 + 193 * close;
+    const base = 275 - 137 * close;
     const run = {
         stage: 'release',
         time: t,
         phase: (4.08 + impact) / 8.5,
-        width: (ctx.canvas.width * scale) / 660,
+        width: (ctx.canvas.width * zoom) / 660,
         heat: state.settings.heat / 78,
         impact,
         flight,
         inlet: brew,
+        paired: true,
         rise,
         stir,
-        dissolve: 1 - solid,
-        // Scale pressure into the visual damping coefficient used by the
-        // original bench solver, independent of model kinetics in MPa.
+        dissolve: 1 - liquid.solid,
         batch: {
             compressionKpa: 12 + state.settings.press * 0.16,
             stirRateRpm: max(0.01, speed),
             seconds: state.result.seconds,
             grit: min(52, state.result.residue * 0.64),
         },
-        x: 0.054 * stir * sin(wet * speed * 0.004),
-        y:
-            impact < 0
-                ? -0.425 + 0.2705 * flight ** 2
-                : -0.1545 * exp(-4 * impact) * cos(8 * impact),
-        cube: heat || state.completed < 4 ? 0 : 0.309 * Math.cbrt(solid),
-        spin: 0.11 * flight ** 2 + stir * wet * 0.002 * speed,
+        cube: state.completed < 4 ? 0 : unit * scale.width * size,
+        x: 0,
+        spin: 0,
         speed: 0,
         twist: 0,
     };
-    // The archived bench solver slows its descent for the camera. Keep
-    // this shot on the rig's ballistic path until the shared waterline,
-    // then sample its damped buoyancy and wave solution from contact.
+    // Use the bench solver's wave field, not its upright sample trajectory.
     if (impact >= 0 && lens.tank) lens.tank.sample(run, { tick: state.run, duration: 8.5 });
-    run.twist += 0.002 * speed * Math.min(13.5, wet);
-    const base = heat || state.completed < 4 ? 144 : 292;
+    const current = stir * min(1, speed / 580);
+    const orbit = wet * speed * 0.004;
+    run.x = unit * 0.012 * current * sin(orbit);
+    run.y = unit * (cell.surface - specimenHeight(flight, wet, size, current));
+    run.spin = -0.038 * ramp(wet, 0, 0.15) - 0.19 * current * cos(orbit * 1.45);
+    run.turn = turn;
     ctx.save();
     ctx.translate(0, base);
-    ctx.scale(scale, scale);
+    ctx.scale(zoom, zoom);
+    releaseRig(ctx, lens, elapsed);
     glass(ctx, lens.glass, rise, fill);
     ctx.translate(0, rise);
     ctx.save();
     ctx.scale(0.454, 0.218);
     if (fill || brew) lens.fluid.draw(ctx, run);
     ctx.restore();
-    if (run.cube > 0.002 && lens.square.naturalWidth) {
+    if (run.cube > 0.002 && lens.profile) {
         ctx.save();
         if (impact >= 0) {
             ctx.beginPath();
             ctx.rect(-0.5, -1, 1, 1.011);
             ctx.clip();
+            ctx.globalAlpha = 1 - 0.32 * ramp(wet, 0, 2.5);
         }
         ctx.translate(run.x, run.y);
         ctx.rotate(run.spin);
-        const size = run.cube / 0.706;
-        ctx.drawImage(lens.square, -size / 2, -size / 2, size, size);
+        compact(ctx, lens, 0, 0, run.cube);
         ctx.restore();
     }
     ctx.save();
@@ -560,39 +654,20 @@ function coffee(ctx, lens, p, state, t) {
     if (fill || brew) lens.fluid.drawFront(ctx);
     ctx.restore();
     ctx.restore();
-    if (!heat && state.completed >= 4 && lens.grip.naturalWidth && elapsed < 1) {
-        const open = ramp(elapsed, release - 0.065, release + 0.04);
-        ctx.save();
-        ctx.translate(0, base - scale * (0.425 + 0.49 * ramp(elapsed, release, 0.95)));
-        const gripHeight = (0.309 * scale) / 338;
-        ctx.scale(gripHeight, gripHeight);
-        const h = lens.grip.naturalWidth / 887;
-        const strip = (x, y, w, height, to) =>
-            ctx.drawImage(lens.grip, x * h, y * h, w * h, height * h, x - 443.5, to, w, height);
-        strip(0, 0, 887, 1030, -1309);
-        for (const sign of [-1, 1]) {
-            ctx.save();
-            const left = sign < 0 ? 0 : 520;
-            ctx.translate(sign * 205, -297);
-            ctx.rotate(-sign * 0.38 * open);
-            ctx.translate(-sign * 205, 297);
-            strip(left, 1010, 367, 225, -299);
-            strip(left, 1627, 367, 147, -76);
-            ctx.restore();
-        }
-        ctx.restore();
-    }
     if (heat || brew) {
-        const x = -0.281 * scale;
-        cylinder(ctx, lens, x, -36, 46, 40);
-        cylinder(ctx, lens, x, -155, 115, 137);
-        // Slender temperature probe, with a reflection just beneath the surface.
+        for (const side of [-1, 1]) {
+            const x = side * 0.281 * zoom;
+            const tip = base - 0.365 * zoom;
+            cylinder(ctx, lens, x, -64, 48, tip + 50);
+            cylinder(ctx, lens, x, tip - 20, 27, 22);
+        }
+        // Probe tip follows the fill, clearing the wall and both feed tubes.
         ctx.save();
-        ctx.translate(148, -30);
-        ctx.rotate(0.19);
-        cylinder(ctx, lens, 0, 0, 10, 190 + scale * rise);
-        cylinder(ctx, lens, 0, -40, 30, 75);
-        collar(ctx, 0, 16, 30);
+        ctx.translate(45, -30);
+        ctx.rotate(0.096);
+        cylinder(ctx, lens, 0, 0, 8, base + 45 + zoom * rise);
+        cylinder(ctx, lens, 0, -40, 27, 75);
+        collar(ctx, 0, 16, 27);
         ctx.restore();
     }
     if (!fill) return;
@@ -600,8 +675,8 @@ function coffee(ctx, lens, p, state, t) {
     for (let i = 0; i < 54; i++) {
         const u = (noise(i) + t * 0.34) % 1;
         const r = 18 + u * 44;
-        const x = scale * ((noise(i + 1) - 0.5) * 0.68 + 0.08 * u * sin(t + i + 6 * u));
-        const y = base + rise * scale - u * 218;
+        const x = zoom * ((noise(i + 1) - 0.5) * 0.68 + 0.08 * u * sin(t + i + 6 * u));
+        const y = base + rise * zoom - u * 218;
         ctx.globalAlpha = 0.21 * warmth * sin(u * PI);
         ctx.drawImage(lens.mist, x - r, y - r * 1.5, r * 2, r * 3);
     }
@@ -611,7 +686,7 @@ function coffee(ctx, lens, p, state, t) {
 // The microscope shows a representative aliquot, not a count of molecules.
 // Stable seed positions let visitors compare residue across successive runs.
 function assay(ctx, lens, p, state, t) {
-    const sample = ramp(p, 0.39, 0.548);
+    const sample = movement(state).aliquot;
     const amount = sample * state.result.residue;
     rect(ctx, -330, 0, 660, 400, '#0c0503');
     glow(ctx, 0, 200, 310, '#ad4e08');
@@ -649,7 +724,15 @@ function assay(ctx, lens, p, state, t) {
         ctx.arc(0, 0, 135, 0, tau);
         ctx.clip();
         ctx.beginPath();
-        ctx.rect(-135, -135, 270 * sample, 270);
+        // Wall wetting draws the leading edge ahead on either side.
+        const meniscus = -151 + 304 * sample;
+        ctx.moveTo(-174, -140);
+        ctx.lineTo(meniscus + 18, -140);
+        ctx.quadraticCurveTo(meniscus - 26, 0, meniscus + 18, 140);
+        ctx.lineTo(-174, 140);
+        ctx.strokeStyle = '#fff2c290';
+        ctx.lineWidth = 4;
+        ctx.stroke();
         ctx.clip();
         oval(
             ctx,
@@ -661,7 +744,7 @@ function assay(ctx, lens, p, state, t) {
         );
         const count = min(180, Math.round(sqrt(amount) * 5));
         for (let i = 0; i < 160; i++) {
-            const a = tau * noise(i);
+            const a = tau * noise(i) + 0.24 * sample;
             const r = sqrt(noise(i + 181)) * 126;
             const cx = r * cos(a) + sin(t + i) * 0.7,
                 cy = r * sin(a);
@@ -670,7 +753,7 @@ function assay(ctx, lens, p, state, t) {
             oval(ctx, cx, cy - 1, s * 0.64, s * 0.64, '#ffdb303b');
         }
         for (let i = 0; i < count; i++) {
-            const a = tau * noise(i + 13);
+            const a = tau * noise(i + 13) + 0.24 * sample;
             const r = sqrt(noise(i + 216)) * 111;
             const s = (1 + state.settings.grain * 0.026) * (0.6 + noise(i + 163) * 2);
             ctx.save();
@@ -732,8 +815,8 @@ export function drawMacro(canvas, state, timeSeconds) {
         lens = workshop();
         tools.set(canvas, lens);
     }
-    if (!lens.square && ['stir', 'press'].includes(state.station))
-        lens.square = picture('/assets/lab/bench/square-medium.webp');
+    if (!lens.profile && ['stir', 'press', 'heat'].includes(state.station))
+        lens.profile = picture('/assets/lab/bench/tablet-profile.webp');
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const p =

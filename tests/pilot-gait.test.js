@@ -19,9 +19,14 @@ const { createGait, Object3D, Vector3 } = runInNewContext(
 // Measure actual exported joint pivots, including each operator's height.
 const glb = readFileSync('assets/lab/team.glb');
 const { nodes } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
-test.each(['ava', 'jules', 'max', 'mira', 'nina', 'theo'])(
-    '%s keeps a flat supporting shoe on a side step and its reverse',
-    id => {
+test.each(
+    ['ava', 'jules', 'max', 'mira', 'nina', 'theo'].flatMap(id => [
+        [id, 0],
+        [id, 0.26],
+    ])
+)(
+    '%s keeps a flat supporting shoe on a side step and its reverse from %f radians',
+    (id, offset) => {
         const model = new Object3D();
         model.scale.fromArray(nodes.find(n => n.name === id).scale);
         const joints = {};
@@ -45,7 +50,9 @@ test.each(['ava', 'jules', 'max', 'mira', 'nina', 'theo'])(
         for (let i = 0; i <= 240; i++) {
             const step = 1 - Math.abs(i / 120 - 1);
             model.position.set(step * 0.33, 0.003, 0);
-            model.rotation.y = step * 0.6;
+            // Start angled toward a visitor. The first step must leave
+            // the stance foot on the ground despite the initial heading.
+            model.rotation.y = step * 0.6 + offset * (1 - step);
             gait(
                 {
                     step,
@@ -53,7 +60,7 @@ test.each(['ava', 'jules', 'max', 'mira', 'nina', 'theo'])(
                     stride: 0.33,
                     course: Math.PI / 2,
                     walk: 1,
-                    yaw: model.rotation.y,
+                    yaw: step * 0.6,
                     turn: 0.6,
                 },
                 { dt: 1 / 60 },

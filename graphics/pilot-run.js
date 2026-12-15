@@ -1,11 +1,12 @@
 /* global module, require */
 const { controls, predict, sample, targets } = require('./pilot-model');
+const { scale } = require('./pilot-scale');
 
 // First contact is 625 ms into the instrument shot. Only time in the coffee
 // counts towards the 15-second screening window.
 const contact = 0.625;
 // The camera close-up and the full-size release rig share one drop.
-const flightTime = Math.sqrt((2 * 0.156) / 9.81);
+const flightTime = Math.sqrt((2 * scale.clearance) / scale.gravity);
 const release = contact - flightTime;
 const stirDuration = contact + targets.window;
 const historySize = 10;

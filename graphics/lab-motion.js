@@ -95,27 +95,39 @@ function makeSample(coffee) {
         vessel.add(m);
     }
     if (coffee) {
-        layer(0.049, 0.035, 0.084, 0.003, 0xf3efdd);
-        layer(0.046, 0.045, 0.004, 0.045, 0xce955c);
-        layer(0.042, 0.041, 0.002, 0.047, 0x653312);
-        const handle = new THREE.Mesh(
-            new THREE.TorusGeometry(0.022, 0.005, 6, 16),
-            vessel.children[0].material
-        );
-        handle.position.set(-0.047, 0.009, 0);
+        // Hollow porcelain lip with headroom above the reference coffee.
+        const porcelain = new THREE.MeshStandardMaterial({ color: 0xf3efdd, roughness: 0.25 });
+        const profile = [
+            [0, -0.035],
+            [0.029, -0.035],
+            [0.032, -0.032],
+            [0.044, 0.035],
+            [0.043, 0.037],
+            [0.041, 0.037],
+            [0.039, 0.026],
+            [0, 0.026],
+        ].map(([x, y]) => new THREE.Vector2(x, y));
+        vessel.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 32), porcelain));
+        layer(0.0395, 0.039, 0.0015, 0.027, 0xb66f38);
+        layer(0.037, 0.037, 0.001, 0.028, 0x482111);
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.004, 6, 16), porcelain);
+        handle.position.set(-0.044, 0.003, 0);
         vessel.add(handle);
     } else {
-        layer(0.021, 0.021, 0.149, 0.025, 0xcd7337);
-        layer(0.022, 0.022, 0.052, 0.039, 0xf7d698);
-        layer(0.023, 0.023, 0.014, 0.101, 0x33251c);
+        // A 40 × 110 mm stock vial. The knuckles wrap around the middle,
+        // leaving the screw cap and the batch stripe above the index finger.
+        layer(0.0195, 0.0195, 0.098, -0.005, 0x9d521e);
+        layer(0.0198, 0.0198, 0.045, 0.007, 0xf7e5c3);
+        layer(0.02, 0.02, 0.003, 0.026, 0xe65a35);
+        layer(0.021, 0.021, 0.013, 0.049, 0x33251c);
     }
     return vessel;
 }
 
 function makeTablet(robot) {
     const group = new THREE.Group();
-    const width = robot ? 0.38 : 0.34;
-    const height = robot ? 0.195 : 0.219;
+    const width = robot ? 0.38 : 0.29;
+    const height = robot ? 0.195 : 0.184;
     // Front and back share a single shell. A small strip graph reads from
     // the opposite side of the bench when the camera orbits behind the team.
     const shell = new THREE.Mesh(
@@ -232,7 +244,6 @@ export function createScientist(model, room, id, index) {
     const robot = id === 'pipette';
     const holding = id === 'mira' || robot;
     const pair = id === 'mira' || id === 'theo';
-    const shadow = room.shadow();
     const phase = 1.73 * index;
     const inspectionOffset = pair ? 0 : id === 'jules' || id === 'max' ? 1.7 : 3.5;
     const joints = {};
@@ -251,6 +262,7 @@ export function createScientist(model, room, id, index) {
     ]) {
         joints[joint] = model.getObjectByName(id + '_' + joint);
     }
+    const shadow = room.shadow(joints.footL, joints.footR);
     const gait = robot ? null : createGait(model, joints);
     const lids = model.getObjectByName(id + (robot ? '_eyes' : '_lids'));
     const spine = new THREE.Group();
@@ -279,7 +291,9 @@ export function createScientist(model, room, id, index) {
     if (tablet) model.add(tablet);
     const contacts = createContacts(model, id, spine, joints, vessel);
     const palmLocal = new THREE.Vector3();
-    const forearms = [joints.forearmL, joints.forearmR];
+    const palmRight = new THREE.Vector3();
+    const axis = new THREE.Vector3();
+    const align = new THREE.Quaternion();
     // Store the unassisted arm pose separately from the reach solver.
     const armPoses = [{}, {}];
     const [side, flex, arc, sweep, curlAmount] = gestures[id] || [];
@@ -300,7 +314,7 @@ export function createScientist(model, room, id, index) {
         const sip = taste && id === 'ava' ? envelope(beatTime, 0.51, 0.675, 0.774, 0.935) : 0;
         const collect =
             id === 'ava'
-                ? envelope(cycle, 4.52, 4.61, 4.72, 4.76) + envelope(cycle, 6.39, 6.46, 6.54, 6.65)
+                ? envelope(cycle, 4.5, 4.6, 4.74, 4.87) + envelope(cycle, 6.27, 6.4, 6.54, 6.67)
                 : 0;
         const examining =
             stage === 'analyse' && (id === 'max' || id === 'jules')
@@ -462,7 +476,7 @@ export function createScientist(model, room, id, index) {
                     0.05 * delivery +
                     0.009 * breath +
                     0.11 * trigger +
-                    0.086 * collect -
+                    0.166 * collect -
                     0.037 * sip),
             1.25,
             16,
@@ -483,10 +497,14 @@ export function createScientist(model, room, id, index) {
         const working = Math.max(trigger, collect, delivering);
         // Anticipation and rebound: a listener acknowledges a phrase
         // just after its stress, without making the other actors bob along.
+        // A failed read brings the chin down to recheck the sample.
+        // A successful one gets a small lift and a return to eye contact.
+        const reaction = floor?.reaction ?? 0;
         const nod =
+            -0.082 * reaction * (1 - glance) +
             (listen * (0.096 + index * 0.007) + 0.058 * reply) *
-            (envelope(line, 0.47, 0.607, 0.628, 0.755) -
-                0.36 * envelope(line, 0.695, 0.795, 0.82, 0.941));
+                (envelope(line, 0.47, 0.607, 0.628, 0.755) -
+                    0.36 * envelope(line, 0.695, 0.795, 0.82, 0.941));
         if (!robot) {
             const inhale = still * (breath * 0.0028 + reply * 0.002);
             spine.position.y = 0.95 + inhale;
@@ -543,7 +561,7 @@ export function createScientist(model, room, id, index) {
             if (holding) {
                 shoulder = (robot ? -0.58 : -0.29) + 0.035 * breath - 0.13 * present;
                 elbow = (robot ? -0.63 : -1.1) + 0.044 * sin(0.61 * t) - 0.21 * present;
-                yaw = -sign * (robot ? 0.22 : 0.186);
+                yaw = -sign * (robot ? 0.22 : 0.264);
             } else if (id === 'jules' && sign < 0) {
                 shoulder = -0.28 - 0.19 * lift;
                 elbow = -1.06 - 0.84 * lift;
@@ -633,13 +651,14 @@ export function createScientist(model, room, id, index) {
             // Solve contact from the neutral roll, even after a reverse seek.
             upper.rotation.set(shoulder, 0, 0);
             lower.rotation.set(elbow, yaw, roll, 'YXZ');
+            if (floor && free && !robot) contacts.clearance(upper, lower, sign);
         }
         if (floor) {
             contacts.instrument(floor.switch, trigger);
             contacts.review(floor.prop, floor.point);
             if (floor.hold) {
                 expression.grip(1, 0, floor.hold);
-                contacts.witness(floor.witness, floor.hold);
+                contacts.witness(floor.witness, floor.hold, floor.lift);
             }
         } else contacts.trigger(trigger, beatTime);
         if (id === 'theo' && stage === 'brief') {
@@ -657,18 +676,22 @@ export function createScientist(model, room, id, index) {
         if (tablet) {
             tablet.userData.update(cue);
             // Centre the device between the moving hand joints.
-            tablet.position.set(0, 0, 0);
-            for (const arm of forearms) {
-                palmLocal.set(0, robot ? -0.097 : -0.353, robot ? 0.105 : 0.142);
-                tablet.position.add(model.worldToLocal(arm.localToWorld(palmLocal)));
-            }
-            tablet.position.multiplyScalar(0.5);
+            palmLocal.set(0, robot ? -0.097 : -0.353, robot ? 0.105 : 0.142);
+            palmRight.copy(palmLocal);
+            model.worldToLocal(joints.forearmL.localToWorld(palmLocal));
+            model.worldToLocal(joints.forearmR.localToWorld(palmRight));
+            tablet.position.addVectors(palmLocal, palmRight).multiplyScalar(0.5);
             tablet.rotation.set(
                 -0.84 + 0.035 * breath - 0.48 * inspect + 0.27 * reply,
                 PI + spine.rotation.y,
                 0,
                 'YXZ'
             );
+            // Carry the device between both palm sockets during a lean.
+            // Matching only the average position lets one edge leave the grip.
+            axis.set(-1, 0, 0).applyQuaternion(tablet.quaternion);
+            align.setFromUnitVectors(axis, palmLocal.sub(palmRight).normalize());
+            tablet.quaternion.premultiply(align);
         }
         if (floor && !robot) {
             // Follow the actual object after the hands have moved. Aim
@@ -719,6 +742,7 @@ export function createScientist(model, room, id, index) {
             neck.x = followAngle(previousPitch, neck.x, 2.85, 17, floor);
             neck.y = clamp(followAngle(previousYaw - bodyDelta, neck.y, 4.4, 21, floor), -0.9, 0.9);
             if (weight) expression.attend(target, weight, direct);
+            expression.settle(floor);
         }
         drape?.();
     }

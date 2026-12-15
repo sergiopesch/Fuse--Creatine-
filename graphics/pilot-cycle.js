@@ -6,7 +6,20 @@ function ease(x, a, b) {
     return f * f * (3 - 2 * f);
 }
 
-export function movement({ completed, phase, active, settings }) {
+// Pipette takes a witness vial during the last seconds of mixing.
+// The reader takes a second aliquot at the assay bench.
+export function witness(wet) {
+    return ease(wet, 13.8, 14.84);
+}
+
+// Integral of a smooth speed ramp. The wet clock controls rotation even
+// when the camera changes. At zero rpm only waves and inlet flow remain.
+function turns(time, span) {
+    const x = clamp(time / span);
+    return span * x ** 3 * (1 - 0.5 * x) + Math.max(0, time - span);
+}
+
+export function movement({ completed, phase, active, settings, wet = 0 }) {
     const at = (key, index) => (active === key ? phase : Number(completed > index));
     const grain = at('grain', 0);
     const blend = at('blend', 1);
@@ -24,6 +37,7 @@ export function movement({ completed, phase, active, settings }) {
     const drained = ease(press, 0.017, 0.163);
     const die = ease(press, 0.185, 0.368);
     const fill = ease(heat, 0.24, 0.928);
+    const aliquot = ease(at('assay', 5), 0.39, 0.548);
     return {
         dose,
         pan: dose - drawn,
@@ -34,6 +48,10 @@ export function movement({ completed, phase, active, settings }) {
         speed: 4 * spin * (1 - spin),
         force,
         squeeze,
+        closed: ease(press, 0.37, 0.391) * (1 - ease(press, 0.63, 0.818)),
+        aliquot,
+        draws: witness(wet) + aliquot,
+        turn: 0.002 * settings.stir * (turns(wet, 0.7) - turns(wet - 13.5, 1.5)),
         pressure: squeeze * (1 - ease(press, 0.63, 0.818)),
         fill,
         pour: ease(heat, 0.21, 0.26) * (1 - ease(heat, 0.89, 0.94)),
@@ -55,7 +73,7 @@ export function sensorReading(state, stop, p) {
                 return cycle.drum ? 'Filling drum' : 'Drawing powder';
             return Math.round(settings.blend * cycle.spin) + ' / ' + settings.blend + ' s';
         case 'press':
-            return p === 1
+            return p >= 0.818
                 ? settings.press + ' MPa peak'
                 : Math.round(settings.press * cycle.pressure) + ' MPa';
         case 'heat':
@@ -72,7 +90,9 @@ export function sensorReading(state, stop, p) {
                     ? 'Split at ' + result.seconds.toFixed(1) + ' s'
                     : wet
                       ? 'Intact'
-                      : 'Ready')
+                      : state.fall > 0
+                        ? 'Falling'
+                        : 'Ready')
             );
         case 'assay':
             if (completed === 6) return result.residue + ' mg';

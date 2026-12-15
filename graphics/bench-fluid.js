@@ -535,7 +535,8 @@ export function createFluid() {
         const flow = clamp(run.stir);
         const rpm = (batch?.stirRateRpm || 580) / 580;
         const shear = flow * rpm + Math.abs(run.speed) * 0.084;
-        const turn = run.twist + 0.177 * t + 4.27 * rpm * ease(dissolve) + 0.203 * sin(0.74 * t);
+        const turn =
+            run.turn ?? run.twist + 0.177 * t + 4.27 * rpm * ease(dissolve) + 0.203 * sin(0.74 * t);
         state.alpha = ctx.globalAlpha;
         state.t = t;
         state.turn = turn;
@@ -577,15 +578,28 @@ export function createFluid() {
             ctx.drawImage(waterline.sheet, -1, -pitch, 2, pitch * 2);
         }
         if (inlet > 0.01) {
-            if (inlet > 0.38) {
-                const width = 0.33 + 0.019 * sin(t * 15);
-                ctx.globalAlpha = state.alpha * inlet;
-                ctx.drawImage(dent, jetX - width * 0.5, -width * pitch * 0.5, width, width * pitch);
-                ripples(ctx, jetX, t * 1.69, 0.34, state.alpha * inlet);
-                spray(ctx, seeds, drop, t, false, state.alpha * inlet, true);
+            // Only the pilot rig has twin feeds. Offset the second jet's
+            // turbulence while sharing the same pump and water level.
+            for (let jet = 0; jet < (run.paired ? 2 : 1); jet++) {
+                if (jet) ctx.scale(-1, 1);
+                const clock = t + jet * 0.31;
+                if (inlet > 0.38) {
+                    const width = 0.33 + 0.019 * sin(clock * 15);
+                    ctx.globalAlpha = state.alpha * inlet;
+                    ctx.drawImage(
+                        dent,
+                        jetX - width * 0.5,
+                        -width * pitch * 0.5,
+                        width,
+                        width * pitch
+                    );
+                    ripples(ctx, jetX, clock * 1.69, 0.34, state.alpha * inlet);
+                    spray(ctx, seeds, drop, clock, false, state.alpha * inlet, true);
+                }
+                ctx.globalAlpha = state.alpha;
+                stream(ctx, clock, inlet, run.rise);
+                if (jet) ctx.scale(-1, 1);
             }
-            ctx.globalAlpha = state.alpha;
-            stream(ctx, t, inlet, run.rise);
         }
         if (run.wave > 0.01 || run.sample > 0.97) {
             if (run.wave > 0.01) ripples(ctx, 0, t * 1.26, 0.94, state.alpha * run.wave);

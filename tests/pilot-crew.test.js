@@ -1,6 +1,7 @@
 const { runInNewContext } = require('node:vm');
 const { buildSync } = require('esbuild');
 const { stations, createShift } = require('../graphics/pilot-run');
+const { cell, scale } = require('../graphics/pilot-scale');
 const studio = {};
 const { createCrew, Group, createRadio, lines } = runInNewContext(
     buildSync({
@@ -69,6 +70,34 @@ test('a run interrupts the conversation and brings each operator back to the rig
     expect(actors.theo.reaction).toBe(0);
     tick(360);
     expect(Math.abs(actors.theo.reaction)).toBeLessThan(0.01);
+});
+
+test('Mira follows the specimen from the die to the coffee and then checks the readout', () => {
+    const { actors, tick, state, start } = lab();
+    state.completed = 4;
+    start();
+    tick(12);
+    expect(actors.mira.focusAt[1]).toBeCloseTo(cell.seat + scale.thickness / 2, 5);
+    tick(21);
+    expect(actors.mira.focusAt[1]).toBeLessThan(cell.seat);
+    expect(actors.mira.focusAt[1]).toBeGreaterThan(cell.surface);
+    expect(actors.mira.inspect).toBe(0);
+    tick(40);
+    expect(actors.mira.focusAt[1]).toBeCloseTo(cell.surface, 2);
+    tick(110);
+    expect(actors.mira.inspect).toBe(1);
+});
+
+test('a verdict interrupts side conversations before the operators turn to Max', () => {
+    const { actors, tick, state } = lab();
+    tick(120);
+    expect(actors.jules.mark.meeting).toBeGreaterThan(0.9);
+    Object.assign(state, { completed: 6, call: 'pass', talking: 'max' });
+    tick(143);
+    expect(actors.jules.mark.meeting).toBeLessThan(0.01);
+    expect(actors.jules.exchangePeer).toBe(actors.max.mark);
+    expect(actors.jules.listen).toBe(1);
+    expect(actors.jules.voice).toBeLessThan(0.01);
 });
 
 test('a handoff follows speech and releases the listener and docked courier', () => {

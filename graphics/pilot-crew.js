@@ -2,6 +2,7 @@
 // working mark. A task calls them back to the controls, even halfway through
 // the walk. Neither the job clock nor a change of view rewinds a person's stride.
 import { MathUtils } from 'three';
+import { cell, scale, specimenHeight } from './pilot-scale.js';
 import { createTransfer, pickup, delivery } from './pilot-transfer.js';
 import { angleDelta, envelope } from './lab-blocking.js';
 
@@ -13,7 +14,7 @@ const { atan2, hypot } = Math;
 const posts = {
     jules: {
         station: 'grain',
-        subject: [3.75, 1.24, 2.87],
+        subject: [3.75, 1.23, 2.87],
         responseDelay: 1.51,
         work: [4.35, 2.04, -1.06],
         check: [4.03, 1.87, -1.43],
@@ -29,7 +30,7 @@ const posts = {
     },
     theo: {
         station: 'press',
-        subject: [0, 1.63, 0],
+        subject: [0, cell.seat + scale.thickness / 2, 0],
         responseDelay: 1.86,
         work: [-1.83, 0.82, 1.66],
         check: [-1.99, 0.76, 2.9],
@@ -46,7 +47,7 @@ const posts = {
     },
     mira: {
         station: 'stir',
-        subject: [0, 1.24, 0],
+        subject: [0, cell.surface, 0],
         responseDelay: 0.61,
         work: [-1.82, -0.71, 1.25],
         check: [-1.96, -0.41, 0.2],
@@ -83,10 +84,15 @@ function walk(actor, away, dt, visitor, starting = false) {
     const course = atan2(dx, dz);
     // Jules can start a run from mid-conversation. Complete the short
     // sidestep and plant both feet before the first switch closes at 840 ms.
-    const pace = dt / Math.max(starting ? 0.61 : 0.99, length / 0.91);
+    const pace = dt / Math.max(starting ? 0.61 : 0.99, length / 0.74);
     // When reduced motion is enabled mid-stride, resume at the controls.
     const next = actor.snap ? 0 : clamp(actor.travel + (away ? pace : -pace), 0, 1);
-    const along = smoothstep(next, 0, 1);
+    // Accelerate out of the planted stance, then keep an even cadence.
+    // Easing the entire route would rush the middle two footfalls.
+    const ramp = 0.13;
+    const tail = Math.min(next, 1 - next);
+    const distance = (tail < ramp ? (tail * tail) / (2 * ramp) : tail - ramp * 0.5) / (1 - ramp);
+    const along = next < 0.5 ? distance : 1 - distance;
     const x = work[0] + dx * along;
     const z = work[1] + dz * along;
     // A visitor can stand in the way. Hold the current stride rather than
@@ -201,7 +207,7 @@ export function createCrew(team) {
             mark,
             speed: 0,
             dwell: 0,
-            focusAt: posts[id]?.subject,
+            focusAt: posts[id]?.subject.slice(),
             focusWeight: 0,
             travel: 0,
             discuss: 0,
@@ -259,9 +265,11 @@ export function createCrew(team) {
         // measurement. Keep both speakers in place for a manual handoff.
         let next = completed && !active ? jobs[target] : null;
         if (active && phase >= 0.47) next = jobs[target + 1];
+        const reporting = completed === 6 && talking === 'max' && !state.call?.startsWith('ask');
         function available(actor) {
             const owner = posts[actor.id].station;
             return (
+                !reporting &&
                 owner !== active &&
                 owner !== station &&
                 owner !== next &&
@@ -301,7 +309,6 @@ export function createCrew(team) {
         // Stagger the team's glances back to Max after he reads the assay.
         const from = split ? mira : sender;
         const to = split ? max : receiver;
-        const reporting = completed === 6 && talking === 'max' && !state.call?.startsWith('ask');
         for (const actor of order) {
             const observer = reporting && actor !== max && actor !== pipette;
             const peer = observer ? max : actor === to ? from : actor === from ? to : null;
@@ -310,7 +317,7 @@ export function createCrew(team) {
                 ? (verdictAge - posts[actor.id].responseDelay) / 1.85
                 : speech;
             const turn =
-                peer && !actor.mark.walk && !actor.mark.meeting
+                peer && !actor.mark.walk && actor.mark.meeting < 0.05
                     ? envelope(
                           progress,
                           listening ? 0.16 : 0.03,
@@ -330,7 +337,12 @@ export function createCrew(team) {
         // answering a question and always finish a lift already in progress.
         if (bar < 9 || bar >= 16.3) ava.tasting = false;
         else if (bar < 10.3) ava.tasting = !ava.travel && available(ava) && ava.attention < 0.05;
-        if (ava.tasting) ava.cup = 4.45 + 2.35 * smoothstep(bar, 10.3, 16.3);
+        if (ava.tasting && !snap) {
+            ava.cup = 4.45 + 2.35 * smoothstep(bar, 10.3, 16.3);
+            // Lift once to inspect the comparison cup and lower it before
+            // setting it back down. The visitor can interrupt with a question.
+            ava.inspect = envelope(bar, 11.1, 12.3, 14.1, 15.1);
+        }
 
         for (const actor of order) {
             const { id, rig, mark, cue } = actor;
@@ -345,6 +357,10 @@ export function createCrew(team) {
                     envelope(phase, Math.max(0, hit - 0.17), hit - 0.01, hit + 0.018, hit + 0.14);
             }
             if (onDuty) actor.inspect = Math.max(actor.inspect, inspectSample(id, state));
+            // Follow the falling compact, then hold on the point of contact.
+            if (id === 'mira' && onDuty) {
+                actor.focusAt[1] = specimenHeight(state.fall, state.wet, 1, 0);
+            }
             const dx = visitor ? visitor.x - mark.x : 0;
             const dz = visitor ? visitor.z - mark.z : 0;
             // Greet a visitor once they reach the bench. Settle back into

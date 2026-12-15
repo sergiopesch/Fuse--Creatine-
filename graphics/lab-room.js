@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { cell, scale } from './pilot-scale.js';
 import { createApparatus } from './lab-apparatus.js';
 import { buildAtmosphere } from './lab-atmosphere.js';
 import { buildArchitecture, blade, concrete } from './lab-architecture.js';
@@ -267,7 +268,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     function part(shape, x, y, z, w, h, d, colour, finish = 'matte', rx = 0, ry = 0, rz = 0) {
         // Reserve full radial detail for the luminaires and chamber. Most
         // vessel lips are barely a tenth of a metre across.
-        if (shape === 'rim' && w < 0.35) shape = 'lip';
+        if (shape === 'rim' && w < 0.35 && finish !== 'glass') shape = 'lip';
         if (shape === 'tube' && w < 0.17) shape = 'vial';
         const key = section + shape + finish;
         if (!batches.has(key))
@@ -405,8 +406,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         }
         // Pump control under the right group, aimed towards the barista.
         soft(0.82, 1.29, 0.352, 0.124, 0.143, 0.133, black, 'gloss');
-        tube(0.82, 1.29, 0.421, 0.096, 0.028, nickel, 'steel', pi / 2);
-        ring(0.82, 1.29, 0.436, 0.078, gold, 'lit', 0);
+        tube(0.82, 1.29, 0.421, 0.07, 0.028, nickel, 'steel', pi / 2);
+        ring(0.82, 1.29, 0.436, 0.057, gold, 'lit', 0);
         legend('BREW', 0.82, 1.238, 0.419, 0.092);
         box(0, 1.601, 0.355, 1.84, 0.018, 0.02, 0xffffbe, 'lit');
         for (let i = -1; i < 2; i++) {
@@ -433,14 +434,14 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             tube(x, 1.411, 0.23, 0.05, 0.042, bronze, 'brass');
             tube(x, 1.514, 0.18, 0.163, 0.198, nickel);
             tube(x + 0.12, 1.431, 0.27, 0.05, 0.4, black, 'gloss', pi / 2, -0.83);
-            part('cup', x, 1.148, 0.23, 1, 1, 1, white, 'gloss');
-            part('handle', x + 0.083, 1.219, 0.23, 1, 1.07, 1, white, 'gloss');
+            part('cup', x, 1.148, 0.23, 0.58, 0.61, 0.58, white, 'gloss');
+            part('handle', x + 0.049, 1.191, 0.23, 0.65, 0.7, 0.65, white, 'gloss');
 
             for (let k = 0; k < 3; k++) {
                 const u = x + 0.191 * (k - 1);
                 // Invert the clean cups on the warming rack.
-                part('cup', u, 2.107, 0.04, 1, 1, 1, white, 'gloss', pi);
-                part('handle', u + 0.083, 2.036, 0.04, 1, 1.07, 1, white, 'gloss');
+                part('cup', u, 2.107, 0.04, 0.58, 0.61, 0.58, white, 'gloss', pi);
+                part('handle', u + 0.049, 2.064, 0.04, 0.65, 0.7, 0.65, white, 'gloss');
             }
         }
         for (let i = -16; i <= 16; i++) box(i * 0.05, 1.143, 0.15, 0.021, 0.01, 0.36, black);
@@ -562,7 +563,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
                 for (let k = 0; k < 15; k++) {
                     const x = (k - 7) * 0.164;
                     if (random() > 0.083) {
-                        if (k % 5 === 1) flask(x, y + 0.027, 0, 0.35 + random() * 0.148, gold);
+                        if (k % 5 === 1) flask(x, y + 0.027, 0, 0.212 + random() * 0.083, gold);
                         else
                             jar(
                                 x,
@@ -582,7 +583,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             jar(-1.09 + j * 0.155, 1.02, 0.08, 0.192 + 0.14 * random(), 0.126);
         }
         rack(0.28, 1.02, 0.389);
-        flask(0.89, 1.02, 0.26, 0.429, 0x81411b);
+        flask(0.89, 1.02, 0.26, 0.272, 0x81411b);
     }
 
     function microscope(x, y, z) {
@@ -640,21 +641,21 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
                 // A clear optical cell directly between the collimator and
                 // receiver. A narrow aperture keeps the beam off adjacent jars.
                 tube(cx, y + 0.268, cz, 0.118, 0.02, black);
-                tube(cx, y + 0.346, cz, 0.089, 0.14, 0xe4fbfb, 'glass');
-                tube(cx, y + 0.418, cz, 0.097, 0.016, nickel, 'steel');
-                tube(cx, y + 0.428, cz, 0.064, 0.008, black);
+                tube(cx, y + 0.308, cz, 0.02, 0.062, 0xe4fbfb, 'glass');
+                tube(cx, y + 0.34, cz, 0.025, 0.006, nickel, 'steel');
+                tube(cx, y + 0.344, cz, 0.016, 0.004, black);
                 for (const side of [-1, 1]) {
-                    const sx = cx + 0.092 * side;
-                    soft(sx, y + 0.342, cz, 0.047, 0.167, 0.048, black, 'gloss');
-                    box(sx - side * 0.02, y + 0.341, cz, 0.012, 0.128, 0.022, nickel, 'steel');
-                    box(sx - side * 0.027, y + 0.341, cz, 0.003, 0.11, 0.009, red, 'lit');
+                    const sx = cx + 0.052 * side;
+                    soft(sx, y + 0.304, cz, 0.038, 0.077, 0.038, black, 'gloss');
+                    box(sx - side * 0.02, y + 0.304, cz, 0.01, 0.058, 0.018, nickel, 'steel');
+                    box(sx - side * 0.027, y + 0.304, cz, 0.003, 0.046, 0.006, red, 'lit');
                 }
                 for (let k = 0; k < 12; k++) {
                     const w = k % 3 ? 0.009 : 0.017;
                     box(
-                        cx - 0.089 + w * 0.5,
-                        y + 0.292 + k * 0.009,
-                        cz + 0.025,
+                        cx - 0.057 + w * 0.5,
+                        y + 0.281 + k * 0.004,
+                        cz + 0.019,
                         w,
                         0.0014,
                         0.002,
@@ -663,8 +664,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
                     );
                 }
                 for (const side of [-1, 1]) {
-                    tube(cx + 0.085 * side, y + 0.434, cz, 0.05, 0.012, bronze, 'brass');
-                    tube(cx + 0.085 * side, y + 0.269, cz, 0.057, 0.013, nickel, 'steel');
+                    tube(cx + 0.052 * side, y + 0.345, cz, 0.04, 0.008, bronze, 'brass');
+                    tube(cx + 0.052 * side, y + 0.269, cz, 0.045, 0.012, nickel, 'steel');
                 }
                 continue;
             }
@@ -679,8 +680,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         if (!scanners.length) {
             // Cantilevered reader control above the front lip of the bench.
             soft(x + 0.24, y + 0.093, z + 0.446, 0.174, 0.086, 0.338, charcoal, 'gloss');
-            tube(x + 0.24, y + 0.137, z + 0.595, 0.109, 0.013, bronze, 'brass');
-            ring(x + 0.24, y + 0.144, z + 0.595, 0.087, white, 'lit');
+            tube(x + 0.24, y + 0.137, z + 0.595, 0.074, 0.013, bronze, 'brass');
+            ring(x + 0.24, y + 0.144, z + 0.595, 0.058, white, 'lit');
             legend('SCAN', x + 0.24, y + 0.09, z + 0.616, 0.122);
         }
         scanners.push(basis.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)));
@@ -715,7 +716,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         for (let n = 0; n < 7; n++) {
             const x = -3.97 + n * 1.13;
             for (let j = 0; j < 2; j++) {
-                flask(x + 0.18 * j, 1.02, -0.25, 0.337 + 0.046 * j, j ? 0x571b13 : 0xa9763c);
+                flask(x + 0.18 * j, 1.02, -0.25, 0.197 + 0.033 * j, j ? 0x571b13 : 0xa9763c);
             }
         }
     }
@@ -728,7 +729,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     jar(0.192, 1.02, 0.161, 0.308, 0.168);
     jar(0.462, 1.02, 0.223, 0.344, 0.174);
     jar(0.73, 1.02, 0.116, 0.278, 0.148);
-    flask(-0.157, 1.02, 0.127, 0.378, 0x721b11);
+    flask(-0.157, 1.02, 0.127, 0.244, 0x721b11);
     microscope(-0.726, 1.02, -0.04);
     at();
 
@@ -745,44 +746,87 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     drum(0.89, 0.06, 2.76, bronze, 'brass');
     drum(0.95, 0.084, 2.859, metal, 'brass');
     drum(1.034, 0.005, 2.851, 0x978373, 'brass');
-    stamp(0, 1.039, 0, 1.91, 1.91);
+    stamp(0, 1.039, 0, 0.84, 0.84);
     ribbon(0.055, 0.278, 2.751, red);
     ribbon(0.88, 0.136, 2.794, 0xfe160c);
     drum(0.877, 0.006, 2.799, 0xffd4b7, 'lit');
 
-    // Chamber foot, illuminated sample platter, crystal dome and spun lid.
-    drum(1.039, 0.086, 1.166, bronze, 'brass');
-    drum(1.125, 0.038, 1.062, black);
-    drum(1.163, 0.021, 1.016, 0xffe2a6, 'lit');
-    drum(1.184, 0.012, 0.972, nickel, 'brass');
-    drum(1.196, 0.032, 0.54, metal);
-    drum(1.228, 0.016, 0.54, white);
-    drum(1.818, 0.022, 0.951, 0xffe6ae, 'lit');
-    drum(1.84, 0.072, 0.996, metal, 'brass');
-    drum(1.912, 0.029, 0.885, black);
-    part('ball', 0, 1.931, 0, 0.88, 0.151, 0.88, metal, 'brass');
-    drum(1.986, 0.041, 0.464, bronze);
-    drum(2.026, 0.027, 0.432, nickel, 'brass');
-    ribbon(1.176, 0.196, 1.075, 0xffb86b);
-    ribbon(1.833, 0.135, 1.008, 0xffba69);
-
-    // Twin inlets above the outer circulation path, and a central feed port.
-    for (const x of [-0.31, 0.31]) {
-        tube(x, 1.806, -0.09, 0.112, 0.024, charcoal);
-        tube(x, 1.785, -0.09, 0.076, 0.026, bronze, 'brass');
-        tube(x, 1.759, -0.09, 0.046, 0.031, black);
-        ring(x, 1.749, -0.09, 0.049, gold, 'lit');
-    }
-    drum(1.806, 0.012, 0.291, bronze);
-    drum(1.798, 0.01, 0.26, black);
-
-    // Fixed bushings accept the moving die rails under the lid.
-    at(0, 0, 0.34);
-    for (const side of [-1, 1]) {
-        tube(side * 0.181, 1.799, -0.112, 0.065, 0.041, bronze, 'brass');
-        tube(side * 0.181, 1.778, -0.112, 0.048, 0.009, black);
+    // A benchtop press with an enclosed preparation area. The outer
+    // cylinder is the guard. Only the small graduated beaker holds coffee.
+    drum(1.039, 0.021, 0.594, charcoal);
+    drum(1.06, 0.069, 0.57, bronze, 'brass');
+    drum(1.129, 0.007, 0.563, red, 'lit');
+    drum(1.136, 0.038, 0.554, black);
+    drum(1.174, 0.009, 0.518, nickel, 'brass');
+    drum(1.183, 0.004, 0.477, 0xffe3bf, 'lit');
+    drum(1.187, 0.003, 0.455, metal);
+    // Isolated magnetic stirring platform with a white ceramic contact face.
+    drum(1.19, 0.023, 0.183, black, 'gloss');
+    drum(1.213, 0.007, 0.176, nickel);
+    drum(1.22, 0.004, 0.166, 0xffd498, 'lit');
+    drum(1.224, 0.005, 0.152, white);
+    drum(1.229, 0.004, 0.084, 0xb6d8dc, 'glass');
+    const mid = (cell.bottom + cell.rim) / 2;
+    const outer = cell.radius / 0.448; // Inner radius of the lathed band profile.
+    part('band', 0, mid, 0, outer, cell.rim - cell.bottom, outer, 0xdaf4ff, 'glass');
+    ring(0, cell.rim, 0, outer - 0.002, 0xf2feff, 'glass');
+    ring(0, cell.bottom, 0, outer - 0.002, 0xc6ebff, 'glass');
+    // Reading marks every 25 mL. Cylinder area fixes each mark's height.
+    const graduation = 0.000025 / (pi * cell.radius ** 2);
+    for (const angle of [0.63, 2.38]) {
+        at(0, 0, angle);
+        for (let i = 1; i <= 12; i++) {
+            const w = i % 4 === 0 ? 0.012 : i % 2 === 0 ? 0.008 : 0.004;
+            box(
+                0.009 - w / 2,
+                cell.bottom + graduation * i,
+                outer / 2,
+                w,
+                0.00053,
+                0.00043,
+                0xfff3d3
+            );
+        }
     }
     at();
+    // The aspirator reaches over the rim into the sample. A paired inlet
+    // directs two thin streams down the other side, clear of the release path.
+    const nozzle = nickel;
+    tube(0.023, 1.284, 0.021, 0.003, 0.071, nozzle);
+    tube(0.023, 1.318, 0.021, 0.006, 0.006, black);
+    tube(0.064, 1.318, 0.023, 0.004, 0.082, nozzle, 'steel', 0, pi / 2);
+    tube(0.105, 1.286, 0.025, 0.005, 0.068, nozzle);
+    tube(0.105, 1.317, 0.025, 0.008, 0.008, bronze);
+    for (const side of [-1, 1]) {
+        const x = 0.021 * side;
+        tube(x, 1.362, -0.0895, 0.009, 0.151, bronze, 'brass', pi / 2);
+        tube(x, 1.362, -0.014, 0.007, 0.024, nozzle, 'steel', pi / 2);
+        tube(x, 1.35, -0.015, 0.006, 0.027, nozzle);
+        tube(x, 1.337, -0.015, 0.006, 0.003, black);
+        tube(x, 1.408, -0.164, 0.012, 0.438, nickel);
+        tube(x, 1.362, -0.164, 0.021, 0.021, bronze);
+        tube(x, 1.195, -0.164, 0.02, 0.01, black);
+    }
+    // Fixed bushings hold the two die rails and the retracting punch.
+    at(0, 0, cell.angle);
+    for (const side of [-1, 1]) {
+        tube(side * 0.048, 1.609, -0.034, 0.026, 0.034, bronze, 'brass');
+        tube(side * 0.048, 1.593, -0.034, 0.019, 0.004, black);
+        tube(side * 0.151, 1.404, -0.147, 0.019, 0.43, nickel);
+        for (const y of [1.201, 1.604]) tube(side * 0.151, y, -0.147, 0.033, 0.022, black);
+    }
+    at();
+    drum(cell.guide - 0.014, 0.042, 0.051, black, 'gloss');
+    drum(cell.guide - 0.014, 0.008, 0.053, bronze, 'brass');
+    drum(1.621, 0.006, 0.457, 0xfff1d8, 'lit');
+    drum(1.627, 0.018, 0.516, nickel);
+    drum(1.645, 0.034, 0.52, metal, 'brass');
+    drum(1.679, 0.009, 0.5, black);
+    drum(1.688, 0.012, 0.444, bronze);
+    drum(1.7, 0.052, 0.16, black);
+    drum(1.752, 0.007, 0.157, nickel);
+    ribbon(1.132, 0.072, 0.598, 0xff672d);
+    ribbon(1.626, 0.049, 0.49, 0xffd5ad);
 
     // Reflections in the glass include the bright mullions, a fine seam and
     // a scattering of tiny airborne flecks. Alpha preserves the actual cube.
@@ -811,12 +855,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             ctx.fillStyle = '#ffead2bb';
             ctx.fillRect(pos - 1, 0, 2, h);
         }
-        // Enamel graduations baked onto the inside of the sight glass.
-        ctx.globalAlpha = 0.83;
-        ctx.fillStyle = '#ffedd2';
-        for (let i = 0; i < 36; i++) {
-            ctx.fillRect(210, h - 31 - i * 12, i % 5 ? 7 : 19, i % 5 ? 1 : 2);
-        }
+        // Keep the protective housing clear of the volume marks on the cup.
+        ctx.globalAlpha = 0.4;
         for (let i = 0; i < 1764; i++) {
             const r = random() ** 3 * 2 + 0.39;
             ctx.globalAlpha = 0.068 + random() * 0.35;
@@ -825,16 +865,17 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         }
     });
     const glass = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.459, 0.459, 0.645, 96, 1, true),
+        new THREE.CylinderGeometry(0.242, 0.242, 0.446, 96, 1, true),
         new THREE.MeshBasicMaterial({
             map: crystal,
+            opacity: 0.39,
             transparent: true,
             depthWrite: false,
             side: THREE.DoubleSide,
             toneMapped: false,
         })
     );
-    glass.position.y = 1.506;
+    glass.position.y = 1.404;
     scene.add(glass);
     const sampleMap = painted(256, 256, (ctx, w, h) => {
         ctx.fillStyle = '#dfd2bb';
@@ -846,11 +887,11 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         }
     });
     const prototype = new THREE.Mesh(
-        new RoundedBoxGeometry(0.235, 0.226, 0.235, 3, 0.016),
+        new RoundedBoxGeometry(scale.width, scale.thickness, scale.width, 3, 0.0025),
         new THREE.MeshStandardMaterial({
             map: sampleMap,
             bumpMap: sampleMap,
-            bumpScale: 0.00112,
+            bumpScale: 0.000049,
             roughness: 0.74,
         })
     );
@@ -860,30 +901,32 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         sample.remove(prototype);
         prototype.geometry.dispose();
         prototype.material.dispose();
-        model.scale.setScalar(0.116);
+        // glTF front is +Z. Lay the marked face up on the die and scale
+        // its two design units to the same width as the fallback.
+        model.rotation.x = -pi / 2;
+        model.scale.setScalar(scale.width / 2);
         model.traverse(mesh => {
             if (!mesh.isMesh) return;
             if (mesh.material.name === 'Recess') mesh.material.color.setHex(0x87674f);
             if (mesh.material.name === 'Powder') {
                 mesh.material.bumpMap = sampleMap;
-                mesh.material.bumpScale = 0.004;
+                mesh.material.bumpScale = 0.000065;
             }
         });
         indicator.bindSample(model);
         sample.add(model);
     }
-    sample.position.y = 1.623;
-    sample.rotation.y = 0.26;
-    sample.castShadow = true;
+    sample.position.y = cell.seat + scale.thickness / 2;
+    sample.rotation.y = cell.angle;
     scene.add(sample);
     const indicator = createApparatus(scene, sample, screen, { bar, scanners, random, sampleMap });
     indicator.bindSample(prototype);
 
     // Release pad on the operator side of the island.
-    tube(-1.22, 1.061, 0.62, 0.132, 0.044, black, 'gloss');
-    tube(-1.22, 1.082, 0.62, 0.118, 0.012, nickel, 'steel');
-    ring(-1.22, 1.089, 0.62, 0.09, gold, 'lit');
-    legend('RELEASE', -1.049, 1.041, 0.62, 0.157, -pi / 2);
+    tube(-1.22, 1.061, 0.62, 0.086, 0.044, black, 'gloss');
+    tube(-1.22, 1.082, 0.62, 0.077, 0.012, nickel, 'steel');
+    ring(-1.22, 1.089, 0.62, 0.06, gold, 'lit');
+    legend('PRESS', -1.049, 1.041, 0.62, 0.157, -pi / 2);
 
     // Recessed operator display at the foot of the mixing vessel.
     at(0, 0, 0.34);
@@ -894,17 +937,25 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     rack(-0.844, 1.039, 0.31, 0.477);
     jar(-0.784, 1.039, 0.622, 0.24, 0.138);
     jar(-0.614, 1.039, 0.582, 0.197, 0.127);
-    flask(-0.892, 1.039, 0.034, 0.448, 0x855033);
-    flask(0.678, 1.039, 0.287, 0.406, 0x7c2d08);
-    flask(0.924, 1.039, 0.162, 0.293, 0x462018);
-    flask(0.924, 1.039, 0.453, 0.326, 0xad591b);
+    flask(-0.892, 1.039, 0.034, 0.216, 0x855033);
+    flask(0.678, 1.039, 0.287, 0.226, 0x7c2d08);
+    flask(0.924, 1.039, 0.162, 0.165, 0x462018);
+    flask(0.924, 1.039, 0.453, 0.18, 0xad591b);
     stamp(0.792, 1.039, 0.718, 0.68, 0.496);
     soft(0.792, 1.076, 0.718, 0.378, 0.073, 0.288, nickel, 'brass');
     tube(0.792, 1.127, 0.718, 0.254, 0.035, nickel, 'steel');
     // Reference specimens on the island balance.
-    for (const offset of [-0.043, 0.043]) {
-        soft(0.792 + offset, 1.165, 0.718, 0.077, 0.04, 0.077, white);
-        box(0.792 + offset, 1.185, 0.73, 0.043, 0.001, 0.006, red);
+    for (const offset of [-0.016, 0.016]) {
+        soft(
+            0.792 + offset,
+            1.1445 + scale.thickness / 2,
+            0.718,
+            scale.width,
+            scale.thickness,
+            scale.width,
+            white
+        );
+        box(0.792 + offset, 1.1445 + scale.thickness, 0.721, 0.0073, 0.00027, 0.00056, red);
     }
     box(0.796, 1.081, 0.868, 0.192, 0.032, 0.007, 0x120e0c);
     box(0.864, 1.081, 0.874, 0.034, 0.013, 0.004, 0xffad57, 'lit');
@@ -1004,8 +1055,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         }
         glow(side * 3.81, 0.865, -4.64, 5.7, 0.165, 0xff3323, 0.193);
     }
-    glow(0, 1.17, 0.566, 1.61, 0.196, 0xffb165, 0.276);
-    glow(0, 1.829, 0.51, 1.21, 0.154, 0xffbc6a, 0.315);
+    glow(0, 1.133, 0.272, 0.85, 0.086, 0xff652a, 0.16);
+    glow(0, 1.622, 0.228, 0.65, 0.074, 0xffc99c, 0.18);
 
     const priorView = new THREE.Matrix4();
     let priorHeight = 0;
@@ -1029,11 +1080,11 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         const phase = time * 1.15;
         const wave = Math.sin(phase);
         scannerLight.position.set(
-            0.285 * wave,
-            sample.position.y + 0.076 * wave + 0.09,
-            0.33 * Math.cos(phase)
+            0.147 * wave,
+            sample.position.y + 0.034 * wave + 0.065,
+            0.163 * Math.cos(phase)
         );
-        scannerLight.intensity = 0.37 + 0.12 * wave;
+        scannerLight.intensity = 0.067 + 0.014 * wave;
         pendant.intensity = 11.4 + 0.44 * wave;
         sun.intensity = 5.52 + 0.43 * Math.sin(0.55 * time);
         if (groups.entry)
@@ -1059,18 +1110,53 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         depthWrite: false,
         toneMapped: false,
     });
-    // All contact decals share both geometry and texture. Update just
-    // their translations without adding another draw per actor.
-    const decals = new THREE.InstancedMesh(plane, contact, crewSize);
+    // One draw for the soft pool under each body and both shoe contacts.
+    const decals = new THREE.InstancedMesh(plane, contact, crewSize * 3);
     decals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     decals.frustumCulled = false;
     decals.count = 0;
     scene.add(decals);
-    const foot = new THREE.Matrix4().makeRotationX(-pi / 2).scale(new THREE.Vector3(1.43, 0.91, 1));
-    function shadow() {
-        const slot = decals.count++;
+    const poolShape = new THREE.Matrix4()
+        .makeRotationX(-pi / 2)
+        .scale(new THREE.Vector3(0.91, 0.65, 1));
+    const foot = new THREE.Matrix4();
+    function shoe(slot, joint) {
+        joint.updateWorldMatrix(true, false);
+        // Blender places the ankle 105 mm above the floor and 55 mm
+        // behind the centre of the sole. Lose contact as the leg lifts.
+        const m = joint.matrixWorld.elements;
+        const contact = 1 - THREE.MathUtils.smoothstep(m[13], 0.11, 0.169);
+        const a = contact * 0.246,
+            b = contact * 0.402;
+        foot.set(
+            a * m[10],
+            -b * m[8],
+            0,
+            m[12] + 0.055 * m[8],
+            0,
+            0,
+            1,
+            0.014,
+            -a * m[8],
+            -b * m[10],
+            0,
+            m[14] + 0.055 * m[10],
+            0,
+            0,
+            0,
+            1
+        );
+        decals.setMatrixAt(slot, foot);
+    }
+    function shadow(left, right) {
+        const slot = decals.count;
+        decals.count += left && right ? 3 : 1;
         return (x, z) => {
-            decals.setMatrixAt(slot, foot.setPosition(x, 0.013, z + 0.016));
+            decals.setMatrixAt(slot, poolShape.setPosition(x, 0.013, z + 0.016));
+            if (left && right) {
+                shoe(slot + 1, left);
+                shoe(slot + 2, right);
+            }
             decals.instanceMatrix.needsUpdate = true;
         };
     }

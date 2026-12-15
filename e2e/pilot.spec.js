@@ -40,6 +40,8 @@ test('a visitor can set up a future station, delegate the batch and review the e
 
     await page.locator('#p-delegate').click();
     await expect(main).toHaveAttribute('data-job', 'blend');
+    await expect(main).toHaveAttribute('data-station', 'blend');
+    await expect(page.locator('#p-description')).toContainText(/3 g.*fast motion/);
     await page.locator('#openRecord').click();
     await page.locator('#p-log [data-person="max"]').click();
     await expect(main).toHaveAttribute('data-station', 'assay');
@@ -61,6 +63,7 @@ test('a visitor can set up a future station, delegate the batch and review the e
     await page.locator('#p-delegate').click();
     await page.clock.fastForward(42000);
     await expect(main).toHaveAttribute('data-completed', '6');
+    await expect(page.locator('#p-description')).toContainText('0.5 s slower');
     await page.locator('#openRecord').click();
     await expect(page.locator('#p-log')).toContainText('56 mg');
     await expect(page.locator('#p-log')).toContainText('49 mg');
@@ -185,6 +188,7 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await page.goto('/research-lab');
     const stage = page.locator('main');
     const follow = page.locator('#p-track');
+    const note = page.locator('#p-description');
     await expect(stage).toHaveAttribute('data-view', 'flat');
     await page.locator('#p-delegate').click();
     await expect(follow).toHaveAttribute('aria-pressed', 'true');
@@ -199,13 +203,17 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await expect(stage).toHaveAttribute('data-station', 'press');
     await page.clock.fastForward(12000);
     await expect(stage).toHaveAttribute('data-station', 'stir');
+    await expect(note).toContainText('6 s of contact');
+    await expect(page.locator('#p-reading')).toBeHidden();
     await page.clock.fastForward(4000);
     await expect(page.locator('#p-line')).toContainText('past the time limit');
+    await expect(note).toContainText(/split.*15 s/);
     await page.clock.fastForward(20000);
     await expect(stage).toHaveAttribute('data-station', 'assay');
     await expect(page.locator('#p-reading')).toContainText('56 mg');
     await page.getByRole('button', { name: 'Try 45 MPa' }).click();
     await expect(page.locator('#p-slider')).toHaveValue('45');
+    await expect(page.locator('#p-label')).toContainText('was 55 MPa');
     await page.locator('#p-ask').click();
     await expect(page.locator('#p-line')).toContainText('ease the pressure');
     const skyline = page.locator('#skyline');
@@ -215,11 +223,17 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await expect(skyline).toHaveCSS('background-image', /floor\/press(-portrait)?\.avif/);
     await expect(page.locator('#p-slider')).toHaveValue('45');
     await page.locator('#p-delegate').click();
+    // Starting a trial at the suggested setting follows a fresh sample
+    // from the balance, even though the visitor was looking at the press.
+    await expect(stage).toHaveAttribute('data-station', 'grain');
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#openRecord').click();
     await page.clock.fastForward(41000);
     const book = page.locator('#p-log');
     await expect(book).toContainText('7 mg less');
     await expect(book).toContainText('0.5 s faster');
+    await page.locator('#p-close').click();
+    await expect(note).toContainText(/55 to 45 MPa.*0.5 s faster.*7 mg less/);
     expect(
         requests.some(url => url.includes('pilot-floor.js') || /\.(glb|bin|mp3)$/.test(url))
     ).toBe(false);

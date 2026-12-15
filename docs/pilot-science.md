@@ -17,6 +17,20 @@ The game screens for **breakup within 6.0 seconds** and **at most 50 mg of undis
 
 The [project research memo](../research/science/instant-dissolving-creatine.md) discusses water access, particle size and clumping. Its proposed development tests are separate from this visitor exercise. The reference trial series in the earlier bench uses its own scripted units and outcomes. Do not reuse those readings as calibration data.
 
+## Physical assumptions in the scene
+
+The prototype dimensions below are illustrative. A product drawing and measured powder density would be needed to validate the fit.
+
+| Stage | Geometry and timing |
+| --- | --- |
+| Preparation | A 35 mm weigh cup and 38 mm mixing cell handle one 3 g charge. A 19 mm square die filled to 12.2 mm holds about 4.40 mL of loose powder. |
+| Press | The punch reaches the charge before compression. A finished 19 × 19 × 8.55 mm square has a bounding volume of 3.09 mL before rounding the edges. The side walls separate after the punch retracts. |
+| Coffee | The 78 mm inside diameter and 52 mm depth give about 248.5 mL before sampling. A separate guard surrounds the glass. |
+| Release | The bottom face leaves the support about 447 ms into Mixing. A 156 mm drop under 9.81 m/s² takes 178 ms. The 15 s measurement begins at contact, 625 ms into Mixing. |
+| Sampling | The robot takes a 10 mL witness sample between 13.8 and 14.84 s. The optical reader takes a separate 10 mL sample during Analysis. Each draw lowers the nominal surface by 2.09 mm. The reference channel has its own supply. |
+
+The wet specimen follows an authored damped motion. Its linear dimensions track the cube root of the remaining core fraction. The stirring motor ramps up and down. At zero rpm the inlet and impact can still disturb the surface. The readout estimates equivalent clumped mass for the original 3 g batch. Withdrawal affects the rendered volume only. The model assumes homogeneous sampling and does not simulate settling, fluid displacement by the solid or losses in the tubing. The optical scan illustrates the comparison and has no instrument calibration.
+
 ## How the readings are calculated
 
 [The model](../graphics/pilot-model.js) takes a fixed 3,000 mg virtual sample and treats the cup geometry, liquid volume, ingredient composition and ambient temperature as constant across runs. Its two calculated quantities are breakup time `B` in seconds and dispersion rate `k` in inverse seconds. The coefficients are authored for the game. The same inputs always produce the same outcome, so visitors can change one setting and compare.

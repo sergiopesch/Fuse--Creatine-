@@ -1,4 +1,55 @@
 import { stations } from './pilot-run.js';
+import { targets } from './pilot-model.js';
+
+// These notes follow the material, even when the visitor looks away or
+// returns to a finished bench. Never reveal a prediction as an observation.
+const handoffs = {
+    grain: 'Jules weighed 3 g of creatine for Nina’s drum.',
+    blend: 'Nina finished the dry blend for Theo’s press.',
+    press: 'Theo pressed the full 3 g into one square for the cup test.',
+    heat: 'Ava prepared the coffee for Mira’s drop test.',
+    stir: `Mira recorded the split. Max checks the clumps left at ${targets.window} s.`,
+};
+const inProgress = {
+    grain: 'Jules is weighing one capsule’s worth of creatine.',
+    blend: 'Nina draws in all 3 g. The dry blend runs in fast motion.',
+    press: 'Theo is pressing the blend into a single square.',
+    heat: 'Ava checks the reference cup as coffee fills the test glass.',
+    stir: `Watch the centre. Our target is break-up within ${targets.seconds} s of contact.`,
+    assay: `Max checks the ${targets.window} s sample for clumps. Our limit is ${targets.residue} mg.`,
+};
+
+export function benchNote(state, stop) {
+    const { id, control, index } = stop;
+    if (index < state.completed) return handoffs[id];
+    if (state.active === id) {
+        if (id === 'press' && state.phase >= 0.63)
+            return 'The punch lifts. The square rests on the split gate above the glass.';
+        if (id === 'stir' && state.wet >= 12)
+            return 'Pipette collects a vial for Max to inspect by hand.';
+        if (id === 'stir' && state.sample.broken)
+            return `The square split. We’ll track loose clumps until ${targets.window} s.`;
+        return inProgress[id];
+    }
+    const last = state.history.at(-1);
+    if (last?.result.adjust === id) return last.result.advice;
+    // A visitor can inspect or change a later setting while another bench runs.
+    if (index > state.completed && control) return control.help;
+    switch (id) {
+        case 'grain':
+            return 'Choose a grind for our 3 g sample. Fine grains can stick together.';
+        case 'blend':
+            return 'How long should Nina tumble the powder to break up dry pockets?';
+        case 'press':
+            return 'A firm square holds together, but coffee takes longer to reach the core.';
+        case 'heat':
+            return 'Choose the starting temperature. The coffee cools during the test.';
+        case 'stir':
+            return `Set the stirrer. Our ${targets.window} s test starts when the square hits coffee.`;
+        default:
+            return `Even after the square splits, clumps can remain. Our limit is ${targets.residue} mg.`;
+    }
+}
 
 const paths = {
     book: 'M3 5q4-2 9 0 5-2 9 0v15q-4-2-9 0-5-2-9 0zm9 0v15',

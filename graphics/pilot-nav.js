@@ -1,14 +1,16 @@
+import { cell } from './pilot-scale.js';
+
 // Stations share the room's metre coordinate system. The press and mixing
 // vessel are two levels of the same island, approached from different aisles.
 const { min, max, atan2, hypot, sin, cos } = Math;
 const destinations = {
     // eye x, y, z · aim x, y, z · vertical field of view
     home: [-3.28, 2.01, 4.63, 0.29, 1.24, -0.04, 62],
-    grain: [4.01, 1.69, 0.4, 4.13, 1.45, 2.84, 36],
-    blend: [2.42, 1.67, 0.5, 2.68, 1.42, 2.84, 36],
-    press: [0.55, 1.58, 1.92, 0, 1.57, 0, 38],
-    heat: [0.81, 1.6, -2.36, 0.64, 1.47, -4.98, 40],
-    stir: [1.59, 1.62, -0.93, 0, 1.43, 0, 34],
+    grain: [3.46, 1.65, 0.64, 4.24, 1.395, 2.84, 33],
+    blend: [1.91, 1.62, 1.04, 2.34, 1.42, 2.84, 33],
+    press: [0.55, 1.58, 1.92, 0, 1.44, 0, 9],
+    heat: [0.36, 1.61, -2.58, 0.39, 1.445, -4.98, 34],
+    stir: [1.82, 1.768, -0.43, 0, 1.347, 0, 12.2],
     witness: [3.91, 1.67, -3.75, 4.69, 1.48, -2.56, 36],
     assay: [3.68, 1.63, -3.67, 5.82, 1.46, -2.18, 39],
 };
@@ -34,6 +36,10 @@ export const pins = {
 };
 
 const clamp = (x, a, b) => min(b, max(a, x));
+function ramp(value, start, end) {
+    const t = clamp((value - start) / (end - start), 0, 1);
+    return t * t * (3 - 2 * t);
+}
 const lerp = (a, b, f) => a + (b - a) * f;
 const delta = (a, b) => atan2(sin(b - a), cos(b - a));
 const distance = (p, q) => hypot(p.x - q.x, p.z - q.z);
@@ -132,12 +138,20 @@ function frame(id, speaking = false) {
         focus: hypot(range, y - ty),
         offset: id ? 1 : 0,
         portrait: speaking ? 1 : 0,
+        fixture: !speaking && (id === 'press' || id === 'stir') ? 1 : 0,
     };
 }
 
 export function navigatorFor(team, footstep) {
     let pose = frame(null),
         ride;
+    const drop = frame('stir');
+    const surface = frame('stir');
+    const reach = hypot(surface.x, surface.z);
+    surface.pitch = atan2(surface.y - cell.surface + 0.008, reach);
+    surface.focus = hypot(reach, surface.y - cell.surface);
+    surface.fov = 5.4;
+    let atGlass = false;
     const scanner = frame('assay'),
         witness = frame('witness');
     let atScanner = false,
@@ -159,6 +173,7 @@ export function navigatorFor(team, footstep) {
     }
     function go(id, instant, speaking = false) {
         const end = frame(id, speaking);
+        atGlass = id === 'stir' && !speaking;
         atScanner = id === 'assay' && !speaking;
         weight = 0;
         if (instant) {
@@ -185,7 +200,7 @@ export function navigatorFor(team, footstep) {
         pose.yaw += yaw;
         pose.pitch = clamp(pose.pitch + pitch, -1.1, 1.21);
     }
-    function move(dt, side, forward, turn, free, reduced, inspection = 0) {
+    function move(dt, side, forward, turn, free, reduced, inspection = 0, wet = 0) {
         if (ride) {
             const r = ride;
             r.time += dt;
@@ -202,7 +217,7 @@ export function navigatorFor(team, footstep) {
             pose.x = p.x;
             pose.z = p.z;
             pose.yaw = r.start.yaw + t * delta(r.start.yaw, r.end.yaw);
-            for (const key of ['y', 'pitch', 'fov', 'focus', 'offset', 'portrait'])
+            for (const key of ['y', 'pitch', 'fov', 'focus', 'offset', 'portrait', 'fixture'])
                 pose[key] = lerp(r.start[key], r.end[key], t);
             // Ease the lens wide in transit to retain peripheral landmarks.
             pose.fov += max(0, 60 - pose.fov) * sin(t * Math.PI) * min(1, r.length * 0.48);
@@ -210,6 +225,14 @@ export function navigatorFor(team, footstep) {
                 pose = r.end;
                 ride = null;
             }
+        } else if (atGlass && !free && !reduced && (wet || weight)) {
+            // Hold through impact. Move the focus down to the fragments,
+            // then reveal the sampling line before the witness vial leaves.
+            // A late visitor eases in from the normal station composition.
+            const target = ramp(wet, 0.25, 3.6) * (1 - ramp(wet, 10.75, 13.8));
+            weight = clamp(target, weight - dt * 0.66, weight + dt * 0.66);
+            for (const key of ['pitch', 'focus', 'fov'])
+                pose[key] = lerp(drop[key], surface[key], weight);
         } else if (atScanner && !free && !reduced && (inspection || weight)) {
             // Shift attention to the actual vial only while Max lifts it.
             // A visitor moving the camera takes control immediately.
@@ -231,6 +254,7 @@ export function navigatorFor(team, footstep) {
             pose.focus = lerp(pose.focus, 2.7, settle);
             pose.fov = lerp(pose.fov, 59, settle);
             pose.offset = lerp(pose.offset, 0, settle);
+            pose.fixture = lerp(pose.fixture, 0, settle);
             pose.portrait = lerp(pose.portrait, 0, settle);
             pose.yaw -= turn * d * 1.48;
             const dx = step * (side * cos(pose.yaw) - forward * sin(pose.yaw));
@@ -259,9 +283,14 @@ export function navigatorFor(team, footstep) {
         camera.position.set(p.x, p.y + 0.014 * amplitude * sin(2 * stride), p.z);
         camera.rotation.set(-p.pitch, p.yaw, 0, 'YXZ');
         const portrait = clamp((1.24 - width / height) * 1.6, 0, 1);
-        camera.fov = lerp(p.fov, min(84, p.fov + lerp(36, 14, p.portrait)), portrait);
+        camera.fov = lerp(
+            p.fov,
+            min(84, p.fov + lerp(36, 14, p.portrait) - 28 * p.fixture),
+            portrait
+        );
         const x = lerp(0.11, 0, portrait) * p.offset;
-        const y = lerp(0.05, lerp(0.17, 0.095, p.portrait), portrait) * p.offset;
+        const y =
+            lerp(0.05, lerp(0.17, 0.095, p.portrait) - 0.036 * p.fixture, portrait) * p.offset;
         camera.setViewOffset(width, height, -x * width, y * height, width, height);
         camera.updateMatrixWorld();
     }

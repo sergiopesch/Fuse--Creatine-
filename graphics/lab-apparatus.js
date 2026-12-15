@@ -1,3 +1,4 @@
+import { cell, scale, specimenHeight } from './pilot-scale.js';
 import { movement } from './pilot-cycle.js';
 import * as THREE from 'three';
 import { instruments } from './lab-instruments.js';
@@ -11,25 +12,26 @@ const { sin, cos, PI } = Math;
 const waterline = `
     uniform float level, seconds, shear, impact, inlet, progress;
     float heightAt(vec2 p) {
-        float r = length(p);
-        float jet = length(vec2(abs(p.x)-.31, p.y+.09));
-        float wave = .004*sin(24.*r - seconds*5. + p.x*9.)
-                   + .0025*sin(p.y*42. + p.x*11. + seconds*6.);
-        wave += .011*impact*sin(52.*r - progress*94.);
-        wave += .012*inlet*exp(-jet*10.)*sin(94.*jet-seconds*19.);
-        // A travelling crown forms at the contact line before breaking up.
-        float crest = r-.117-.134*progress;
-        wave += impact*exp(-crest*1850.*crest)*(.047+.018*sin(82.*p.x)*cos(91.*p.y));
-        float roll = .081*shear/(1. + 82.*r*r);
-        return level - roll + wave + .013*smoothstep(.43,.449,r);
+        float r = length(p) / ${cell.radius};
+        float jet = length(vec2(abs(p.x)-.021, p.y+.015));
+        float wave = .00042*sin(10.*r - seconds*5. + p.x*115.)
+                   + .00024*sin(p.y*480. + p.x*142. + seconds*6.);
+        wave *= shear;
+        wave += .00094*impact*sin(24.*r - progress*94.);
+        wave += .0013*inlet*exp(-jet*125.)*sin(850.*jet-seconds*19.);
+        float crest = r-.31-.28*progress;
+        wave += impact*exp(-crest*290.*crest)*(.0042+.0018*sin(915.*p.x)*cos(790.*p.y));
+        // Preserve the mean depth as the centre of the vortex sinks.
+        float roll = .006*shear*(1./(1.+8.*r*r)-.275);
+        return max(${cell.bottom}, level - roll + wave + .00116*smoothstep(.94,1.,r));
     }
 `;
 
 function brew(uniforms) {
-    const profile = [new THREE.Vector2(0.449, 0)];
-    for (let i = 32; i >= 0; i--) profile.push(new THREE.Vector2((0.449 * i) / 32, 1));
+    const profile = [new THREE.Vector2(cell.radius, 0)];
+    for (let i = 32; i >= 0; i--) profile.push(new THREE.Vector2((cell.radius * i) / 32, 1));
     const shape = new THREE.LatheGeometry(profile, 80);
-    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.36, 0), 0.54);
+    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.27, 0), 0.074);
     const texture = new THREE.TextureLoader().load(
         '/assets/science/crema-720.webp',
         () => (uniforms.loaded.value = 1)
@@ -51,36 +53,37 @@ function brew(uniforms) {
             varying vec3 slope;
             void main() {
                 float top = heightAt(position.xz);
-                pos = vec3(position.x, mix(1.195,top,position.y), position.z);
-                depth = top-pos.y;
-                slope = vec3(top-heightAt(position.xz+vec2(.004,0.)),.004,
-                             top-heightAt(position.xz+vec2(0.,.004)));
+                pos = vec3(position.x, mix(${cell.bottom},top,position.y), position.z);
+                depth = (top-pos.y)*9.;
+                slope = vec3(top-heightAt(position.xz+vec2(.0004,0.)),.0004,
+                             top-heightAt(position.xz+vec2(0.,.0004)));
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(pos,1.);
             }`,
             fragmentShader: `
             uniform sampler2D foam;
-            uniform float loaded, seconds, shear, progress, milk, size, turn;
+            uniform float loaded, seconds, shear, progress, milk, size, turn, clearance;
+            uniform mat4 tablet;
             varying vec3 pos;
             varying float depth;
             varying vec3 slope;
             void main() {
-                float r = length(pos.xz);
+                vec2 local = pos.xz*(.449/${cell.radius});
+                float r = length(local);
                 // Advect the inner folds faster than the perimeter. A second
                 // current folds crema back into the darker body at the rim.
-                float angle = .23*seconds + turn + .39*sin(seconds*1.8 - 14.*r)
-                             + shear*(1.-r)*3.7;
+                float angle = turn + shear*(.39*sin(seconds*1.8 - 14.*r)+(1.-r)*3.7);
                 vec2 dir = vec2(sin(angle),cos(angle));
-                vec2 uv = mat2(dir.y,dir.x,-dir.x,dir.y) * pos.xz;
+                vec2 uv = mat2(dir.y,dir.x,-dir.x,dir.y) * local;
                 vec3 cream = mix(vec3(.45,.14,.036),texture2D(foam,vec2(.49,.53)+uv).rgb,loaded);
-                float grains = texture2D(foam,uv*2.6 + depth + .06*seconds).r;
+                float grains = texture2D(foam,uv*2.6 + depth + .06*seconds*shear).r;
                 // The side wall sees the return current in cross section.
                 // Feed a slower, descending layer into the faster surface.
                 vec2 wall = vec2(atan(uv.x,uv.y)*.31831, depth*2.7);
-                wall.y += .031*sin(16.*wall.x + seconds) - seconds*.142;
+                wall.y += .031*sin(16.*wall.x + seconds) - seconds*.142*shear;
                 float streak = texture2D(foam,wall + .014*grains).r;
                 float collar = .009+.015*streak+.01*grains;
                 float froth = 1. - smoothstep(collar-.007,collar+.006,depth);
-                float glow = exp(-depth*19.) + .89*exp(-max(0.,pos.y-1.195)*34.);
+                float glow = exp(-depth*19.) + .89*exp(-max(0.,pos.y-${cell.bottom})*154.);
                 vec3 body = vec3(.018,.004,.001)+vec3(.27,.047,.004)*glow*(.41+.8*streak);
                 body += vec3(.18,.059,.014)*milk*(.36+.94*streak);
                 body += vec3(.13,.066,.018)*smoothstep(.69,.97,streak)*glow;
@@ -90,7 +93,10 @@ function brew(uniforms) {
                 float wake = sin(32.*r-turn*1.4+atan(uv.y,uv.x)*3.);
                 float tracer = smoothstep(.4,1.,wake + .38*grains)*shear*milk;
                 cap += vec3(.91,.68,.32)*tracer*(1.-smoothstep(.12,.42,r));
-                cap *= 1.-.57*size*exp(-44.*r*r);
+                // The soft contact shadow tightens on approach, then follows the core.
+                vec2 d = pos.xz - tablet[3].xz;
+                float penumbra = .009*size + .21*clearance + .0005;
+                cap *= 1.-.57*size*exp(-dot(d,d)/(penumbra*penumbra)-clearance*29.);
                 vec3 color = mix(body,cap,froth);
                 // The reflections travel with the eye as it orbits the glass.
                 vec3 n = normalize(mix(slope*110.,vec3(pos.x,0.,pos.z),smoothstep(0.,.002,depth)));
@@ -138,11 +144,11 @@ function streams(uniforms, bar) {
                 float drop = (.5-position.y)*smoothstep(0.,.46,inlet);
                 float t = seconds*14. + signX*8. - 13.*sqrt(drop+.14);
                 flow = .65*sin(3.*t) + .35*sin(4.7*t);
-                vec2 axis = ${bar ? 'vec2(signX*.55,.23)' : 'vec2(signX*.31,-.09)'};
-                axis += ${bar ? '.00083' : '.0035'}*drop*vec2(sin(t),cos(1.7*t));
-                float radius = ${bar ? '.0058' : '.016'}*inlet*(1.+.12*flow)/sqrt(1.+2.8*drop);
+                vec2 axis = ${bar ? 'vec2(signX*.55,.23)' : 'vec2(signX*.021,-.015)'};
+                axis += ${bar ? '.00066' : '.00028'}*drop*vec2(sin(t),cos(1.7*t));
+                float radius = ${bar ? '.0032' : '.0022'}*inlet*(1.+.12*flow)/sqrt(1.+2.8*drop);
                 vec2 xz = axis + position.xz*radius;
-                pos = vec3(xz.x,mix(${bar ? '1.392,1.163+.094*cup[gl_InstanceID]' : '1.747,level-.035'},drop),xz.y);
+                pos = vec3(xz.x,mix(${bar ? '1.392,1.159+.057*cup[gl_InstanceID]' : '1.336,level-.003'},drop),xz.y);
                 vec4 world = modelMatrix*vec4(pos,1.);
                 pos = world.xyz;
                 gl_Position=projectionMatrix*viewMatrix*world;
@@ -188,11 +194,11 @@ function cups(uniforms, bar) {
                 float fill=cup[i];
                 float r=length(position.xz);
                 vec2 axis=vec2(float(i-1)*.55,.23);
-                float radius=.049+.025*pow(fill,.44);
+                float radius=fill>0.? .028+.015*pow(fill,.44) : 0.;
                 current=pour[i];
-                float h=1.172+.093*fill+.002*smoothstep(.85,1.,r)
+                float h=1.163+.056*fill+.002*smoothstep(.85,1.,r)
                     + current*(.0016*sin(r*21.-seconds*16.)-.009*exp(-r*13.));
-                float a=seconds*.53+float(i)*2.12-r*current;
+                float a=fill*2.1+float(i)*2.12-r*current;
                 coords=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xz;
                 vec2 p=axis+position.xz*radius;
                 samplePoint=(modelMatrix*vec4(p.x,h,p.y,1.)).xyz;
@@ -258,55 +264,55 @@ function spray(uniforms, random, bar) {
                     float age = fract(seconds*(.63+.21*r)+z);
                     float warm = cup[int(group)]*warmth;
                     a += sin(seconds*1.32+age*4.);
-                    p = vec2((group-1.)*.55,.23) + (.018+.036*age)*vec2(cos(a),sin(a));
-                    dy = 1.28 + .186*age;
+                    p = vec2((group-1.)*.55,.23) + (.012+.023*age)*vec2(cos(a),sin(a));
+                    dy = 1.227 + .16*age;
                     d = .038+.059*age;
                     vapour = 1.;
                     tint = vec3(1.,.84,.69);
                     opacity = warm*.096*sin(age*3.1416);
                 } else if(gl_VertexID < 570 && dose > 0.) {
                     float dt = fract(seconds*(4.1+z)+z+r);
-                    p = vec2(cos(a),sin(a))*r*(.024+.029*dt);
-                    dy = 1.766-(.266-charge)*dt*dt-heightAt(p);
-                    d = .0015+.006*z;
+                    p = vec2(cos(a),sin(a))*r*(.002+.005*dt);
+                    dy = ${cell.punch}-(.046-charge)*dt*dt-heightAt(p);
+                    d = .00008+.00022*z;
                     tint = vec3(1.42,1.18,.86);
                     opacity = dose;
                 } else if(gl_VertexID < 570) {
                     // Granules spall off the tablet, kick up and entrain.
                     float age = (progress - .122 - z*.817)*5.7;
                     float dt = clamp(age,0.,.39);
-                    float radius = .098*size + dt*(.42+.54*r);
+                    float radius = .009*size + dt*(.026+.04*r);
                     a += 5.6*dt-turn;
                     p = radius * vec2(cos(a),sin(a));
-                    dy = dt*(.86 + .93*r - 4.905*dt);
-                    d = (.0035+.008*r)*(.83+.43*residue);
-                    opacity = step(.0,age)*(1.-smoothstep(.25,.39,age))*smoothstep(.13,.21,progress);
+                    dy = dt*(.142 + .21*r - 4.905*dt);
+                    d = (.00018+.00036*r)*(.83+.43*residue);
+                    opacity = step(.0,age)*(1.-smoothstep(.04,.09,age))*smoothstep(.13,.21,progress);
                     tint = vec3(1.45,1.04,.61);
                 } else if(gl_VertexID < 850) {
                     // A ring of fine bubbles riding the outer circulation.
-                    a -= seconds*.26+turn;
-                    p = (.45-.19*r*r-.005) * vec2(cos(a),sin(a));
+                    a -= seconds*.26*shear+turn;
+                    p = (.038-.014*r*r) * vec2(cos(a),sin(a));
                     float age = fract(z + seconds*(.42+.25*r));
-                    dy = .002;
-                    d = (.003+.016*z*z)*sin(age*3.1416);
+                    dy = .00014;
+                    d = (.00021+.0011*z*z)*sin(age*3.1416);
                     tint = vec3(1.,.62,.18);
                     opacity = smoothstep(0.,.12,fill);
                 } else if(gl_VertexID < 1170) {
                     // Short ballistic splashes at the two inlets.
-                    float dt = fract(z + seconds*3.2)*.31;
-                    p = vec2((z<.5?-.31:.31),-.09) + (.012+.39*dt)*vec2(cos(a),sin(a));
-                    dy = dt*(.78+1.07*r-4.905*dt);
+                    float dt = fract(z + seconds*5.)*.104;
+                    p = vec2((z<.5?-.021:.021),-.015) + (.001+.093*dt)*vec2(cos(a),sin(a));
+                    dy = dt*(.19+.38*r-4.905*dt);
                     opacity = max(smoothstep(.44,.77,inlet),impact);
-                    p = mix(p,vec2(cos(a),sin(a))*(.115+.43*dt),impact);
-                    d = .002+.007*z;
+                    p = mix(p,vec2(cos(a),sin(a))*(.011+.142*dt),impact);
+                    d = .00024+.00074*z;
                     tint = mix(vec3(.34,.075,.009),vec3(.99,.51,.16),z);
                 } else {
                     float age = fract(z + seconds*(.45+.16*r));
                     // Narrow plumes unwind as they rise into the cool lid.
                     a = floor(a)*1.047-seconds*.39 - age + .26*sin(7.*age);
-                    p = (.21+.083*r+.056*age*sin(a))*vec2(cos(a),sin(a));
-                    dy = .33*age;
-                    d = .044+.128*age;
+                    p = (.014+.014*r+.014*age*sin(a))*vec2(cos(a),sin(a));
+                    dy = .147*age;
+                    d = .014+.037*age;
                     opacity = warmth*fill*.113*sin(age*3.1416)*(1.-smoothstep(.6,1.,age));
                     tint = vec3(1.,.8,.56);
                     vapour = 1.;
@@ -315,7 +321,7 @@ function spray(uniforms, random, bar) {
                 vec4 view = modelViewMatrix * vec4(p.x,y,p.y,1.);
                 gl_Position = projectionMatrix * view;
                 gl_PointSize = clamp(d*pixels*projectionMatrix[1][1]/(-2.*view.z),1.,128.);
-                if(opacity<.001||dy<-.02) gl_Position = vec4(2.,2.,2.,1.);
+                if(opacity<.001||dy<-.001) gl_Position = vec4(2.,2.,2.,1.);
             }`,
             fragmentShader: `
             varying float opacity, vapour;
@@ -371,24 +377,24 @@ function fragments(uniforms) {
                 float birth=.139+.746*seed.x;
                 float age=max(0.,progress-birth);
                 float spread=smoothstep(.0,.18,age);
-                float theta=6.28318*seed.y + 1.5*age - turn - seconds*.24;
+                float theta=6.28318*seed.y + 1.5*age - turn - .24*shear*age;
                 vec2 dir=vec2(cos(theta),sin(theta));
-                vec3 start=(tablet*vec4(.11*sign(dir.x),.134*seed.z-.072,.053*dir.y,1.)).xyz;
-                float radius=.112+(.133+.181*seed.z)*smoothstep(0.,.44,age);
+                vec3 start=(tablet*vec4(${scale.width / 2}*sign(dir.x),.007*seed.z-.0035,${scale.width / 2}*dir.y,1.)).xyz;
+                float radius=.01+(.009+.017*seed.z)*smoothstep(0.,.44,age);
                 vec2 p=mix(start.xz,dir*radius,spread);
                 float y=heightAt(p);
-                float bounce=.029*seed.y*sin(spread*3.14159);
+                float bounce=.0025*seed.y*sin(spread*3.14159);
                 float lift=mix(start.y,y,smoothstep(0.,.105,age))+bounce;
                 float fleck=step(fract(id*.41649),residue*.44);
                 float shrink=mix(1.,.38*fleck,smoothstep(.12,.285,age));
-                float scale=(.009+.024*seed.z)*smoothstep(.0,.016,age)*shrink;
+                float scale=(.00067+.00151*seed.z)*smoothstep(.0,.016,age)*shrink;
                 vec3 chip=position*vec3(.79,1.19,.6);
                 chip.xy=spin(7.*seed.x + 12.*age)*chip.xy;
                 chip.yz=spin(theta)*chip.yz;
                 pos=vec3(p.x,lift,p.y)+chip*scale;
                 light=.62+.37*seed.y;
                 gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
-                if(scale<.001) gl_Position=vec4(2.,2.,2.,1.);
+                if(scale<.00009) gl_Position=vec4(2.,2.,2.,1.);
             }
         `,
             fragmentShader: `
@@ -412,6 +418,7 @@ export function createApparatus(scene, sample, screen, parts) {
     const uniforms = {};
     for (const key of [
         'level',
+        'clearance',
         'seconds',
         'shear',
         'impact',
@@ -468,7 +475,7 @@ export function createApparatus(scene, sample, screen, parts) {
                     shader.vertexShader.replace(
                         '#include <project_vertex>',
                         `
-                    chip = position;
+                    chip = transformed * ${mesh === node ? 2 / scale.width : '1.0'};
                     elevation = (modelMatrix * vec4(transformed,1.)).y;
                     #include <project_vertex>`
                     );
@@ -480,12 +487,16 @@ export function createApparatus(scene, sample, screen, parts) {
                     #include <color_fragment>
                     float grit = .5+.5*sin(34.*chip.y+sin(63.*chip.x))*sin(79.*chip.x + 39.*chip.z);
                     float pores = .5+.5*sin(178.*chip.x + 39.*chip.z+sin(193.*chip.y))*cos(117.*chip.y);
+                    // Suppress high frequencies below one pixel on a distant sample.
+                    float footprint = length(fwidth(chip));
+                    pores = mix(pores,.5,smoothstep(.009,.029,footprint));
+                    grit = mix(grit,.5,smoothstep(.03,.08,footprint));
                     float wetness = smoothstep(.11,.56,dissolution);
                     diffuseColor.rgb *= (1.+(pores-.5)*.41)*mix(vec3(1.),vec3(.9,.66,.38),wetness*grit);
-                    float wet = elevation - brewLevel - .013*grit;
-                    float edge = wet + .074 - wetness*(.034*grit+.019*pores);
+                    float wet = elevation - brewLevel - .0013*grit;
+                    float edge = wet + .0074 - wetness*(.0034*grit+.0019*pores);
                     if(edge<0.) discard;
-                    diffuseColor.rgb *= mix(vec3(.46,.17,.04),vec3(1.),smoothstep(-.045,.038,wet+.012*pores));
+                    diffuseColor.rgb *= mix(vec3(.46,.17,.04),vec3(1.),smoothstep(-.0045,.0038,wet+.0012*pores));
                     `
                     );
             };
@@ -556,40 +567,43 @@ export function createApparatus(scene, sample, screen, parts) {
             cycle?.pour ?? (!cue && !manual ? 0.68 : pulse(brewTime, 0.24, 0.29, 0.89, 0.94));
         const fill = cycle?.fill ?? smoothstep(brewTime, 0.21, 0.928);
         liquid.visible = !pilot || fill > 0;
-        const level =
-            (pilot ? lerp(1.21, 1.423, fill) : 1.263 + 0.16 * fill) -
-            0.016 * smoothstep(read, 0.4, 0.57);
+        const aliquot = cycle?.aliquot ?? smoothstep(read, 0.39, 0.548);
+        const level = cell.bottom + scale.depth * fill - cell.drawdown * (cycle?.draws ?? aliquot);
         const solid = pilot && drop >= 0.48 ? pilot.sample?.solid : undefined;
         const erosion = solid == null ? smoothstep(dissolve, 0, 1) : 1 - solid;
         // The model reports a mass fraction. At constant bulk density the
         // linear dimension follows its cube root, including at zero rpm.
         const size = Math.max(0.001, solid == null ? Math.sqrt(1 - erosion) : Math.cbrt(solid));
 
+        run.pilot = !!pilot;
         run.stage = stage;
         run.phase = phase;
         run.time = s;
-        run.fold =
-            stage === 'brew' && !pilot
-                ? 1
-                : 1 - smoothstep(prepare, 0.01, 0.1) + smoothstep(drop, 0.45, 0.66);
-        run.release = 1 - smoothstep(prepare, 0.01, 0.095) + smoothstep(drop, 0.31, 0.355);
-        run.open = 1 - pulse(prepare, 0.015, 0.11, 0.63, 0.818);
+        // The ram returns before the side cheeks move out. The two
+        // support leaves stay in contact until the release interval.
+        run.release = 1 - smoothstep(prepare, 0.01, 0.095) + smoothstep(drop, 0.31, 0.354);
+        run.open = 1 - pulse(prepare, 0.015, 0.11, 0.82, 0.96);
         run.feed = cycle?.die ?? smoothstep(prepare, 0.095, 0.368);
-        const force = cycle?.force ?? 0;
         run.press = cycle?.squeeze ?? smoothstep(prepare, 0.391, 0.605 - 0.006 * (load - 20));
-        run.powderDepth = run.feed * lerp(0.261, pilot ? 0.243 - 0.022 * force : 0.232, run.press);
+        run.powderDepth = run.feed * lerp(cell.loose, scale.thickness, run.press);
+        const squeeze = cycle?.pressure ?? run.press * (1 - smoothstep(prepare, 0.63, 0.818));
+        const close = cycle?.closed ?? pulse(prepare, 0.37, 0.391, 0.63, 0.818);
         run.ram =
-            1.765 -
-            (pilot ? 0.022 + 0.022 * force : 0.033) *
-                run.press *
-                (1 - smoothstep(drop, 0.31, 0.373));
+            lerp(cell.punch, cell.seat + cell.loose, close) +
+            (scale.thickness - cell.loose) * squeeze;
         run.sweep = smoothstep(read, 0.035, 0.327) * (1 - smoothstep(read, 0.893, 0.989));
         run.probe = pulse(read, 0.31, 0.39, 0.54, 0.68);
-        run.aliquot = smoothstep(read, 0.39, 0.548);
+        run.aliquot = aliquot;
         run.scan = pulse(read, 0.375, 0.43, 0.832, 0.87);
         run.scanHeight = 0.5 - 0.5 * cos(4 * PI * smoothstep(read, 0.39, 0.842));
         for (let i = 0; i < 3; i++) {
             const side = Math.abs(i - 1);
+            // The pilot extracts a single reference cup. The archive
+            // still prepares all three cups for its tasting flight.
+            if (pilot && side) {
+                run.pump[i] = run.pour[i] = run.cup[i] = 0;
+                continue;
+            }
             const a = 0.106 + 0.066 * side,
                 b = 0.851 - 0.158 * side;
             run.pump[i] = pulse(brewTime, a - 0.051, a + 0.026, b, b + 0.088);
@@ -600,30 +614,31 @@ export function createApparatus(scene, sample, screen, parts) {
         // The split leaves separate before the sample falls. Gravity carries
         // it into the crema, followed by a damped rebound and a rolling orbit.
         const flight = clamp((drop - 0.354) / 0.126, 0, 1);
-        const rebound = Math.max(0, drop - 0.48);
-        const settle = sin(rebound * 25) * 0.03 * Math.exp(-rebound * 8);
-        const released = smoothstep(drop, 0.345, 0.76);
+        const wet = pilot ? pilot.wet : dissolve * duration;
+        const released = smoothstep(wet, 0, 0.15);
         const spin = rpm / 580;
-        const orbit = pilot ? pilot.wet * rpm * 0.004 : dissolve * spin * 7.2;
-        const offset = stir * 0.044 * (pilot ? Math.min(1, spin) : 1);
+        const orbit = pilot ? wet * rpm * 0.004 : dissolve * spin * 7.2;
+        const current = stir * Math.min(1, spin);
+        const offset = 0.012 * current;
         sample.position.set(
             offset * sin(orbit),
-            lerp(1.616, level + 0.037, flight * flight) +
-                settle -
-                (0.042 + 0.025 * spin) * erosion +
-                0.009 * sin(23 * p) * stir,
+            specimenHeight(flight, wet, size, current),
             offset * cos(orbit)
         );
         sample.scale.setScalar(size);
-        sample.visible = run.press >= 0.97 && size > 0.012;
+        sample.visible = run.press >= 0.997 && size > 0.012;
         sample.rotation.set(
-            -0.154 * released - 0.59 * stir,
-            0.34 + 0.097 * released + erosion * spin * 3.87,
-            0.085 * released + 0.347 * stir * cos(orbit * 1.45)
+            -0.075 * released - 0.23 * current,
+            cell.angle + 0.097 * released + erosion * spin * 3.87,
+            0.038 * released + 0.19 * current * cos(orbit * 1.45)
         );
         sample.updateMatrix();
         chips.visible = p > 0.139;
         uniforms.level.value = level;
+        uniforms.clearance.value = Math.max(
+            0,
+            sample.position.y - (scale.thickness * size) / 2 - level
+        );
         uniforms.fill.value = fill;
         uniforms.warmth.value = clamp((temperature - 49) / 29, 0.25, 1.2);
         uniforms.dose.value = pulse(
@@ -640,11 +655,8 @@ export function createApparatus(scene, sample, screen, parts) {
         uniforms.progress.value = p;
         uniforms.size.value = sample.visible ? size : 0;
         uniforms.seconds.value = s;
-        uniforms.turn.value = pilot
-            ? Math.min(13.5, pilot.wet) * rpm * 0.002
-            : spin * 9.1 * erosion;
-        uniforms.shear.value =
-            0.13 + 0.19 * inlet + 0.15 * released * (1 - erosion) + 0.72 * stir * spin;
+        uniforms.turn.value = cycle?.turn ?? spin * 9.1 * erosion;
+        uniforms.shear.value = 0.18 * inlet + 0.11 * impact + 0.8 * current;
         uniforms.impact.value = impact;
         uniforms.inlet.value = inlet;
         jets.visible = inlet > 0.01;

@@ -28,20 +28,41 @@ function trace(values, limit) {
     </svg>`;
 }
 
+function difference(metric, last, previous) {
+    if (previous === undefined || last === previous) return '';
+    const { digits, unit, better, worse } = metric;
+    return `${Math.abs(last - previous).toFixed(digits)} ${unit} ${last < previous ? better : worse}`;
+}
+
+function changes(settings, previous) {
+    return controls.filter(c => previous && settings[c.id] !== previous.settings[c.id]);
+}
+
+export function findings({ history, settings, result }) {
+    const previous = history.at(-2);
+    if (!previous) return result.reason + ' ' + result.advice;
+    const changed = changes(settings, previous);
+    if (!changed.length)
+        return 'Same settings, same readings. Change one setting to test its effect.';
+    let setup = `We changed ${changed.length} settings.`;
+    if (changed.length === 1) {
+        const { id, unit, label } = changed[0];
+        const name = id === 'press' ? 'Pressure' : label;
+        setup = `${name} went from ${previous.settings[id]} to ${settings[id]} ${unit}.`;
+    }
+    const [time, mass] = metrics.map(m => difference(m, result[m.id], previous.result[m.id]));
+    const split = time ? `Break-up was ${time}.` : 'Break-up time held steady.';
+    const clumps = mass ? `We saw ${mass} in clumps.` : 'Clump mass held steady.';
+    return `${setup} ${split} ${clumps}`;
+}
+
 function reading(history, metric) {
-    const { id, name, unit, digits, better, worse } = metric;
+    const { id, name, unit, digits } = metric;
     const values = history.map(row => row.result[id]);
     const last = values.at(-1);
     const limit = targets[id];
     const previous = values.at(-2);
-    let delta = '';
-    if (previous !== undefined) {
-        const change = Math.abs(last - previous).toFixed(digits);
-        delta =
-            last === previous
-                ? 'Unchanged'
-                : `${change} ${unit} ${last < previous ? better : worse}`;
-    }
+    const delta = difference(metric, last, previous) || (previous !== undefined ? 'Unchanged' : '');
     return `<div>
         <span>${name}</span>
         <strong>${last.toFixed(digits)} <small>${unit}</small></strong>
@@ -53,7 +74,7 @@ function reading(history, metric) {
 
 function recipe(row, previous, canRepeat) {
     const { settings, result, run } = row;
-    const changed = controls.filter(c => previous && settings[c.id] !== previous.settings[c.id]);
+    const changed = changes(settings, previous);
     const adjustment = controls.find(c => c.id === result.adjust);
     const trial =
         adjustment && Number.isFinite(result.value)
@@ -116,18 +137,19 @@ export function bookPages(state, goal) {
         <div class="log-meta">Simulation · 3 g sample</div>
         <h3>Your first batch</h3>
         <p>${escapeText(goal)}</p>
-        <p>Adjust any station before it starts. Finish the scan to save your readings here, then change one setting and compare.</p>
+        <p>Follow one sample from the scales to the press, then into the cup. Max records the results here. Change one setting in the next batch to see what it does.</p>
       </section>`
       }
       <section class="log-team"><h3>On shift</h3>${roster.join('')}</section>
       <section class="log-notes">
         <details><summary>Moving around the lab</summary>
           <p>Drag to look around. Use WASD, the arrow keys or the thumbstick to walk. Select a researcher for advice or choose a station to go straight there. Esc returns to the floor.</p>
-          <p>Run one operation yourself or let the team finish the batch while you explore. Each setting locks once the operation starts.</p>
+          <p>Choose Auto-run to follow the sample. Visit another bench to stay there, then select Follow to catch up. Take over pauses the team after the current step. Each setting locks when its step begins.</p>
         </details>
         <details><summary>About the model</summary>
           <p>The simulation tracks 3 g of creatine monohydrate as a solid square, loose clumps and dispersed material. A square can break apart and still leave clumps.</p>
-          <p>The test clock starts on contact with coffee. Dry blending is accelerated. The targets and rates are illustrative. Dispersion alone cannot establish solubility, flavour or product performance.</p>
+          <p>Dry blending is accelerated. The ${targets.window} s clock runs in real time from first contact with coffee. We record when the square breaks up and how much mass remains together at the end.</p>
+          <p>The targets and rates are illustrative. Identical settings give identical readings. A real trial would need repeated measurements. Dispersion alone cannot establish solubility, flavour or product performance.</p>
           <p>This tab keeps your ten most recent reports. The crew and voices are fictional.</p>
         </details>
         <a href="/research-lab?view=bench">Visit the original six-trial bench ${icon('arrow')}</a>
