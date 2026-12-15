@@ -18,7 +18,7 @@ Scroll in either direction to follow the block through coffee, study the three r
 | Path | What to expect |
 | --- | --- |
 | `/` | Scroll through the product concept, explore the research, ask the guide a question or sign up for updates |
-| `/research-lab` | Follow the coffee trial at the bench, compare batches or explore the 3D room from the notebook |
+| `/research-lab` | Walk the pilot lab, run a batch with the team and compare simulated results |
 | `/privacy` and `/terms` | Data use, cookie settings and project terms |
 | `/admin` | Passkey sign-in, research signups, analytics and scheduled lab controls |
 | `/dashboard` | Owner sign-in, service status, synced agent totals and labelled sample data |
@@ -27,18 +27,17 @@ Scroll in either direction to follow the block through coffee, study the three r
 
 Scroll down the homepage to follow a single 3D block from a red-lit espresso wave to a close-up over cream-coloured powder, then into amber coffee. Scroll back up to retrace its path. The illustrated version keeps the same sequence when reduced motion is enabled or WebGL 2 is unavailable.
 
-[Enter the lab](http://127.0.0.1:3000/research-lab) opens at the coffee bench. Follow the reference cup and six simulated trials. Watch the grip release the square and the pipette draw a sample for the flavour check. During playback, tap or click the coffee for ripples, or drag across it to stir. Pause at any point. Drag the timeline to preview a stage and release to jump there. With reduced motion, the bench starts paused and shows a still for each stage.
+[Enter the lab](http://127.0.0.1:3000/research-lab) to test a 3 g square in coffee. Try to break it up within six seconds and leave at most 50 mg in clumps after 15 seconds. Both targets are fictional. See [how the model works](docs/pilot-science.md) for the assumptions and limitations.
 
-The bench works without WebGL. The close-ups of Mira, Max and Ava, the wide room, the glass and grip are AI-generated stills. Blender supplies the square. A Rust module compiled to WebAssembly steps the fall and coffee waves at 120 Hz. Canvas draws at the display budget and can use simpler motion if WebAssembly is unavailable. The readings come from a script. Open **Lab notebook → Results** or choose **Compare the trials** at the end to see how a faster break-up can leave more grit.
+- Drag to look. Walk with WASD, the arrow keys or the phone stick. Select a researcher for advice. Use the bottom bar or keys 1–6 to visit a station. Escape backs out of a close-up or returns to the floor.
+- Choose the grain size, blending time, compaction pressure, coffee temperature and stirring speed. Each operation locks its own setting. You can set up the next machine while the team works. Select the instrument's expand icon for a close-up.
+- Run one operation at a time or use **Auto-run** and explore. The progress indicator takes you to the active station. **Take over** lets the current operation finish before handing control back to you.
+- Check the report after analysis. Try changing one setting and run again. The **Lab book** keeps up to ten reports in this tab, highlights changed settings and lets you reuse a recipe after finishing a batch.
+- Sound is optional. Captions work while muted. Without WebGL 2, choose stations and use the same live instruments, controls and reports on the photographic background.
 
-Select **Sound off** to hear the equipment and synthetic dialogue. Uncheck **Character voices** under **Lab notebook → Overview** for equipment sounds alone.
+### Earlier trials
 
-### Explore the 3D room
-
-Choose **Lab notebook → Overview → Explore the lab floor** or open [the room directly](http://127.0.0.1:3000/research-lab?view=room). This loads the Three.js room and animated team. **Bench** returns to the same experiment. The **2D map** lets you select researchers while the room loads or if WebGL 2 is unavailable.
-
-- **Director** follows the conversation. Drag or zoom to take control. **Follow** stays with the current lead. **Inspect batch** replays a sample in the chamber without changing your progress.
-- **Walk** lets you move with WASD or the on-screen stick and drag to look around. Centre the dot on a researcher or chamber and press **E** or tap the prompt. **Escape** returns to your spot, then exits Walk. You can explore while paused.
+The [coffee bench](http://127.0.0.1:3000/research-lab?view=bench) preserves the reference cup, six scripted trials, timeline, dialogue and notebook. Tap the coffee for ripples or drag across it to stir. The [original 3D room](http://127.0.0.1:3000/research-lab?view=archive) shares progress with that bench. The new lab has its own per-tab batch history.
 
 See [directing the lab](docs/lab-direction.md) for voice and animation references and [rendering the lab](docs/lab-rendering.md) for lighting, coffee and profiling guidance.
 

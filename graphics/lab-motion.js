@@ -154,11 +154,11 @@ function makeTablet(robot) {
     group.add(progress);
     let previous;
     group.userData.update = cue => {
-        const stage = cue?.trial?.stage ?? 'brief';
+        const stage = cue?.title ?? cue?.trial?.stage ?? 'brief';
         const batch = cue?.batch;
         const value = batch?.batchId ?? 'FUSE';
-        const key = value + stage;
-        const amount = cue?.phase ?? 0;
+        const key = value + stage + (cue?.reading ?? '');
+        const amount = cue?.progress ?? cue?.phase ?? 0;
         progress.scale.x = Math.max(0.001, amount);
         progress.position.x = ((width - 0.07) * (amount - 1)) / 2;
         if (key === previous) return;
@@ -184,7 +184,7 @@ function makeTablet(robot) {
                     batch.compressionKpa +
                     ' kPa'
                   : 'SIMULATION';
-        readout.fillText(label, 32, 176, 380);
+        readout.fillText(cue?.reading ?? label, 32, 176, 380);
         texture.needsUpdate = true;
     };
     group.userData.update();
@@ -315,10 +315,11 @@ export function createScientist(model, room, id, index) {
     function pose(time, speaking, active, attention, viewer, cue, visitor) {
         const t = time + phase;
         const breath = sin(time * (1.32 + 0.053 * index) + phase);
-        const cycle = cycleTime(time);
+        const floor = cue?.floor;
+        const cycle = floor?.cup ?? cycleTime(time);
         const stage = cue?.trial?.stage;
         const beatTime = cue?.phase ?? 0;
-        const trigger = pressing(id, stage, beatTime);
+        const trigger = floor?.tap ?? pressing(id, stage, beatTime);
         const taste = stage === 'taste';
         const sip = taste && id === 'ava' ? envelope(beatTime, 0.51, 0.675, 0.774, 0.935) : 0;
         const collect =
@@ -339,23 +340,24 @@ export function createScientist(model, room, id, index) {
                 : 0;
         const operating = Math.max(trigger, collect, sip, examining, delivering, deciding);
 
-        const { x, z, yaw, partner, walk, meeting } = positionAt(id, time, mark);
+        const location = floor?.mark ?? positionAt(id, time, mark);
+        const { x, z, yaw, partner, walk, meeting } = location;
         model.position.set(x, 0.003, z);
-        const swing = robot ? 0 : setStride(model, joints, mark);
+        const swing = robot ? 0 : setStride(model, joints, location);
         const still = 1 - walk;
         shadow(model.position.x, model.position.z);
 
         // A turn is a question and reply. Gesture and lip envelopes close
         // between lines, leaving the listener time to nod before answering.
         const part = cue ? cue.phase * 2 : time / 4.25;
-        const line = part % 1;
+        const line = floor?.line ?? part % 1;
         const sentence = envelope(line, 0, 0.12, 0.81, 0.98);
-        const inPair = cue && (cue.from === id || cue.to === id);
+        const inPair = floor ? meeting > 0.1 : cue && (cue.from === id || cue.to === id);
         const speaker = cue ? cue.speaker === id : speaking;
-        const reply = speaker ? sentence : 0;
-        const listen = cue?.listener === id ? sentence : 0;
-        const conversation = inPair ? envelope(cue.phase, 0, 0.1, 0.88, 1) : 0;
-        const other = inPair ? (cue.from === id ? cue.to : cue.from) : partner;
+        const reply = (floor?.voice ?? Number(speaker)) * sentence;
+        const listen = (floor?.listen ?? Number(cue?.listener === id)) * sentence;
+        const conversation = floor ? meeting : inPair ? envelope(cue.phase, 0, 0.1, 0.88, 1) : 0;
+        const other = !floor && inPair ? (cue.from === id ? cue.to : cue.from) : partner;
         const remote = other !== partner ? conversation : 0;
         // Shared rhythms belong to a work surface, so the observer can see
         // the object rise before the second worker points to the reading.
@@ -366,7 +368,7 @@ export function createScientist(model, room, id, index) {
                 ? envelope(beatTime, 0, 0.19, 0.56, 0.83)
                 : 0;
         const inspect = Math.max(
-            meeting * (1 - remote) * show * (1 - operating),
+            floor?.inspect ?? meeting * (1 - remote) * show * (1 - operating),
             examining,
             reading,
             deciding
@@ -402,9 +404,9 @@ export function createScientist(model, room, id, index) {
 
         // At the bench follow a colleague's eyes, then the sample. When
         // Pipette arrives, the nearest worker looks down at its display.
-        positionAt(partner, time, neighbour);
+        const peer = floor?.neighbour ?? positionAt(partner, time, neighbour);
         let focus = meeting;
-        let turn = gazeAt(neighbour, mark) * meeting;
+        let turn = gazeAt(peer, location) * meeting;
         if (remote > 0) {
             positionAt(other, time, courier);
             turn = lerp(turn, gazeAt(courier, mark), remote);
@@ -412,10 +414,10 @@ export function createScientist(model, room, id, index) {
         }
         let delivery = 0;
         if (!robot) {
-            positionAt('pipette', time, courier);
-            if (courier.partner === id) {
-                delivery = courier.meeting * (1 - conversation) * 0.83;
-                turn = lerp(turn, gazeAt(courier, mark), delivery);
+            const runner = floor?.courier ?? positionAt('pipette', time, courier);
+            if (runner.partner === id) {
+                delivery = runner.meeting * (1 - conversation) * 0.83;
+                turn = lerp(turn, gazeAt(runner, location), delivery);
                 focus = Math.max(focus, delivery);
             }
         }
@@ -423,7 +425,7 @@ export function createScientist(model, room, id, index) {
         // attention at the edge of the field of view to avoid abrupt turns.
         if (visitor && !inPair && !operating) {
             const range = Math.hypot(visitor.x - x, visitor.z - z);
-            const angle = angleDelta(Math.atan2(visitor.x - x, visitor.z - z), mark.facing);
+            const angle = angleDelta(Math.atan2(visitor.x - x, visitor.z - z), location.facing);
             const notice =
                 (1 - smoothstep(range, 1.15, 2.65)) *
                 (1 - smoothstep(Math.abs(angle), 1.18, 2.12)) *
@@ -449,10 +451,10 @@ export function createScientist(model, room, id, index) {
             Math.max(inspect, trigger, collect),
             sip,
             glance,
-            inPair ? reactionTo(cue) : 0
+            floor?.reaction ?? (inPair ? reactionTo(cue) : 0)
         );
         const pivot = clamp(turn * (robot ? 0.26 : 0.64), -1.52, 1.52) * orient;
-        const toward = lookOffset(viewer, mark.facing + pivot);
+        const toward = lookOffset(viewer, location.facing + pivot);
         model.rotation.y = yaw + pivot + 0.58 * toward * glance + 0.016 * breath * still;
         spine.rotation.x =
             still *
@@ -526,7 +528,7 @@ export function createScientist(model, room, id, index) {
                           smoothstep(sin(sampleTime * 1.65 - 0.48), -0.25, 0.74) *
                           (1 - glance)
                         : 0;
-                const point = Math.max(indicating, sign === 1 ? deciding : 0);
+                const point = Math.max(indicating, sign === 1 ? (floor?.point ?? deciding) : 0);
                 expression.grip(
                     sign,
                     Math.max(point, sign === 1 ? trigger : 0, 0.6 * explain),
@@ -564,7 +566,10 @@ export function createScientist(model, room, id, index) {
             upper.rotation.set(lerp(shoulder, sign * 0.74 * swing, blend), 0, 0);
             lower.rotation.set(lerp(elbow, -0.18, blend), yaw * (1 - blend), 0, 'YXZ');
         }
-        contacts.trigger(trigger, beatTime);
+        if (floor) {
+            contacts.instrument(floor.switch, trigger);
+            contacts.review(floor.prop, floor.point);
+        } else contacts.trigger(trigger, beatTime);
         if (id === 'theo' && stage === 'brief') {
             contacts.indicate(
                 beatTime,
@@ -594,5 +599,5 @@ export function createScientist(model, room, id, index) {
             );
         }
     }
-    return { id, model, height, pose };
+    return { id, model, height, pose, prop: tablet ?? vessel };
 }

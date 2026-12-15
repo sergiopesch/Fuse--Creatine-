@@ -1,0 +1,391 @@
+import * as THREE from 'three';
+import { loadBlock, loadTeam } from './models.js';
+import { createBackdrop, useCompactLighting } from './lab-lighting.js';
+import { createLens } from './lab-director.js';
+import { buildRoom } from './lab-room.js';
+import { batchTeam, createScientist, stationIds } from './lab-motion.js';
+import { createEquipment } from './pilot-equipment.js';
+import { createCrew } from './pilot-crew.js';
+import { navigatorFor, pins } from './pilot-nav.js';
+
+const { min, max, hypot } = Math;
+const { clamp } = THREE.MathUtils;
+const walkKeys = new Set([
+    'KeyW',
+    'KeyA',
+    'KeyS',
+    'KeyD',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+]);
+
+// Adapter for the physical rig shared with the site's close-up timeline.
+// No station change advances a job. Only the batch model commands a motor.
+function instrumentFrame(cue, state) {
+    const { active, completed, settings, result, sample } = state;
+    let stage = 'press',
+        phase,
+        duration = 5;
+    if (active === 'assay' || completed >= 5) {
+        stage = 'analyse';
+        phase = active === 'assay' ? state.phase : Number(completed === 6);
+    } else if (active === 'stir') {
+        // The rig's release track opens the jaws at .354 and hits the
+        // surface at .480. Map its quadratic descent to 156 mm of free fall.
+        const drop = 0.354 * state.jaws + 0.126 * max(0, state.fall);
+        if (drop < 1) {
+            stage = 'release';
+            phase = drop;
+        } else {
+            stage = 'mix';
+            duration = 15;
+            phase = state.wet / duration;
+        }
+    } else if (active === 'heat' || completed >= 4) {
+        stage = 'brew';
+        phase = active === 'heat' ? state.phase : 1;
+    } else phase = active === 'press' ? state.phase : Number(completed === 3);
+    cue.pilot = state;
+    cue.phase = phase;
+    cue.duration = duration;
+    cue.trial.stage = stage;
+    cue.batch.batchId = String(state.run);
+    cue.batch.temperatureC = sample?.temperature ?? settings.heat;
+    cue.batch.stirRateRpm = settings.stir;
+    cue.batch.seconds = result?.seconds ?? 6;
+    return cue;
+}
+
+function disposeScene(scene) {
+    const materials = new Set(),
+        maps = new Set(),
+        geometries = new Set();
+    scene.traverse(node => {
+        if (node.geometry) geometries.add(node.geometry);
+        if (node.material) materials.add(node.material);
+        if (node.isInstancedMesh || node.isBatchedMesh) node.dispose();
+        node.shadow?.dispose();
+    });
+    for (const m of materials) {
+        for (const value of Object.values(m)) if (value?.isTexture) maps.add(value);
+        for (const uniform of Object.values(m.uniforms || {}))
+            if (uniform.value?.isTexture) maps.add(uniform.value);
+        m.dispose();
+    }
+    for (const geo of geometries) geo.dispose();
+    for (const map of maps) map.dispose();
+}
+
+export async function mountFloor(canvas, options) {
+    const gl = canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('This browser has no WebGL 2 context');
+    const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const software =
+        !!info &&
+        /swiftshader|software|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.14;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.044, 100);
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const actors = loadTeam();
+    const block = loadBlock().catch(() => null);
+    const room = buildRoom(scene, software, stationIds.length);
+    const environment = scene.environment;
+    const equipment = createEquipment(scene);
+    const fill = new THREE.PointLight(0xffefe3, 1.69, 4.1, 2);
+    scene.add(fill);
+    let team;
+    try {
+        const [cast, product] = await Promise.all([actors, block, scene.userData.skylineReady]);
+        if (gl.isContextLost()) throw new Error('WebGL context lost during startup');
+        if (product) room.setBlock(product.scene);
+        const models = stationIds.map(id => cast.scene.getObjectByName(id));
+        team = models.map((model, i) => {
+            scene.add(model);
+            return createScientist(model, room, stationIds[i], i);
+        });
+        if (renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
+    } catch (error) {
+        disposeScene(scene);
+        environment?.dispose();
+        renderer.dispose();
+        throw error;
+    }
+    if (software) useCompactLighting(scene);
+    const float = gl.getExtension('EXT_color_buffer_float');
+    const backdrop = software && float ? createBackdrop(renderer, scene) : null;
+    const lens = !software && float ? createLens(renderer) : null;
+    const updateCrew = createCrew(team);
+    const nav = navigatorFor(team, side =>
+        canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side }))
+    );
+    const cue = { trial: {}, batch: {} };
+    const ray = new THREE.Raycaster();
+    // The original rigs remain pickable on layer 1 when multi-draw is active.
+    ray.layers.enable(1);
+    const hotspots = Object.entries(pins);
+    const point = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    const keys = new Set();
+    // A quick tap may start and finish between two frames on a slow GPU.
+    const taps = new Set();
+    const down = code => keys.has(code) || taps.has(code);
+    const events = new AbortController();
+    const { signal } = events;
+    const listen = (target, event, handler) => target.addEventListener(event, handler, { signal });
+    const uhd = 3840 * 2160;
+    let fence;
+    let budget = software ? 480000 : uhd,
+        slow = 0;
+    let stickX = 0,
+        stickZ = 0,
+        frame = 0,
+        last = 0,
+        time = 0;
+    let state = options.state,
+        free = false,
+        paused = false,
+        disposed = false,
+        drag = null;
+    nav.go(state.station, true);
+
+    function queue() {
+        if (!frame && !paused && !disposed && !document.hidden) frame = requestAnimationFrame(draw);
+    }
+    function draw(now) {
+        frame = 0;
+        if (disposed || document.hidden || paused) return;
+        const w = canvas.clientWidth,
+            h = canvas.clientHeight;
+        if (!w || !h) return;
+        const manual = keys.size || taps.size || stickX || stickZ;
+        const moving = manual || nav.moving() || drag;
+        const delta = last ? max(0, (now - last) * 0.001) : 0;
+        const hz = software ? (moving ? 24 : 16) : moving || state.active ? 60 : 30;
+        // Reduced motion keeps the readings current while a motor runs.
+        const interval = motion.matches ? (state.active && !moving ? 0.125 : 0) : 1 / hz;
+        if (delta > 0 && delta < interval - 0.001) {
+            queue();
+            return;
+        }
+        // Never let a slow CPU renderer queue frames in front of the next
+        // input. Poll its last fence without blocking the UI or lab clock.
+        if (fence) {
+            if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+                queue();
+                return;
+            }
+            gl.deleteSync(fence);
+            fence = null;
+        }
+        last = now;
+        const dt = min(0.35, delta);
+        if (!motion.matches) time += dt;
+        // Full UHD on capable GPUs. Reduce fill cost only after sustained
+        // missed frames. Ignore a cold compile or an idle tab wake-up.
+        if (delta > 0 && delta < 0.5 && !motion.matches && !(software && moving)) {
+            slow = max(0, slow + (delta > (software ? 0.13 : 0.055) ? 1 : -1));
+            if (slow >= 5) {
+                budget = max(
+                    software ? 285000 : 950000,
+                    Math.floor(canvas.width * canvas.height * 0.72)
+                );
+                slow = 0;
+            }
+        }
+        // The room's depth plate is reusable at rest. While walking on a
+        // software GPU the entire room is redrawn, so prioritise response.
+        const pixels = software && moving ? min(195000, budget) : budget;
+        const density = min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));
+        if (canvas.width !== Math.round(w * density) || canvas.height !== Math.round(h * density))
+            renderer.setSize(Math.round(w * density), Math.round(h * density), false);
+        const pose = nav.move(
+            manual ? max(dt, 1 / 60) : dt,
+            stickX + Number(down('KeyD')) - Number(down('KeyA')),
+            stickZ +
+                Number(down('KeyW') || down('ArrowUp')) -
+                Number(down('KeyS') || down('ArrowDown')),
+            Number(down('ArrowRight')) - Number(down('ArrowLeft')),
+            free,
+            motion.matches
+        );
+        taps.clear();
+        nav.project(camera, w, h);
+        camera.getWorldDirection(direction);
+        // Place the working machine at its true bearing. The direction is
+        // in listener space so panning follows the visitor's head.
+        if (state.active) {
+            point.fromArray(pins[state.active]).applyMatrix4(camera.matrixWorldInverse);
+            const distance = point.length();
+            state.acoustics = {
+                id: state.active,
+                pan: clamp(point.x / max(distance, 0.5), -0.97, 0.97),
+                level: 1 / (1 + 0.21 * max(0, distance - 2)),
+            };
+        }
+        fill.position.copy(camera.position).addScaledVector(direction, 0.35);
+        fill.position.y += 0.48;
+        updateCrew(time, state, camera.position);
+        equipment.update(time, state);
+        room.update(time, camera, renderer, instrumentFrame(cue, state));
+        if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);
+        else if (backdrop) backdrop.render(camera);
+        else renderer.render(scene, camera);
+        if (software) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        for (const [id, anchor] of hotspots) {
+            point.fromArray(anchor).project(camera);
+            const visible =
+                point.z >= -1 && point.z <= 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1;
+            options.project?.(id, ((1 + point.x) * w) / 2, ((1 - point.y) * h) / 2, visible);
+        }
+        if (!motion.matches || moving || state.active) queue();
+    }
+    function takeControl() {
+        if (!free) {
+            free = true;
+            nav.steer(0, 0);
+            options.free?.();
+        }
+        queue();
+    }
+    function available() {
+        return !paused && !disposed && !document.hidden && !document.querySelector('dialog[open]');
+    }
+    function release() {
+        taps.clear();
+        keys.clear();
+        stickX = stickZ = 0;
+        drag = null;
+    }
+    function move(x, z) {
+        if (!available()) return;
+        stickX = clamp(x, -1, 1);
+        stickZ = clamp(z, -1, 1);
+        if (x || z) takeControl();
+    }
+    function pick(event) {
+        const b = canvas.getBoundingClientRect();
+        ray.setFromCamera(
+            {
+                x: (2 * (event.clientX - b.left)) / b.width - 1,
+                y: 1 - (2 * (event.clientY - b.top)) / b.height,
+            },
+            camera
+        );
+        let nearest = Infinity,
+            id;
+        for (const member of team) {
+            const hit = ray.intersectObject(member.model, true)[0];
+            if (hit && hit.distance < nearest) {
+                nearest = hit.distance;
+                id = member.id;
+            }
+        }
+        if (id) options.person?.(id);
+    }
+    listen(document, 'keydown', e => {
+        if (
+            !walkKeys.has(e.code) ||
+            !available() ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey ||
+            e.target.closest?.('input,textarea,select,[contenteditable="true"],[role="slider"]')
+        )
+            return;
+        e.preventDefault();
+        keys.add(e.code);
+        if (!e.repeat) taps.add(e.code);
+        takeControl();
+    });
+    listen(document, 'keyup', e => keys.delete(e.code));
+    listen(window, 'blur', release);
+    listen(document, 'visibilitychange', () => {
+        release();
+        last = 0;
+        queue();
+    });
+    listen(motion, 'change', () => {
+        last = 0;
+        queue();
+    });
+    listen(canvas, 'pointerdown', e => {
+        if (!available() || e.button !== 0 || drag) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, look: false };
+        canvas.setPointerCapture(e.pointerId);
+    });
+    listen(canvas, 'pointermove', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x,
+            dy = e.clientY - drag.y;
+        if (!drag.look && hypot(dx, dy) < 5) return;
+        takeControl();
+        drag.look = true;
+        nav.steer((dx * 2.84) / max(480, canvas.clientWidth), (-dy * 1.91) / canvas.clientHeight);
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+    });
+    listen(canvas, 'pointerup', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (!drag.look && available()) pick(e);
+        drag = null;
+    });
+    listen(canvas, 'lostpointercapture', () => {
+        drag = null;
+    });
+    const observer = new ResizeObserver(queue);
+    observer.observe(canvas);
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        events.abort();
+        if (fence) gl.deleteSync(fence);
+        backdrop?.dispose();
+        lens?.dispose();
+        disposeScene(scene);
+        environment?.dispose();
+        renderer.dispose();
+    }
+    listen(canvas, 'webglcontextlost', () => {
+        dispose();
+        options.loss?.();
+    });
+    draw(performance.now());
+    return {
+        move,
+        go(id) {
+            release();
+            free = false;
+            nav.go(id, motion.matches);
+            queue();
+        },
+        set(next) {
+            state = next;
+            queue();
+        },
+        pause(value) {
+            paused = value;
+            last = 0;
+            if (paused) {
+                release();
+                cancelAnimationFrame(frame);
+                frame = 0;
+            } else queue();
+        },
+        dispose,
+    };
+}

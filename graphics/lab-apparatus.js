@@ -495,11 +495,12 @@ export function createApparatus(scene, sample, screen, parts) {
     // the finished readout. Explicitly scrubbing a replay remains available.
     const still = { press: 0.88, release: 0.49, mix: 0.28, analyse: 0.69 };
     function update(time, renderer, cue) {
+        const pilot = cue?.pilot;
         const manual = replay !== null;
         const batch = selected || (cue?.batch?.batchId ? cue.batch : history[0]);
         const trial = cue?.trial || experiment?.trial;
         const stage = manual ? 'replay' : trial?.stage || 'brief';
-        const frozen = motion.matches && !manual;
+        const frozen = motion.matches && !manual && !pilot;
         const phase = clamp(
             manual ? replay : frozen ? (still[stage] ?? 0.56) : (cue?.phase ?? 0),
             0,
@@ -515,8 +516,10 @@ export function createApparatus(scene, sample, screen, parts) {
               ? (cue?.tick ?? 0) * (cue?.duration ?? 8.5)
               : time;
         const reference = stage === 'brief';
-        const brewTime = stage === 'brew' ? phase : 1;
-        const prepare = stage === 'press' ? phase : stage === 'brew' ? 0 : 1;
+        // The pilot can walk away between operations. Retain the compressed
+        // block while coffee is drawn and leave the reader full after testing.
+        const brewTime = stage === 'brew' ? phase : pilot && pilot.completed < 4 ? 0 : 1;
+        const prepare = stage === 'press' ? phase : !pilot && stage === 'brew' ? 0 : 1;
         const drop = manual
             ? clamp(phase / 0.18, 0, 1)
             : stage === 'release'
@@ -524,38 +527,58 @@ export function createApparatus(scene, sample, screen, parts) {
               : stage === 'mix' || stage === 'analyse' || stage === 'taste' || stage === 'decide'
                 ? 1
                 : 0;
-        // The manual slider shows the exact simulated seconds. In the live
-        // sequence a slow-motion release precedes the timed stirring beat.
+        // The pilot clock starts on contact, even while the jaws retract.
+        // The original slider and timeline keep their own playback rates.
         const dissolve = manual
             ? clamp((phase - 0.18) / 0.82, 0, 1)
-            : stage === 'mix'
-              ? clamp((phase * (cue?.duration || 8.5)) / duration, 0, 1)
-              : stage === 'analyse' || stage === 'taste' || stage === 'decide'
-                ? 1
-                : 0;
+            : pilot
+              ? clamp(pilot.wet / duration, 0, 1)
+              : stage === 'mix'
+                ? clamp((phase * (cue?.duration || 8.5)) / duration, 0, 1)
+                : stage === 'analyse' || stage === 'taste' || stage === 'decide'
+                  ? 1
+                  : 0;
         const read = stage === 'analyse' ? phase : stage === 'taste' || stage === 'decide' ? 1 : 0;
-        const p = 0.128 * smoothstep(drop, 0.41, 1) + 0.872 * dissolve;
-        const impact = pulse(drop, 0.412, 0.47, 0.5, 0.65);
-        const stir = pulse(dissolve, 0, 0.16, 0.71, 1);
+        const p = 0.128 * smoothstep(drop, pilot ? 0.48 : 0.41, 1) + 0.872 * dissolve;
+        const impact = pilot
+            ? pulse(pilot.wet, 0, 0.034, 0.105, 0.32)
+            : pulse(drop, 0.412, 0.47, 0.5, 0.65);
+        const stir = pilot
+            ? rpm > 0
+                ? pulse(pilot.wet, 0, 0.7, 13.5, 15)
+                : 0
+            : pulse(dissolve, 0, 0.16, 0.71, 1);
         const inlet = !cue && !manual ? 0.68 : pulse(brewTime, 0.24, 0.29, 0.89, 0.94);
         const fill = smoothstep(brewTime, 0.21, 0.928);
         const level = 1.263 + 0.16 * fill - 0.016 * smoothstep(read, 0.4, 0.57);
-        const erosion = smoothstep(dissolve, 0, 1);
-        const size = Math.max(0.001, Math.sqrt(1 - erosion));
+        const solid = pilot && drop >= 0.48 ? pilot.sample?.solid : undefined;
+        const erosion = solid == null ? smoothstep(dissolve, 0, 1) : 1 - solid;
+        // The model reports a mass fraction. At constant bulk density the
+        // linear dimension follows its cube root, including at zero rpm.
+        const size = Math.max(0.001, solid == null ? Math.sqrt(1 - erosion) : Math.cbrt(solid));
 
         run.stage = stage;
         run.phase = phase;
         run.time = s;
         run.fold =
-            stage === 'brew'
+            stage === 'brew' && !pilot
                 ? 1
                 : 1 - smoothstep(prepare, 0.01, 0.1) + smoothstep(drop, 0.45, 0.66);
         run.release = 1 - smoothstep(prepare, 0.01, 0.095) + smoothstep(drop, 0.31, 0.355);
         run.open = 1 - pulse(prepare, 0.015, 0.11, 0.63, 0.818);
         run.feed = smoothstep(prepare, 0.095, 0.368);
-        run.press = smoothstep(prepare, 0.391, 0.605 - 0.006 * (load - 20));
-        run.powderDepth = run.feed * lerp(0.261, 0.232, run.press);
-        run.ram = 1.765 - 0.033 * run.press * (1 - smoothstep(drop, 0.31, 0.373));
+        const force = pilot ? clamp((pilot.settings.press - 20) / 70, 0, 1) : 0;
+        run.press = smoothstep(
+            prepare,
+            0.391,
+            pilot ? 0.54 + 0.065 * force : 0.605 - 0.006 * (load - 20)
+        );
+        run.powderDepth = run.feed * lerp(0.261, pilot ? 0.243 - 0.022 * force : 0.232, run.press);
+        run.ram =
+            1.765 -
+            (pilot ? 0.022 + 0.022 * force : 0.033) *
+                run.press *
+                (1 - smoothstep(drop, 0.31, 0.373));
         run.sweep = smoothstep(read, 0.035, 0.327) * (1 - smoothstep(read, 0.893, 0.989));
         run.probe = pulse(read, 0.31, 0.39, 0.54, 0.68);
         run.aliquot = smoothstep(read, 0.39, 0.548);
@@ -577,8 +600,8 @@ export function createApparatus(scene, sample, screen, parts) {
         const settle = sin(rebound * 25) * 0.03 * Math.exp(-rebound * 8);
         const released = smoothstep(drop, 0.345, 0.76);
         const spin = rpm / 580;
-        const orbit = dissolve * spin * 7.2;
-        const offset = stir * 0.044;
+        const orbit = pilot ? pilot.wet * rpm * 0.004 : dissolve * spin * 7.2;
+        const offset = stir * 0.044 * (pilot ? Math.min(1, spin) : 1);
         sample.position.set(
             offset * sin(orbit),
             lerp(1.616, level + 0.037, flight * flight) +
@@ -601,11 +624,15 @@ export function createApparatus(scene, sample, screen, parts) {
         uniforms.warmth.value = clamp((temperature - 49) / 29, 0.25, 1.2);
         uniforms.dose.value = pulse(prepare, 0.093, 0.113, 0.329, 0.37);
         uniforms.charge.value = run.powderDepth;
-        uniforms.residue.value = clamp((batch?.grit ?? 30) / 60, 0, 1);
+        uniforms.residue.value = pilot
+            ? clamp((pilot.sample?.residue ?? 0) / 420, 0, 1)
+            : clamp((batch?.grit ?? 30) / 60, 0, 1);
         uniforms.progress.value = p;
         uniforms.size.value = sample.visible ? size : 0;
         uniforms.seconds.value = s;
-        uniforms.turn.value = spin * 9.1 * erosion;
+        uniforms.turn.value = pilot
+            ? Math.min(13.5, pilot.wet) * rpm * 0.002
+            : spin * 9.1 * erosion;
         uniforms.shear.value =
             0.13 + 0.19 * inlet + 0.15 * released * (1 - erosion) + 0.72 * stir * spin;
         uniforms.impact.value = impact;
@@ -627,6 +654,26 @@ export function createApparatus(scene, sample, screen, parts) {
         sound.z = stage === 'analyse' ? -2.78 : -4.99 * barWeight;
         if (frozen) sound.inlet = sound.stir = sound.impact = sound.press = sound.scan = 0;
 
+        if (pilot) {
+            // Reading changes are quantised to keep texture uploads below
+            // instrument refresh rate, independent of the display refresh.
+            const key = [
+                pilot.run,
+                pilot.active,
+                pilot.completed,
+                Math.floor(pilot.phase * 20),
+                pilot.settings.grain,
+                pilot.settings.blend,
+                pilot.settings.press,
+                pilot.settings.heat,
+                pilot.settings.stir,
+            ].join('/');
+            if (lastScreen !== key) {
+                lastScreen = key;
+                pilotDisplay(screen, pilot);
+            }
+            return;
+        }
         const step = frozen ? 8 : Math.floor(phase * 8);
         const key = stage + step + batch?.batchId;
         if (lastScreen !== key) {
@@ -719,5 +766,40 @@ function display(texture, batch, stage, step, measured, history) {
     });
     ctx.fillStyle = hot;
     ctx.fillRect(19, 274, (474 * (step + 1)) / 9, 4);
+    texture.needsUpdate = true;
+}
+
+// The pilot measures disappearance of the core and residue after fifteen
+// seconds. Neither taste scores nor forecasts belong on a live instrument.
+function pilotDisplay(texture, state) {
+    const ctx = texture.image.getContext('2d');
+    const { active, completed, run, phase, settings, sample, result } = state;
+    const stage = ['grain', 'blend', 'press', 'heat', 'stir', 'assay'][completed];
+    const tested = completed === 6;
+    const caption = {
+        grain: ['PARTICLE SIZE', settings.grain + ' µm'],
+        blend: ['DRY BLEND', settings.blend + ' s'],
+        press: ['COMPRESSION', settings.press + ' MPa'],
+        heat: ['TEMPERATURE', settings.heat + ' °C'],
+        stir: ['STIRRER', settings.stir + ' rpm'],
+        assay: ['RESIDUE', active ? 'SCANNING' : 'READY'],
+    }[stage] ?? ['RESIDUE', result?.residue + ' mg'];
+    const text = (value, x, y, size, tint = '#fff6e6') => {
+        ctx.fillStyle = tint;
+        ctx.font = 'bold ' + size + 'px monospace';
+        ctx.fillText(value, x, y, 470);
+    };
+    ctx.fillStyle = '#110f0f';
+    ctx.fillRect(0, 0, 512, 290);
+    text('FUSE  /  SIM', 19, 38, 26, '#ff4b22');
+    text('B' + String(run).padStart(3, '0'), 400, 38, 26);
+    text(caption[0], 19, 94, 27, '#ffb675');
+    text(caption[1], 18, 166, 68);
+    text(tested ? 'BREAKUP' : 'BATCH', 19, 213, 21, '#ffb675');
+    text(tested ? result?.seconds + ' s' : Math.min(6, completed + 1) + ' / 6', 19, 250, 33);
+    text('CUP', 300, 213, 21, '#ffb675');
+    text(completed >= 4 && sample ? sample.temperature + ' °C' : '—', 300, 250, 33);
+    ctx.fillStyle = '#ff4b22';
+    ctx.fillRect(19, 272, (474 * (completed + (active ? phase : 0))) / 6, 4);
     texture.needsUpdate = true;
 }

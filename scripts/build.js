@@ -33,6 +33,7 @@ const publicCode = [
     'consent.css',
     'studio.css',
     'research-lab.css',
+    'pilot.css',
     'main.js',
     'analytics.js',
     'consent-manager.js',

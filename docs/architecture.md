@@ -43,7 +43,13 @@ The **Inside the lab** section requests the room as the visitor approaches it. T
 
 ### Research lab
 
-`/research-lab` opens at the coffee bench. [The page controller](../js/research-lab.js) shares one visitor clock across the bench, notebook, optional Three.js room and 2D map. Each exchange lasts 8.5 seconds. The speaker changes halfway through and the next step requires an API request. The clock stops when paused, while the tab is hidden, during requests and during chamber replays. At the bench, scrubbing or opening the notebook also suspends playback.
+The default `/research-lab` and `?view=room` start [the interactive pilot](../graphics/pilot.js). [The shift controller](../graphics/pilot-run.js) advances on visible elapsed time, independent of the camera. It accepts new settings for unstarted stations. Entering a station never starts a machine. Auto-run carries time across handoffs. The tab stores operation progress, validated settings and the last ten recipes under `fuse.shift.1`. The [model](pilot-science.md) recalculates every report when the tab reloads. This route works without a visitor cookie or simulation API call.
+
+The interface and [instrument views](../graphics/pilot-macro.js) load before the [Three.js floor](../graphics/pilot-floor.js). The same controller drives both views. A missing or lost WebGL 2 context leaves the stations and reports usable. [Navigation](../graphics/pilot-nav.js) resolves walking and station routes. [Crew motion](../graphics/pilot-crew.js) and [equipment](../graphics/pilot-equipment.js) follow the active operation. [Audio](../graphics/pilot-audio.js) plays local dialogue only after opt-in. Rebuild the captions, recordings and jaw envelopes together with [the offline voice script](../scripts/pilot-voices.py).
+
+#### Earlier visits
+
+`/research-lab?view=bench` opens at the coffee bench. [The page controller](../js/research-lab.js) shares one visitor clock across the bench, notebook, optional Three.js room and 2D map. Each exchange lasts 8.5 seconds. The speaker changes halfway through and the next step requires an API request. The clock stops when paused, while the tab is hidden, during requests and during chamber replays. At the bench, scrubbing or opening the notebook also suspends playback.
 
 #### Bench and timeline
 
@@ -55,7 +61,7 @@ Dragging previews the pose locally using available batch settings. Releasing on 
 
 #### Optional room
 
-**Lab notebook → Overview → Explore the lab floor** loads the room. `/research-lab?view=room` opens it directly. **Bench** suspends the room and returns to the experiment. Visitors can use the map during 3D loading or without WebGL 2. A late load leaves the chosen view intact.
+**Lab notebook → Overview → Explore the lab floor** loads the room. `/research-lab?view=archive` opens it directly. **Bench** suspends the room and returns to the experiment. Visitors can use the map during 3D loading or without WebGL 2. A late load leaves the chosen view intact.
 
 `graphics/lab-room.js` builds the London room. `graphics/lab.js` animates the six researchers and Pipette from [the Blender team export](../graphics/blender/team.py). Keep model IDs aligned with the API and the AI portraits in `assets/lab/portraits/`. The blocking and motion modules coordinate routes and gestures. `graphics/lab-performance.js` handles facial expressions and hand contact. The renderer culls off-camera props, batches compatible geometry and adapts resolution to the device. See [rendering guidance](lab-rendering.md).
 
@@ -71,8 +77,8 @@ Each exchange has a local MP3 and a text-checked entry in `api/_lib/visitor-voic
 
 Run [the browser suite](../README.md#check-a-change), then check these interactions on a phone and with a keyboard.
 
-1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**.
-2. On a fresh bench visit, check that the room module and models stay unloaded. Tap the coffee, drag through the drop and flavour sample, and try Home and End on the timeline. Check that a gesture saves at most one step.
+1. Scroll both ways through the splash, powder and coffee. Watch for jumps or obscured text at the transitions. Follow **Enter the lab**. Walk and select a researcher, start weighing, set pressure to 45 MPa and delegate. Visit a different station, inspect the mixing view and check for 5.9 s and 49 mg with other settings at their defaults. Repeat at 55 MPa and compare both runs after reloading.
+2. At `?view=bench`, check that the room module and models stay unloaded. Tap the coffee, drag through the drop and flavour sample, and try Home and End on the timeline. Check that a gesture saves at most one step.
 3. Pause the bench. Open **Lab notebook → Overview → Explore the lab floor**, return with **Bench** and check the step and pause state. Try the room link directly. Check notebook tabs and focus after Escape.
 4. Follow a lead through a handover. Inspect a batch, scrub the timeline in both directions and switch batches. Press Escape and check the step count and playback setting.
 5. Let the Director camera settle on a researcher. Drag or zoom to take control and re-enable Director. Check sound on both pages and confirm that it stops in a hidden tab.
@@ -131,7 +137,7 @@ Vercel Serverless Functions:
 
 - `index.html` — Scrolling product concept, research sources, guide and signup
 - `dashboard.html` — Company dashboard (biometric-protected)
-- `research-lab.html` — Coffee bench, lab notebook and optional 3D room
+- `research-lab.html` — Interactive pilot lab, reports and earlier trial views
 - `admin.html` — Admin analytics
 - `terms.html` and `privacy.html` — Project terms, data use and consent controls
 
@@ -179,7 +185,7 @@ Teams communicate via shared markdown files:
 
 ## Research Lab World
 
-The public lab has a reference exchange and 42 steps, seven per trial. An HttpOnly, SameSite=Strict session cookie (`fuse_lab`) holds only the step number and last activity time. Idle sessions expire after 30 minutes. Each instance can reconstruct any step from the deterministic simulation and cache it for reuse. The cookie can only select public steps. Advancing or resetting a visit cannot change the scheduled world.
+The archived bench has a reference exchange and 42 steps, seven per trial. An HttpOnly, SameSite=Strict session cookie (`fuse_lab`) holds only the step number and last activity time. Idle sessions expire after 30 minutes. Each instance can reconstruct any step from the deterministic simulation and cache it for reuse. The cookie can only select public steps. Advancing or resetting a visit cannot change the scheduled world.
 
 The public route returns a limited view of the simulation. Admin settings and daily or weekly reviews stay in the internal world. All scores and laboratory results are simulated hypotheses until validated by physical experiments and claims review.
 

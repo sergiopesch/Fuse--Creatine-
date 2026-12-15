@@ -53,7 +53,12 @@ function buildGraphics() {
                 'meshopt_decoder_reference.js'
             ),
         },
-        entryPoints: ['graphics/studio.js', 'graphics/lab.js', 'graphics/bench.js'],
+        entryPoints: [
+            'graphics/studio.js',
+            'graphics/lab.js',
+            'graphics/bench.js',
+            'graphics/pilot-floor.js',
+        ],
         target: 'es2022',
         format: 'esm',
         bundle: true,
@@ -64,6 +69,22 @@ function buildGraphics() {
         outdir,
         write: false,
     });
+    // Keep the lightweight visitor controls independent of WebGL and
+    // of the optional archived bench renderer.
+    {
+        const pilot = esbuild.buildSync({
+            absWorkingDir: root,
+            entryPoints: ['graphics/pilot.js'],
+            external: ['/js/generated/pilot-floor.js'],
+            target: 'es2022',
+            format: 'esm',
+            bundle: true,
+            minify: true,
+            outdir,
+            write: false,
+        });
+        outputFiles.push(...pilot.outputFiles);
+    }
     fs.mkdirSync(outdir, { recursive: true });
     for (const file of outputFiles) fs.writeFileSync(file.path, file.contents);
     const current = new Set(outputFiles.map(file => path.basename(file.path)));

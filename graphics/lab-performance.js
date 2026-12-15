@@ -175,6 +175,21 @@ export function createContacts(model, id, spine, joints, vessel) {
         lip = new Vector3(),
         carry = new Vector3();
     return {
+        instrument(key, amount) {
+            if (!amount) return;
+            const [x, y, z] = key;
+            target.set(x, y + 0.12 * (1 - amount), z);
+            model.worldToLocal(target);
+            reach(joints.armL, joints.forearmL, 1, fingertip, target, amount);
+        },
+        review(prop, amount) {
+            if (!amount || !prop) return;
+            prop.getWorldPosition(target);
+            target.y += (id === 'theo' ? 0.115 : 0.08) + 0.05 * (1 - amount);
+            model.worldToLocal(target);
+            target.z -= 0.08;
+            reach(joints.armL, joints.forearmL, 1, fingertip, target, amount);
+        },
         trigger(amount, phase) {
             if (!amount) return;
             const [, hit, x, y, z] = controls[id];

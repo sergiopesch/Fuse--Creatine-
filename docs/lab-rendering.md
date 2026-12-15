@@ -2,6 +2,14 @@
 
 Use this as a shot plan and profiling guide. Judge the wide shot by the room's natural light, the close-up by the instant the square meets the coffee, and a camera move by how quickly it follows the visitor's hand.
 
+## Profile the pilot floor
+
+Cold-load `/research-lab`. Check that you can adjust a setting before the team appears. Compare a stationary camera with a continuous walk, a station change and an enlarged instrument. The [floor renderer](../graphics/pilot-floor.js) targets up to 3840 × 2160 pixels on capable displays. Check the canvas drawing buffer as well as the screenshot dimensions. Sustained frame misses lower the rendering budget. The software path reuses the room's colour and depth at rest and limits resolution in motion. Reduced motion skips the travel animation and idles between jobs.
+
+Use **Auto-run** and inspect the drop in both views. The jaws release about 447 ms into Mixing. Contact follows at 625 ms, after a simulated 156 mm fall. The close-up uses the ballistic path until contact, then samples the Rust wave and buoyancy solver. Check zero rpm separately from the stirred sample. Only the enlarged instrument should draw while it fills the screen. Compare with the [model notes](pilot-science.md) when changing timing or the mass display.
+
+The original scripted shot sequence is available under `?view=bench`. Its directed room is at `?view=archive`.
+
 ## Start with a Blender reference
 
 Render three Cycles stills of the same cup. Look across the rim, straight down and through the vessel wall. Match the browser camera, scale and exposure. Use a broad window as the key light, a dark card opposite it to shape the reflection, and a narrow warm pendant to trace the curved edge of the liquid. Keep the richest reds on the FUSE mark and let them appear as small reflections on nearby metal.

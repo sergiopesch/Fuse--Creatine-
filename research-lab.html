@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta
             name="description"
-            content="Follow a square creatine capsule from the press to the coffee cup in six simulated trials at the FUSE research lab."
+            content="Explore the FUSE lab. Work with six researchers to shape a creatine capsule and test how it disperses in coffee."
         />
         <meta name="robots" content="noindex, nofollow" />
         <meta name="theme-color" content="#050505" />
@@ -16,15 +16,16 @@
         <title>Research Lab | FUSE Creatine</title>
         <link rel="canonical" href="https://fusecreatine.com/research-lab" />
         <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-        <link rel="modulepreload" href="/js/generated/bench.js" />
         <link rel="stylesheet" href="css/fonts.css" />
         <link rel="stylesheet" href="css/research-lab.css" />
-        <script defer src="js/research-lab.js"></script>
+        <link rel="stylesheet" href="css/pilot.css" />
         <script defer src="/js/sound.js"></script>
+        <script defer src="js/research-lab.js"></script>
     </head>
     <body class="research-world-page">
         <a href="#world-main" class="skip-link">Skip to main content</a>
 
+        <div hidden id="shiftError" role="alert">Unable to load the lab. <a href="/research-lab?view=bench">Visit the test bench</a> or refresh to try again.</div>
         <header class="world-header">
             <a class="world-logo" href="/" aria-label="FUSE home"
                 ><svg aria-hidden="true" viewBox="0 0 112 30" fill="currentColor">

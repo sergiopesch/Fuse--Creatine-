@@ -1,0 +1,662 @@
+// Local instrument cameras use one fixed optical frame, 660 × 400 units.
+// Jobs supply absolute progress so visitors can change stations mid-transfer.
+import { contact, release } from './pilot-run.js';
+import { loadTank } from './bench-physics.js';
+import { createFluid } from './bench-fluid.js';
+
+const { min, max, cos, sin, sqrt, exp, PI } = Math;
+const tau = PI * 2;
+const clamp = n => max(0, min(1, n));
+const noise = n => (((sin(923.47 * n) * 1576.7) % 1) + 1) % 1;
+function ramp(n, lo, hi) {
+    const v = clamp((n - lo) / (hi - lo));
+    return v * v * (3 - 2 * v);
+}
+function picture(path) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = path;
+    return image;
+}
+function layer(w, h) {
+    const surface = document.createElement('canvas');
+    surface.width = w;
+    surface.height = h;
+    return surface.getContext('2d');
+}
+function gradient(path, colours) {
+    colours.forEach((colour, i) => path.addColorStop(i / (colours.length - 1), colour));
+    return path;
+}
+function stripe(ctx, x, w, ...colours) {
+    return gradient(ctx.createLinearGradient(x, 0, x + w, 0), colours);
+}
+function oval(ctx, x, y, rx, ry, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, tau);
+    ctx.fill();
+}
+function rect(ctx, x, y, w, h, fill, radius = 0) {
+    ctx.fillStyle = fill;
+    if (!radius) return ctx.fillRect(x, y, w, h);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.fill();
+}
+function glow(ctx, x, y, radius, colour) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, colour);
+    g.addColorStop(1, colour.slice(0, 7) + '00');
+    rect(ctx, x - radius, y - radius, 2 * radius, 2 * radius, g);
+}
+
+// Stamp stainless steel highlights, window reflections and machining marks
+// once. The same finish is shared by the feeder, compression ram and brewer.
+function workshop() {
+    const steel = layer(600, 450);
+    rect(
+        steel,
+        0,
+        0,
+        600,
+        450,
+        stripe(
+            steel,
+            0,
+            600,
+            '#251c1a',
+            '#ffd7ae',
+            '#ffffed',
+            '#d4a577',
+            '#59453a',
+            '#68594f',
+            '#45372f',
+            '#2c211e',
+            '#181517',
+            '#1c1516',
+            '#30201a',
+            '#965444',
+            '#5c3527',
+            '#352824',
+            '#e9baa0',
+            '#36231c'
+        )
+    );
+    const powder = layer(600, 300);
+    rect(
+        powder,
+        0,
+        0,
+        600,
+        300,
+        stripe(powder, 0, 600, '#aa8261', '#f3d9aa', '#fffbe4', '#ffe5c1', '#baa080', '#6e5036')
+    );
+    for (let i = 0; i < 2600; i++) {
+        const light = i % 2 ? '#f3e5ca0b' : '#06050c14';
+        rect(steel, noise(i) * 600, noise(i + 1) * 450, 320 * noise(i + 2), 1, light);
+        rect(powder, noise(i) * 600, noise(i + 1) * 300, 2, 1, i % 2 ? '#ffffff8a' : '#3018003a');
+    }
+    const mist = layer(64, 64);
+    glow(mist, 32, 32, 32, '#fff7d59c');
+    const room = layer(660, 400);
+    rect(room, 0, 0, 660, 400, '#211610');
+    glow(room, 90, 174, 248, '#b67337dc');
+    const photo = picture('/assets/lab/bench/room-small.avif');
+    photo.onload = () => {
+        room.filter = 'blur(9px)';
+        room.drawImage(photo, -310, -170, 1120, 630);
+        room.filter = 'none';
+        rect(room, 0, 0, 660, 400, '#160f0c78');
+    };
+    return { steel: steel.canvas, powder: powder.canvas, mist: mist.canvas, room: room.canvas };
+}
+function cylinder(ctx, lens, x, y, w, h) {
+    ctx.drawImage(lens.steel, x - w / 2, y, w, h);
+    rect(ctx, x - w / 2, y, w, 2, '#ffe4be7a');
+    rect(ctx, x - w / 2, y + h - 3, w, 3, '#0c0707c0');
+    rect(ctx, x - w / 2, y + h - 5, w, 1, '#fff9dc80');
+}
+function collar(ctx, x, y, w) {
+    rect(
+        ctx,
+        x - w / 2,
+        y,
+        w,
+        8,
+        stripe(
+            ctx,
+            x - w / 2,
+            w,
+            '#8e190c',
+            '#ff9062',
+            '#ff330c',
+            '#7a1004',
+            '#2f0803',
+            '#ff4f17',
+            '#6e1809'
+        )
+    );
+    rect(ctx, x - w / 2, y, w, 1, '#ffb2739a');
+}
+function support(ctx, lens) {
+    for (const x of [-238, 238]) {
+        cylinder(ctx, lens, x, -10, 46, 408);
+        cylinder(ctx, lens, x, 292, 66, 108);
+        cylinder(ctx, lens, x, 46, 62, 44);
+        collar(ctx, x, 67, 62);
+    }
+    cylinder(ctx, lens, 0, 362, 640, 65);
+    rect(ctx, -334, 348, 668, 26, '#362922', 5);
+    rect(ctx, -334, 351, 668, 2, '#ffcf8675');
+}
+function grain(ctx, lens, p, state, t) {
+    const size = state.settings.grain / 160;
+    const valve = ramp(p, 0.04, 0.13) * (1 - ramp(p, 0.73, 0.88));
+    const fill = ramp(p, 0.1, 0.99);
+    const gate = 13 + valve * 11;
+    const apex = 275 - fill * (74 + size * 6);
+    // Borosilicate weigh boat on a balance pan.
+    oval(ctx, 0, 368, 284, 21, '#0c0907b0');
+    cylinder(ctx, lens, 0, 335, 425, 43);
+    oval(ctx, 0, 335, 212, 26, '#d09b6e');
+    oval(ctx, 0, 333, 211, 25, '#53423a');
+    oval(ctx, 0, 330, 199, 22, '#170e08');
+    oval(ctx, 0, 324, 163, 17, '#fbba72a0');
+    rect(
+        ctx,
+        -169,
+        170,
+        338,
+        153,
+        stripe(
+            ctx,
+            -169,
+            338,
+            '#ffbe807a',
+            '#f7d89824',
+            '#130b086d',
+            '#12100ed2',
+            '#bca28037',
+            '#ab805b6d'
+        ),
+        11
+    );
+    oval(ctx, 0, 171, 169, 26, '#ffdebb80');
+    oval(ctx, 0, 171, 165, 23, '#1b130fab');
+    oval(ctx, 0, 304, 161, 23, '#e2c29e99');
+    oval(ctx, 0, 302, 151, 19, '#432f24ab');
+    // A conical mound flattens as it meets the walls. The projected top is
+    // slightly elliptical and the coarser grade shows larger surface facets.
+    const edge = 60 + fill * 89;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-edge, 299);
+    ctx.bezierCurveTo(-edge * 0.58, apex + 25, -24, apex, 0, apex);
+    ctx.bezierCurveTo(24, apex, edge * 0.62, apex + 25, edge, 299);
+    ctx.ellipse(0, 299, edge, 16, 0, 0, PI);
+    ctx.clip();
+    ctx.drawImage(lens.powder, -edge, apex, edge * 2, 320 - apex);
+    const shade = ctx.createLinearGradient(0, apex, 0, 319);
+    rect(
+        ctx,
+        -edge,
+        apex,
+        edge * 2,
+        320 - apex,
+        gradient(shade, ['#feedd260', '#d6b69200', '#65401a83'])
+    );
+    ctx.restore();
+    for (let i = 0; i < 220; i++) {
+        const u = noise(i);
+        const r = sqrt(u) * edge;
+        const a = noise(i + 1) * tau;
+        const y = apex + (299 - apex) * u + sin(a) * r * 0.092;
+        const s = (0.3 + 1.5 * size) * noise(i + 3);
+        rect(ctx, cos(a) * r * 0.9, y, s, s, i % 3 ? '#fffbea9a' : '#503d2a76');
+    }
+    if (valve > 0 || (p > 0.74 && p < 1)) {
+        for (let i = 0; i < 200; i++) {
+            const age = (noise(i) + p * 5) % 1;
+            const drop = age * age;
+            const x = (noise(i + 2) - 0.5) * (gate * 1.8 + drop * 46);
+            const s = (0.6 + size * 2) * (0.5 + noise(i + 1));
+            const active = p - age * 0.11;
+            if (active < 0.07 || active > 0.84) continue;
+            rect(
+                ctx,
+                x,
+                40 + drop * (apex - 39),
+                s,
+                s * (1 + age),
+                i % 3 ? '#ffffeca9' : '#eecc9dc5'
+            );
+        }
+    }
+    // Front refraction and etched graduations.
+    for (const x of [-168, -161, -141, 136, 161, 167])
+        rect(ctx, x, 171, x === -141 ? 9 : 2, 144, x === -141 ? '#ffe4c43e' : '#ffe4b9af');
+    for (let i = 0; i < 13; i++) rect(ctx, 112, 189 + i * 9, i % 4 ? 10 : 23, 1.5, '#fffad5b9');
+    oval(ctx, 0, 171, 169, 25, '#ffdbba14');
+    ctx.beginPath();
+    ctx.ellipse(0, 171, 169, 25, 0, 0, PI);
+    ctx.strokeStyle = '#ffe1bd';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    cylinder(ctx, lens, 0, -10, 130, 47);
+    cylinder(ctx, lens, 0, 36, 72, 17);
+    collar(ctx, 0, 18, 130);
+    oval(ctx, 0, 53, 36, 6, '#986851');
+    oval(ctx, 0, 53, gate, 5, '#120b08');
+    glow(ctx, -88 + 5 * sin(t), 230, 170, '#f4b96f1a');
+}
+
+function blend(ctx, lens, p, state, t) {
+    const angle = (2 + state.settings.blend / 30) * tau * ramp(p, 0, 1);
+    const mixed = ramp(p * state.settings.blend, 0, 70);
+    const turn = sin(p * PI);
+    // A glass-fronted rotating drum. Grains ride the lifters up the
+    // advancing wall, then cascade under gravity at the free surface.
+    ctx.save();
+    ctx.translate(0, 207);
+    const rim = ctx.createConicGradient(-0.52, 0, 0);
+    gradient(rim, [
+        '#e0b287',
+        '#4b392d',
+        '#ffcb8a',
+        '#291a18',
+        '#96785e',
+        '#2e211c',
+        '#fdcd97',
+        '#413129',
+        '#fbe2bd',
+        '#947865',
+        '#372b23',
+        '#e0b287',
+    ]);
+    for (const [r, shade] of [
+        [231, '#120e0f'],
+        [228, rim],
+        [211, '#130e0c'],
+        [206, rim],
+        [196, '#201612'],
+        [190, '#0c0a08'],
+        [186, '#a97646'],
+        [185, '#231814'],
+    ])
+        oval(ctx, 0, 0, r, r, shade);
+    for (let i = 0; i < 16; i++) {
+        const x = 220 * cos((i * tau) / 16),
+            y = 220 * sin((i * tau) / 16);
+        oval(ctx, x, y, 5, 5, '#1b1511');
+        oval(ctx, x + 1, y + 1, 3, 3, '#9e7856');
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 185, 0, tau);
+    ctx.clip();
+    glow(ctx, -67, -49, 208, '#fa9c422c');
+    for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.rotate(angle + (i * tau) / 5);
+        rect(ctx, -14, -182, 28, 76, '#0a0908', 4);
+        cylinder(ctx, lens, 0, -182, 24, 73);
+        collar(ctx, 0, -124, 24);
+        ctx.restore();
+    }
+    const yAt = x =>
+        x * (0.22 + 0.25 * turn) +
+        turn * (7 * sin(x * 0.04 + angle * 2) + 12 * cos(angle * 0.9 + x * 0.02));
+    ctx.save();
+    ctx.beginPath();
+    for (let x = -191; x <= 191; x += 3) ctx.lineTo(x, yAt(x) + 8);
+    ctx.lineTo(191, 190);
+    ctx.lineTo(-191, 190);
+    ctx.clip();
+    ctx.drawImage(lens.powder, -194, -100, 388, 310);
+    rect(
+        ctx,
+        -190,
+        -110,
+        380,
+        330,
+        gradient(ctx.createLinearGradient(0, -45, 0, 180), ['#fffadb48', '#caa47c42', '#372214e8'])
+    );
+    ctx.restore();
+    for (let i = 0; i < 420; i++) {
+        const r = noise(i);
+        const u = (noise(i + 2) + angle * 0.17) % 1;
+        const x = 350 * u - 175;
+        const z = noise(i + 3);
+        const y = yAt(x) + 8 + z * (r * 52 - 9) - sin(u * PI) * turn * 65 * noise(i + 6) ** 8;
+        const s = 0.6 + 2.2 * r;
+        rect(ctx, x, y, s, s, i % 4 ? '#fffdfa99' : '#70452082');
+    }
+    // The bands disperse with cumulative tumbling, even at equal phase.
+    ctx.globalAlpha = 0.67 * (1 - mixed);
+    glow(ctx, -100 + 130 * sin(angle), 74, 92, '#784129df');
+    glow(ctx, 70 + 70 * cos(angle), 72, 86, '#fffdf3db');
+    ctx.globalAlpha = 1;
+    glow(ctx, 0, 90, 200, '#ffcf6318');
+    ctx.rotate(-0.43);
+    rect(ctx, -102 + sin(t * 0.56), -220, 19, 440, '#ffe8c421');
+    rect(ctx, -80 + sin(t * 0.56), -220, 4, 440, '#ffe8c44e');
+    ctx.restore();
+}
+
+function press(ctx, lens, p, state) {
+    const density = (state.settings.press - 20) / 70;
+    const travel = ramp(p, 0, 0.47) * (1 - ramp(p, 0.59, 0.95));
+    const plunge = 99 + travel * (61 + 48 * density);
+    const fill = 150 + min(1, ramp(p, 0, 0.47)) * (10 + 48 * density);
+    support(ctx, lens);
+    cylinder(ctx, lens, 0, 304, 362, 52);
+    oval(ctx, 0, 306, 181, 22, '#d8b595');
+    oval(ctx, 0, 306, 176, 19, '#534238');
+    oval(ctx, 0, 305, 132, 16, '#140c08');
+    // The actuator reaches the loose powder, holds, then retracts while
+    // the denser compact keeps its final height.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-91, fill, 182, 161 - (fill - 150), 13);
+    ctx.clip();
+    ctx.drawImage(lens.powder, -91, fill, 182, 317 - fill);
+    if (lens.square.naturalWidth) {
+        ctx.globalAlpha = ramp(p, 0.25, 0.52);
+        ctx.drawImage(lens.square, -130, fill - (312 - fill) * 0.205, 260, (312 - fill) * 1.425);
+    }
+    ctx.restore();
+    cylinder(ctx, lens, -113, 151, 33, 153);
+    cylinder(ctx, lens, 113, 151, 33, 153);
+    for (let i = 0; i < 16; i++) rect(ctx, 97, 168 + i * 8, i % 5 ? 6 : 16, 1, '#110805');
+    const shade = ctx.createLinearGradient(0, plunge, 0, plunge + 40);
+    rect(ctx, -91, max(fill, plunge), 182, 39, gradient(shade, ['#180c08c2', '#180c0800']));
+    cylinder(ctx, lens, 0, -150, 169, plunge + 80);
+    cylinder(ctx, lens, 0, plunge - 83, 312, 33);
+    cylinder(ctx, lens, 0, plunge - 50, 178, 52);
+    collar(ctx, 0, plunge - 76, 312);
+    for (let i = 0; i < 5; i++) rect(ctx, -89, plunge - 29 + i * 5, 178, 1, '#22171483');
+    glow(ctx, -87, plunge - 80, 34, '#ffe3b439');
+}
+
+// Draw the glass with the original lip and heel fixed. The two straight
+// segments around the meniscus trade height as espresso enters the vessel.
+function glass(ctx, image, rise) {
+    if (!image.naturalWidth) return;
+    const k = image.naturalWidth / 1254;
+    const s = 0.87 / 894;
+    const band = (from, to, y, h) =>
+        ctx.drawImage(
+            image,
+            0,
+            k * from,
+            image.naturalWidth,
+            k * (to - from),
+            -612 / 894,
+            s * y,
+            1254 / 894,
+            s * h
+        );
+    const shift = rise / s;
+    band(0, 222, -367, 222);
+    band(222, 264, -145, 42 + shift);
+    band(264, 460, -103 + shift, 196);
+    band(460, 1030, 93 + shift, 570 - shift);
+    band(1030, 1254, 663, 224);
+}
+
+function coffee(ctx, lens, p, state, t) {
+    if (!lens.fluid) {
+        lens.fluid = createFluid();
+        lens.glass = picture('/assets/lab/bench/glass-small.webp');
+        lens.grip = picture('/assets/lab/bench/grip-small.webp');
+        loadTank()
+            .then(tank => {
+                lens.tank = tank;
+            })
+            .catch(() => {
+                /* Use the analytic spring below. */
+            });
+    }
+    const heat = state.station === 'heat';
+    const brew = heat ? ramp(p, 0.01, 0.09) * (1 - ramp(p, 0.77, 0.91)) : 0;
+    const rise = heat ? 0.22 * (1 - ramp(p, 0.03, 0.91)) : 0;
+    const elapsed = heat ? 0 : state.elapsed;
+    const liquid = state.sample;
+    const speed = state.settings.stir;
+    const wet = heat ? 0 : state.wet;
+    const stir = speed > 0 ? ramp(wet, 0, 0.7) * (1 - ramp(wet, 13.5, 15)) : 0;
+    const impact = elapsed - contact;
+    const flight = heat ? 0 : clamp(state.fall);
+    const solid = liquid.solid;
+    const scale = heat ? 395 : 462;
+    const run = {
+        stage: 'release',
+        time: t,
+        phase: (4.08 + impact) / 8.5,
+        width: (ctx.canvas.width * scale) / 660,
+        heat: state.settings.heat / 78,
+        impact,
+        flight,
+        inlet: brew,
+        rise,
+        stir,
+        dissolve: 1 - solid,
+        // Scale pressure into the visual damping coefficient used by the
+        // original bench solver, independent of model kinetics in MPa.
+        batch: {
+            compressionKpa: 12 + state.settings.press * 0.16,
+            stirRateRpm: max(0.01, speed),
+            seconds: state.result.seconds,
+            grit: min(52, state.result.residue * 0.64),
+        },
+        x: 0.054 * stir * sin(wet * speed * 0.004),
+        y:
+            impact < 0
+                ? -0.425 + 0.2705 * flight ** 2
+                : -0.1545 * exp(-4 * impact) * cos(8 * impact),
+        cube: heat ? 0 : 0.309 * Math.cbrt(solid),
+        spin: 0.11 * flight ** 2 + stir * wet * 0.002 * speed,
+        speed: 0,
+        twist: 0,
+    };
+    // The archived bench solver slows its descent for the camera. Keep
+    // this shot on the rig's ballistic path until the shared waterline,
+    // then sample its damped buoyancy and wave solution from contact.
+    if (impact >= 0 && lens.tank) lens.tank.sample(run, { tick: state.run, duration: 8.5 });
+    run.twist += 0.002 * speed * Math.min(13.5, wet);
+    const base = heat ? 144 : 292;
+    ctx.save();
+    ctx.translate(0, base);
+    ctx.scale(scale, scale);
+    glass(ctx, lens.glass, rise);
+    ctx.translate(0, rise);
+    ctx.save();
+    ctx.scale(0.454, 0.218);
+    lens.fluid.draw(ctx, run);
+    ctx.restore();
+    if (run.cube > 0.002 && lens.square.naturalWidth) {
+        ctx.save();
+        if (impact >= 0) {
+            ctx.beginPath();
+            ctx.rect(-0.5, -1, 1, 1.011);
+            ctx.clip();
+        }
+        ctx.translate(run.x, run.y);
+        ctx.rotate(run.spin);
+        const size = run.cube / 0.706;
+        ctx.drawImage(lens.square, -size / 2, -size / 2, size, size);
+        ctx.restore();
+    }
+    ctx.save();
+    ctx.scale(0.454, 0.218);
+    lens.fluid.drawFront(ctx);
+    ctx.restore();
+    ctx.restore();
+    if (!heat && lens.grip.naturalWidth && elapsed < 1) {
+        const open = ramp(elapsed, release - 0.065, release + 0.04);
+        ctx.save();
+        ctx.translate(0, base - scale * (0.425 + 0.49 * ramp(elapsed, release, 0.95)));
+        const gripHeight = (0.309 * scale) / 338;
+        ctx.scale(gripHeight, gripHeight);
+        const h = lens.grip.naturalWidth / 887;
+        const strip = (x, y, w, height, to) =>
+            ctx.drawImage(lens.grip, x * h, y * h, w * h, height * h, x - 443.5, to, w, height);
+        strip(0, 0, 887, 1030, -1309);
+        for (const sign of [-1, 1]) {
+            ctx.save();
+            const left = sign < 0 ? 0 : 520;
+            ctx.translate(sign * 205, -297);
+            ctx.rotate(-sign * 0.38 * open);
+            ctx.translate(-sign * 205, 297);
+            strip(left, 1010, 367, 225, -299);
+            strip(left, 1627, 367, 147, -76);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+    if (heat) {
+        const x = -0.281 * scale;
+        cylinder(ctx, lens, x, -36, 46, 40);
+        cylinder(ctx, lens, x, -155, 115, 137);
+        // Slender temperature probe, with a reflection just beneath the surface.
+        ctx.save();
+        ctx.translate(148, -30);
+        ctx.rotate(0.19);
+        cylinder(ctx, lens, 0, 0, 10, 190 + scale * rise);
+        cylinder(ctx, lens, 0, -40, 30, 75);
+        collar(ctx, 0, 16, 30);
+        ctx.restore();
+    }
+    const warmth = (liquid.temperature - 35) / 55;
+    for (let i = 0; i < 54; i++) {
+        const u = (noise(i) + t * 0.34) % 1;
+        const r = 18 + u * 44;
+        const x = scale * ((noise(i + 1) - 0.5) * 0.68 + 0.08 * u * sin(t + i + 6 * u));
+        const y = base + rise * scale - u * 218;
+        ctx.globalAlpha = 0.21 * warmth * sin(u * PI);
+        ctx.drawImage(lens.mist, x - r, y - r * 1.5, r * 2, r * 3);
+    }
+    ctx.globalAlpha = 1;
+}
+
+// The microscope shows a representative aliquot, not a count of molecules.
+// Stable seed positions let visitors compare residue across successive runs.
+function assay(ctx, lens, p, state, t) {
+    const ready = state.completed >= 5 || state.active === 'assay';
+    const amount = ready ? state.result.residue : 0;
+    rect(ctx, -330, 0, 660, 400, '#0c0503');
+    glow(ctx, 0, 200, 310, '#ad4e08');
+    const y = 200;
+    ctx.save();
+    ctx.translate(0, y);
+    ctx.rotate(-0.18);
+    for (const h of [-148, 148]) {
+        rect(ctx, -415, h - 3, 830, 6, '#eea772ae');
+        rect(ctx, -415, h - 1, 830, 1, '#fff2a9');
+    }
+    const shade = gradient(ctx.createLinearGradient(0, -148, 0, 148), [
+        '#f29a4328',
+        '#ffe8cf46',
+        '#e78c3920',
+    ]);
+    rect(ctx, -414, -146, 828, 292, shade);
+    const x = -26 + 26 * ramp(p, 0, 0.23);
+    ctx.translate(x, 0);
+    const lensRadius = 135;
+    oval(ctx, 0, 0, lensRadius + 3, lensRadius, '#2b1009');
+    const amber = ctx.createRadialGradient(40, 33, 3, 0, 0, 137);
+    oval(
+        ctx,
+        0,
+        0,
+        lensRadius,
+        lensRadius,
+        gradient(amber, ['#ffb432', '#ec6913', '#ad4305', '#6e2107', '#391606', '#ffbe30'])
+    );
+    const count = min(180, Math.round(sqrt(amount) * 5));
+    for (let i = 0; i < 160; i++) {
+        const a = tau * noise(i);
+        const r = sqrt(noise(i + 181)) * 126;
+        const cx = r * cos(a) + sin(t + i) * 0.7,
+            cy = r * sin(a);
+        const s = 1 + noise(i + 71) ** 5 * 4;
+        oval(ctx, cx, cy, s, s, '#2a0e035b');
+        oval(ctx, cx, cy - 1, s * 0.64, s * 0.64, '#ffdb303b');
+    }
+    for (let i = 0; i < count; i++) {
+        const a = tau * noise(i + 13);
+        const r = sqrt(noise(i + 216)) * 111;
+        const s = (1 + state.settings.grain * 0.026) * (0.6 + noise(i + 163) * 2);
+        ctx.save();
+        ctx.translate(r * cos(a) + 0.5 * sin(a + t), r * sin(a) + 0.5 * cos(i + 2 * t));
+        ctx.rotate(a + sin(i));
+        for (let j = 0; j < 5; j++) {
+            ctx.rotate(i + j);
+            rect(ctx, -s, -0.46 * s, s * 2, s * 0.87, '#50230380', s * 0.23);
+            rect(
+                ctx,
+                -s,
+                -0.74 * s,
+                s * 1.56,
+                s * 0.76,
+                j % 2 ? '#fec778dd' : '#fff2bdea',
+                s * 0.15
+            );
+        }
+        ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 128, PI, 1.47 * PI);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffe5b896';
+    ctx.stroke();
+    ctx.restore();
+    if (p > 0 && p < 1) {
+        const x = -228 + 456 * ramp(p, 0.03, 0.97);
+        rect(
+            ctx,
+            x - 50,
+            0,
+            100,
+            400,
+            stripe(ctx, x - 50, 100, '#ff270000', '#ff31046e', '#ff270000')
+        );
+        rect(ctx, x - 1, 0, 2, 400, '#ff9b62');
+    }
+    for (const x of [-267, 267]) {
+        cylinder(ctx, lens, x, -10, 54, 420);
+        cylinder(ctx, lens, x, 123, 78, 136);
+        collar(ctx, x, 133, 78);
+    }
+    rect(ctx, -234, 348, 120, 2, '#ecdfb8cc');
+    for (let i = 0; i < 21; i++) rect(ctx, -234 + i * 6, 348, 1, i % 5 ? 7 : 15, '#ecdfb8cc');
+}
+
+const shots = { grain, blend, press, heat: coffee, stir: coffee, assay };
+const sequence = Object.keys(shots);
+const tools = new WeakMap();
+
+export function drawMacro(canvas, state, timeSeconds) {
+    const shot = shots[state.station];
+    if (!shot || !canvas.width || !canvas.height) return;
+    let lens = tools.get(canvas);
+    if (!lens) {
+        lens = workshop();
+        tools.set(canvas, lens);
+    }
+    if (!lens.square && ['stir', 'press'].includes(state.station))
+        lens.square = picture('/assets/lab/bench/square-medium.webp');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const p =
+        state.active === state.station
+            ? clamp(state.phase)
+            : Number(sequence.indexOf(state.station) < state.completed);
+    ctx.save();
+    ctx.setTransform(canvas.width / 660, 0, 0, canvas.height / 400, canvas.width / 2, 0);
+    ctx.drawImage(lens.room, -330, 0);
+    shot(ctx, lens, p, state, timeSeconds);
+    const vignette = ctx.createRadialGradient(0, 185, 73, 0, 185, 387);
+    rect(ctx, -330, 0, 660, 400, gradient(vignette, ['#15080400', '#0b050419', '#090204cf']));
+    ctx.restore();
+}

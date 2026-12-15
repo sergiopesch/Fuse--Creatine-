@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Let visitors direct one batch across six stations
+
+Keep the experiment independent of camera travel, rendering speed and crew dialogue. A single local clock drives machine motion, the instrument view and the two simulated readings. Visitors can inspect another station, change future settings and take over between operations. Preserve up to ten runs in session storage and recompute reports on restore. Keep the full controls available without a GPU. The scripted bench and its room retain their original API and visitor cookie under explicit view parameters.
+
 ## 2026-12-14 | Check the production site before release
 
 Run browser checks against the six pages built in the verification step. Load static files from the configured Vercel output directory and keep API handlers in the repository. Assert versioned script URLs and immutable cache headers, and check that private team files stay outside the public routes. Cancel superseded CI runs on the same ref and limit the job to 15 minutes.

@@ -1,6 +1,17 @@
 (function () {
     'use strict';
 
+    const view = new URLSearchParams(location.search).get('view');
+    if (view !== 'bench' && view !== 'archive') {
+        document.body.classList.add('on-shift');
+        import('/js/generated/pilot.js').then(app => app.mount()).catch(error => {
+            console.error(error);
+            document.getElementById('shiftError').hidden = false;
+        });
+        return;
+    }
+    document.getElementById('shiftError').remove();
+
     const API_URL = '/api/research-lab';
     const TICK_INTERVAL_MS = 8500;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1645,7 +1656,7 @@
 
     // Both views consume the same cue. The larger room and its portraits
     // are mounted only after a visitor chooses to explore the floor.
-    let atBench = new URLSearchParams(location.search).get('view') !== 'room';
+    let atBench = view !== 'archive';
     let bench;
     let benchImport;
     let seeking = false;

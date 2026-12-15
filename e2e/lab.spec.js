@@ -1,12 +1,12 @@
 const { test, expect, assetPath } = require('./site-fixture');
 
-const roomURL = '/research-lab?view=room';
+const roomURL = '/research-lab?view=archive';
 
 test('the live bench animates without loading the 3D room', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const requests = [];
     page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
-    await page.goto('/research-lab');
+    await page.goto('/research-lab?view=bench');
     const bench = page.locator('canvas#bench');
     await expect(bench).toBeVisible();
     await expect(page.locator('#benchStage')).toHaveAttribute('data-physics', 'wasm-120');
@@ -49,7 +49,7 @@ test('the live bench animates without loading the 3D room', async ({ page }) => 
 test.describe('high-density screens', () => {
     test.use({ deviceScaleFactor: 3 });
     test('match the instrument textures to the projected glass', async ({ page }) => {
-        await page.goto('/research-lab');
+        await page.goto('/research-lab?view=bench');
         await page.waitForFunction(() => performance.getEntriesByName('bench-ready').length);
         const textures = await page.evaluate(() =>
             performance
@@ -67,7 +67,7 @@ test.describe('high-density screens', () => {
 });
 
 test('seek the paused bench, explore the lab from the notebook and return', async ({ page }) => {
-    await page.goto('/research-lab');
+    await page.goto('/research-lab?view=bench');
     const bench = page.locator('#benchStage');
     const room = page.locator('#labViewport');
     const pause = page.locator('#benchPause');
@@ -111,7 +111,7 @@ test('seek the paused bench, explore the lab from the notebook and return', asyn
 
 test('a refused Wasm module keeps the trial and notebook usable', async ({ page }) => {
     await page.route('**/physics.wasm', route => route.abort());
-    await page.goto('/research-lab');
+    await page.goto('/research-lab?view=bench');
     await expect(page.locator('#benchStage')).toHaveAttribute('data-physics', 'analytic');
     await page.locator('#benchProgress').press('End');
     await expect(page.locator('#benchHeading')).toHaveText('Out of the model.');

@@ -190,9 +190,14 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
 });
 
 test('the scroll narrative and lab link work when WebGL is unavailable', async ({ page }) => {
-    await page.addInitScript(() =>
-        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined })
-    );
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+            if (type.includes('webgl')) return null;
+            return getContext.call(this, type, ...args);
+        };
+    });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
     await scrollToChapter(page, '#product');
@@ -206,11 +211,11 @@ test('the scroll narrative and lab link work when WebGL is unavailable', async (
     await expect(entry).toHaveAttribute('href', '/research-lab');
     await expect(entry).toBeInViewport();
     await entry.click();
-    await expect(page.locator('#bench')).toBeVisible();
-    await expect(page.locator('#benchPause')).toBeEnabled();
-    await page.locator('#benchMenu').click();
-    await page.getByRole('tab', { name: 'Team' }).click();
-    await expect(page.locator('#notebookRoster [data-agent]')).toHaveCount(7);
+    await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'flat');
+    await page.locator('#p-primary').click();
+    await expect(page.locator('#p-slider')).toBeEnabled();
+    await page.locator('#openRecord').click();
+    await expect(page.locator('#p-log [data-person]')).toHaveCount(7);
 });
 
 test('sign-in gates, viewport fit and WCAG checks across all pages', async ({ page }) => {

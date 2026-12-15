@@ -1,6 +1,6 @@
 # Developers Team — Current Context
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 **Team Code**: DEV
 **Orchestration Mode**: manual
 
@@ -10,7 +10,9 @@ The local Node 24 build includes the research website, a public simulation and p
 
 The homepage follows one block from the espresso wave into coffee. Its scroll-driven 3D lab preview is independent of guest progress. Keep the illustrated route available for reduced motion and browsers without WebGL 2.
 
-**Enter the lab** opens the Canvas 2D bench at `/research-lab`. Keep the first request compact with `view=bench` on the API. Opening the notebook requests full visitor data as needed. Load the Three.js room and team only on **Lab notebook → Overview → Explore the lab floor** or `/research-lab?view=room`. **Bench** returns to the same visit.
+**Enter the lab** opens the interactive floor at `/research-lab` or `?view=room`. The batch controller, local close-ups and notebook work during Three.js loading and on context loss. Test the six stations manually and with Auto-run. Check that leaving a station preserves the operation, hides no controls and lets the visitor set up a future station. See [the screening model](../../docs/pilot-science.md) before changing the rates. Run `python3 scripts/pilot-voices.py <kokoro-directory>` in the offline voice environment when changing crew lines.
+
+The earlier bench at `?view=bench` keeps its compact API request. Its notebook links to the earlier 3D room, also available at `?view=archive`. **Bench** returns to the same scripted visit.
 
 [The bench](../../graphics/bench.js) layers the Blender square over AI-generated room, glass and grip images. Mira frames the question, Max inspects residue and Ava compares flavour. The close-ups use still photography-style artwork. Animated characters run in the optional WebGL 2 room. Commit [bench.rs](../../graphics/physics/bench.rs) with its compiled physics.wasm after rebuilding. Check both wasm-120 and analytic modes on #benchStage. Check pointer ripples, timeline previews, the flavour sample and a paused round trip through the room. Keep the 2D map selectable while the room loads.
 
