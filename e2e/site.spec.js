@@ -360,35 +360,29 @@ test.describe('touch scrolling', () => {
             document.querySelector('#journey').style.setProperty('--scene', '835px');
         });
         await scrollToChapter(page, '#lab');
-        await expect(page.locator('.room')).toHaveCSS('opacity', '1');
+        await expect(page.locator('#lab img')).toBeInViewport();
         const shared = await page.evaluate(() => {
             const animations = selector => document.querySelector(selector).getAnimations();
-            const follows = (copy, ...layers) => {
-                const chapter = animations(copy).find(a => a.animationName === 'chapter-travel');
-                return (
-                    chapter?.timeline instanceof ViewTimeline &&
-                    layers.every(selector =>
-                        animations(selector).some(a => a.timeline === chapter.timeline)
-                    )
-                );
-            };
-            return [
-                follows(
-                    '.formula',
-                    '.flight',
-                    '.cup',
-                    '.powder',
-                    '.liquid',
-                    '.bean-a',
-                    '.bean-d',
-                    '#aroma'
-                ),
-                follows('.questions article:first-child .finding', '.exposure:first-child'),
-                follows('.questions article:nth-child(2) .finding', '.exposure:nth-child(2)'),
-                follows('#lab .wrap', '.room', '.room img', '.halo'),
-            ];
+            const chapter = animations('.formula').find(a => a.animationName === 'chapter-travel');
+            return (
+                chapter?.timeline instanceof ViewTimeline &&
+                ['.flight', '.cup', '.powder', '.bean-a', '.bean-d', '#aroma'].every(selector =>
+                    animations(selector).some(a => a.timeline === chapter.timeline)
+                )
+            );
         });
-        expect(shared).toEqual([true, true, true, true]);
+        expect(shared).toBe(true);
+        // These photos ride with their own articles, outside the opening camera.
+        await expect(page.locator('.questions article img, #lab img')).toHaveCount(4);
+        expect(
+            await page
+                .locator('.questions article img, #lab img')
+                .evaluateAll(images =>
+                    images.every(image =>
+                        image.getAnimations().some(a => a.timeline instanceof ViewTimeline)
+                    )
+                )
+        ).toBe(true);
         const halfway = async () => {
             await page.evaluate(() => window.scrollTo({ top: 418, behavior: 'instant' }));
             await expect
@@ -405,6 +399,78 @@ test.describe('touch scrolling', () => {
         await expect(page.locator('.powder')).toHaveCSS('opacity', '0');
         expect(await halfway()).toEqual(start);
     });
+
+    for (const native of [true, false]) {
+        test(`touch copy follows a swipe in both directions with ${native ? 'native' : 'scripted'} animation`, async ({
+            page,
+        }) => {
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+            if (!native)
+                await page.addInitScript(() => {
+                    const supports = CSS.supports.bind(CSS);
+                    CSS.supports = (...args) =>
+                        !args[0].includes('view-timeline') && supports(...args);
+                    Object.defineProperty(window, 'ViewTimeline', { value: undefined });
+                });
+            await page.goto('/');
+            await page.evaluate(() => document.fonts.ready);
+            const paths = await page.evaluate(async () => {
+                const frame = () => new Promise(requestAnimationFrame);
+                const values = [];
+                for (const text of document.querySelectorAll(
+                    '.introduction, .formula, .science-head, .finding, #lab .wrap'
+                )) {
+                    const start = Math.round(
+                        text.closest('section,article').getBoundingClientRect().top + scrollY
+                    );
+                    const path = [];
+                    for (const delta of [0, 100, 0]) {
+                        scrollTo({ top: start + delta, behavior: 'instant' });
+                        await frame();
+                        await frame();
+                        path.push(text.getBoundingClientRect().top);
+                    }
+                    values.push(path);
+                }
+                return values;
+            });
+            expect(paths).toHaveLength(7);
+            for (const [start, forward, reverse] of paths) {
+                expect(start - forward).toBeCloseTo(100, 0);
+                expect(reverse).toBeCloseTo(start, 0);
+            }
+            await scrollToChapter(page, '#product');
+            await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
+            const titleTop = () =>
+                page.locator('#conceptTitle').evaluate(el => el.getBoundingClientRect().top);
+            const title = await titleTop();
+            await page.locator('#comparison summary').click();
+            await expect(page.locator('#comparison p')).toBeVisible();
+            expect(await titleTop()).toBeCloseTo(title, 0);
+            // An expanded answer must not pin the product across its own title.
+            const gap = () =>
+                page.evaluate(() => {
+                    const flight = document.querySelector('.flight').getBoundingClientRect();
+                    return (
+                        document.querySelector('#conceptTitle').getBoundingClientRect().top -
+                        flight.top
+                    );
+                });
+            const before = await gap();
+            await page.evaluate(() => scrollBy({ top: 170, behavior: 'instant' }));
+            await expect.poll(gap).toBeCloseTo(before, 0);
+            await scrollToChapter(page, '#lab');
+            await expect(page.locator('#lab a')).toBeInViewport();
+            expect(
+                await page.evaluate(
+                    () =>
+                        performance
+                            .getEntriesByType('resource')
+                            .filter(entry => /\/(wheel|espresso)\.js$/.test(entry.name)).length
+                )
+            ).toBe(0);
+        });
+    }
 });
 
 test('changing the motion preference keeps the reading position under mobile toolbars', async ({

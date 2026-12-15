@@ -36,7 +36,21 @@
             })
         );
     }
-    const research = window.createResearch(story, nativeCopy, chapterTimeline);
+    // Choose once so rotating the phone or connecting a mouse can't move
+    // content between containers during a gesture.
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const portrait = matchMedia('(max-aspect-ratio: 23/25)');
+    const research = touch
+        ? null
+        : window.createResearch(story, nativeCopy, chapterTimeline, portrait);
+    if (touch) {
+        // Only the opening needs a shared camera. Its containing block lets
+        // sticky positioning release the product with its own description.
+        const opening = document.createElement('div');
+        stage.before(opening);
+        opening.append(stage, select('#hero'), product);
+        story.classList.add('handheld');
+    }
     let vapour;
     const water = document.createElement('canvas');
     water.className = 'surface';
@@ -60,7 +74,6 @@
     );
     // Use exactly the same responsive still as the first frame in the lab.
     // Defer this request with the other chapters even on orientation changes.
-    const { portrait } = research;
     const poster = lab.querySelector('img');
     function roomSource() {
         return portrait.matches ? poster.dataset.portrait : poster.dataset.src;
@@ -82,7 +95,7 @@
             image.dataset.motionSrc &&
             !reduced &&
             !navigator.connection?.saveData &&
-            (image.parentElement !== research.swirl || !espresso);
+            (image.parentElement !== research?.swirl || !espresso);
         if (soft) {
             image.classList.add('feathered');
             image.addEventListener('error', () => originalPhoto(image), { once: true });
@@ -162,6 +175,7 @@
             viewport: innerWidth,
             ratio: devicePixelRatio,
             product: start.top + y,
+            productHeight: start.height,
             science: science.getBoundingClientRect().top + y,
             lab: lab.getBoundingClientRect().top + y,
             faq: faq.getBoundingClientRect().top + y,
@@ -184,13 +198,13 @@
         };
         dispersed = false;
         renderer?.resize(closeSize);
-        research.measure(width, height, landscape.matches);
+        research?.measure(width, height, landscape.matches);
         syncCamera(previous);
         schedule();
     }
     // The opening shot follows one timeline, including during shader loads,
     // context loss and recovery. Both paths sample the same physical pose.
-    function pose(first, second, turn, sink, centre) {
+    function pose(first, turn, sink, centre) {
         const { height, width, heroSize, closeSize, x, y, endX, endY } = geometry;
         const stacked = geometry.stacked;
         const arc = Math.sin(turn * Math.PI);
@@ -199,7 +213,7 @@
         const slide = ((stacked ? 0.5 : 0.7) * width - endX) * sink;
         // On a narrow screen the image precedes the copy. Let it travel offscreen
         // along with that space as an expanded answer moves up the page.
-        const excess = stacked ? Math.max(0, second - first - height) : 0;
+        const excess = stacked ? Math.max(0, geometry.productHeight - height) : 0;
         const offset = Math.max(-excess, Math.min(0, first)) * (1 - sink);
         const lift = (endY - y) * turn - arc * height * 0.045 + offset;
         const fall = ((stacked ? 0.63 : 0.61) * height - endY) * sink + wave * height * 0.1;
@@ -227,11 +241,23 @@
         const dy = (y * -0.78 - (turn * height) / 100) * depth;
         return `translate3d(${dx}px,${dy}px,0) rotate(${turn * depth * 5}deg)`;
     }
+    // Keep the block moving from the first touch until the sticky stage
+    // releases. A flat easing tangent at either end feels like a brake.
+    function turnAt(progress) {
+        const eased = smooth(0.03, 0.97, progress);
+        return touch ? 0.65 * progress + 0.35 * eased : eased;
+    }
+    const touchFade = [0.43, 0.63];
+    const touchWideFade = [0.8, 0.95];
     const phoneFade = [0.71, 0.86, 0.125, 0.26];
     const wideFade = [0.7, 0.9, 0.05, 0.39];
+    function productFade() {
+        if (touch) return geometry.stacked ? touchFade : touchWideFade;
+        return geometry.stacked ? phoneFade : wideFade;
+    }
     function productOpacity(progress, dive) {
-        const [start, inView, leave, end] = geometry.stacked ? phoneFade : wideFade;
-        return smooth(start, inView, progress) * (1 - smooth(leave, end, dive));
+        const [start, inView, leave, end] = productFade();
+        return smooth(start, inView, progress) * (touch ? 1 : 1 - smooth(leave, end, dive));
     }
     const tracks = [];
     function stopCamera() {
@@ -245,11 +271,10 @@
         }
         // Header/FAQ resizes do not change the camera path. In particular,
         // keep the animation attached when the address bar retracts.
-        const { height, science, product: start } = geometry;
-        const length = science - start;
+        const { height, productHeight: length } = geometry;
         if (
             tracks.length &&
-            previous.science - previous.product === length &&
+            previous.productHeight === length &&
             ['height', 'width', 'heroSize', 'closeSize', 'x', 'y', 'endX', 'endY', 'stacked'].every(
                 key => previous[key] === geometry[key]
             )
@@ -269,16 +294,13 @@
             opacity,
             easing: 'cubic-bezier(0.333333,0,0.666667,1)',
         });
-        const [enter, held, leave, end] = geometry.stacked ? phoneFade : wideFade;
-        const description = [
-            fade(enter, 0),
-            fade(held, 1),
-            fade(leave, 1, length),
-            fade(end, 0, length),
-        ];
+        const [enter, held, leave, end] = productFade();
+        const description = [fade(enter, 0), fade(held, 1)];
+        if (!touch) description.push(fade(leave, 1, length), fade(end, 0, length));
         const title = [fade(0.08, 1), fade(0.4, 0)];
         const steam = [fade(0.02, 1), fade(0.32, 0)];
-        const shade = [fade(0.67, 0), fade(0.98, 1), fade(0, 1, length), fade(0.24, 0, length)];
+        const shade = [fade(0.67, 0), fade(0.98, 1)];
+        if (!touch) shade.push(fade(0, 1, length), fade(0.24, 0, length));
         // Explicit endpoints prevent interpolation back to the element's
         // underlying opacity before entry or after leaving the shot.
         for (const frames of [description, title, shade, steam]) {
@@ -288,12 +310,11 @@
         function sample(distance) {
             const offset = distance / span;
             const first = height - distance;
-            const second = first + length;
             const progress = clamp(distance / height);
-            const dive = clamp((distance - length) / height);
-            const turn = smooth(0.03, 0.97, progress);
+            const dive = touch ? 0 : clamp((distance - length) / height);
+            const turn = turnAt(progress);
             const sink = smooth(0.03, 0.99, dive);
-            block.push({ offset, transform: pose(first, second, turn, sink) });
+            block.push({ offset, transform: pose(first, turn, sink) });
             splash.push({ offset, transform: cupPose(turn) });
             still.push({
                 offset,
@@ -305,11 +326,12 @@
                 opacity: smooth(0.27, 0.78, progress),
                 transform: 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')',
             });
-            coffee.push({
-                offset,
-                opacity: smooth(0.18, 0.68, dive),
-                transform: 'scale(' + (1 + 0.2 * (1 - sink)) + ')',
-            });
+            if (!touch)
+                coffee.push({
+                    offset,
+                    opacity: smooth(0.18, 0.68, dive),
+                    transform: 'scale(' + (1 + 0.2 * (1 - sink)) + ')',
+                });
         }
         // Include both sides of an expanded answer. Its middle section
         // tracks the document linearly while the camera holds its angle.
@@ -318,7 +340,14 @@
         const steps = Math.ceil(height / 20);
         for (let i = 0; i < steps; i++) sample((Math.min(length, height) * i) / steps);
         if (length > height) sample(height);
-        for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
+        // On touch the stage leaves with the article once it unpins.
+        // Two identical endpoints are enough to hold that last pose.
+        if (touch) {
+            sample(length);
+            sample(span);
+        } else {
+            for (let i = 0; i <= steps; i++) sample(length + (height * i) / steps);
+        }
         try {
             const timeline = chapterTimeline(product, formula, height);
             const layers = [
@@ -329,9 +358,9 @@
                 [formula, description],
                 [fallback, still],
                 [paper, powder],
-                [liquid, coffee],
                 [mist, steam],
             ];
+            if (!touch) layers.push([liquid, coffee]);
             // A touch swipe has no mouse tilt. Let the browser carry each
             // bean with the coffee, even between JavaScript paint callbacks.
             if (!finePointer.matches) {
@@ -376,6 +405,7 @@
     let waterRequested = false;
     function loadWater() {
         if (
+            touch ||
             waterRequested ||
             reduced ||
             navigator.connection?.saveData ||
@@ -528,7 +558,7 @@
                 element.style.pointerEvents = disabled ? 'none' : '';
             copyFrames.set(element, opacity);
         }
-        if (!nativeCopy && (opacity || opacity !== before))
+        if (!touch && !nativeCopy && (opacity || opacity !== before))
             element.style.translate = opacity ? '0 ' + shift + 'px' : '';
     }
     // CSS backgrounds can defer AVIF decoding until the first nonzero
@@ -553,7 +583,7 @@
     function syncWheel() {
         wheelEvents?.abort();
         wheel = null;
-        if (reduced || !finePointer.matches) return;
+        if (touch || reduced || !finePointer.matches) return;
         wheelEvents = new AbortController();
         const { signal } = wheelEvents;
         import('/js/wheel.js')
@@ -587,10 +617,13 @@
             meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
             // Reversing a few pixels should only reverse a few pixels of
             // the transition, even if a touch gesture stops halfway through.
+            const paperExit = touch
+                ? smooth(0, 0.12, second / height)
+                : smooth(0.45, 0.8, second / height);
             const daylight = Math.max(
                 reduced
                     ? smooth(0, 0.1, 0.11 - first / height) * smooth(0, 0.1, second / height)
-                    : smooth(0.51, 0.8, 1 - first / height) * smooth(0.45, 0.8, second / height),
+                    : smooth(0.51, 0.8, 1 - first / height) * paperExit,
                 smooth(0, 0.14, 0.14 - (geometry.faq - top) / height)
             );
             if (geometry.daylight !== daylight) {
@@ -632,24 +665,26 @@
         lastTime = now;
         // Once the last chapter has scrolled away, native document scrolling
         // and the header are the only work left.
-        if (labTop <= -height) return;
+        if (labTop <= -height || (touch && second <= 0)) return;
         const moving = budget(now, delta);
         const busy = moving && (slowGPU || congested);
-        const activeGPU = renderer?.hardware && !slowGPU;
+        // Touch uses one GPU pass for the product. No competing water
+        // shader or velocity tail while the compositor is scrolling.
+        const activeGPU = renderer?.hardware && !slowGPU && !touch;
         // Only the live renderer needs a tail after the gesture. The
         // illustration and photographs are already at their final poses.
         if (activeGPU && !congested && Math.abs(velocity) > 0.06 && labTop > height * 0.8)
             schedule();
         const interval = busy ? 84 : activeGPU ? 40 : 66;
         const sinceAmbient = now - lastAmbient;
-        const ambient = sinceAmbient >= interval;
+        const ambient = sinceAmbient >= interval && !(touch && moving);
         const t = now * 0.001;
         const damp = (from, to) =>
             Math.abs(to - from) < 0.005 ? to : to - (to - from) * Math.exp(-elapsed / 72);
         aimX = damp(aimX, targetX);
         aimY = damp(aimY, targetY);
         if (aimX !== targetX || aimY !== targetY) schedule();
-        const chapter = research.paint(-second, t, velocity, aimX, aimY, ambient);
+        const chapter = research?.paint(-second, t, velocity, aimX, aimY, ambient) ?? 0;
         const scene =
             chapter > 1.04 && chapter < 2.85
                 ? 'swirl'
@@ -699,7 +734,7 @@
             (activeGPU && second > 0);
         // Once the steam has cleared there is no more time-driven motion.
         // A fresh scroll, resize or reversal schedules its own paint.
-        if (chapter <= 3.68 && (background || velocity || moving) && !idle)
+        if (chapter <= 3.68 && (background || (!touch && velocity) || moving) && !idle)
             idle = setTimeout(ambientFrame, interval - 7);
         // At science the tablet has dispersed completely. Leave its last frame
         // cached until the reader crosses back into the coffee.
@@ -710,8 +745,8 @@
         // Read both legs from the same sample as the header, copy and
         // liquid. Only inertia and pointer tilt have a separate time base.
         const progress = clamp(1 - first / height);
-        const dive = clamp(1 - second / height);
-        const turn = smooth(0.03, 0.97, progress);
+        const dive = touch ? 0 : clamp(1 - second / height);
+        const turn = turnAt(progress);
         const sink = smooth(0.03, 0.99, dive);
         const light = smooth(0.27, 0.78, progress);
         const amber = smooth(0.18, 0.68, dive);
@@ -749,27 +784,25 @@
                     paper.style.transform = 'scale(' + (1 + (1 - turn) * 0.34 + sink * 0.28) + ')';
                 liquid.style.opacity = amber;
                 if (amber) liquid.style.transform = 'scale(' + (1 + 0.2 * (1 - sink)) + ')';
-                flight.style.transform = pose(first, second, turn, sink, tablet);
+                flight.style.transform = pose(first, turn, sink, tablet);
             } else if (espresso && scene === 'liquid') {
-                pose(first, second, turn, sink, tablet);
+                pose(first, turn, sink, tablet);
             }
             if (!tracks.length && !flight.classList.contains('lit')) {
                 fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
                 fallback.style.opacity = 1 - dissolve;
             }
-            // Counter some natural scroll while a title is visible. On narrow screens
-            // the block must clear the text before it starts to sink, in either direction.
+            // Only the mouse presentation counter-scrolls the titles.
+            // Touch copy travels in normal flow, including the script fallback.
             positionCopy(
                 intro,
                 1 - smooth(0.08, 0.4, progress),
                 progress * height * (phone.matches ? 0.88 : 0.68)
             );
-            // A thumb swipe often lands just past the chapter start. Hold
-            // the text until the descending block approaches the headline.
             const arrival = Math.max(0, first) * (stacked ? 0.44 : 0.68);
             const departure = Math.max(0, height - second) * (stacked ? 1.24 : 0.68);
             positionCopy(formula, productOpacity(progress, dive), departure - arrival);
-            if (second > 0) {
+            if (!touch && second > 0) {
                 geometry.copy = null;
                 positionCopy(copy, smooth(0.64, 0.87, dive), (dive - 1) * height * 0.68);
             }
@@ -806,7 +839,12 @@
         lastY = position();
         velocity = 0;
         story.classList.toggle('moving', !reduced);
-        research.mode(!reduced);
+        if (touch) {
+            story.classList.toggle('tracking', !reduced);
+            const notes = select('.evidence');
+            if (reduced) select('.questions').after(notes);
+            else select('.questions article:last-child .finding').append(notes);
+        } else research.mode(!reduced);
         dispersed = false;
         lastScene = null;
         if (reduced) {
@@ -852,7 +890,7 @@
     // A browser may tab to a control in the next chapter while its text is
     // still fading in. Bring its chapter fully into view in the same frame.
     story.addEventListener('focusin', event => {
-        if (reduced || !event.target.matches(':focus-visible')) return;
+        if (touch || reduced || !event.target.matches(':focus-visible')) return;
         const chapter = event.target.closest('.chapter');
         if (!chapter) return;
         const box = chapter.getBoundingClientRect();
@@ -862,7 +900,7 @@
         }
     });
     function showComparison() {
-        if (location.hash === '#comparison' && !reduced) {
+        if (!touch && location.hash === '#comparison' && !reduced) {
             product.scrollIntoView({ behavior: 'instant' });
         }
     }
@@ -884,7 +922,7 @@
         if (innerWidth !== geometry.viewport || devicePixelRatio !== geometry.ratio) invalidate();
         else {
             // Browser chrome can slide while the scene height stays fixed.
-            research.viewport();
+            research?.viewport();
             geometry.range = Math.max(1, geometry.total - innerHeight);
             geometry.lastTop = undefined;
             schedule();

@@ -1,6 +1,6 @@
 // One sticky lens for all three questions. The articles and controls stay in
 // the document flow. Their heights give us the length of each camera move.
-window.createResearch = function createResearch(story, nativeCopy, chapterTimeline) {
+window.createResearch = function createResearch(story, nativeCopy, chapterTimeline, portrait) {
     const room = document.createElement('div');
     room.className = 'room';
     const stage = story.querySelector('.optics');
@@ -22,7 +22,6 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
     });
     const sources = articles.concat(lab).map(section => section.querySelector('img'));
     const poster = sources[3];
-    const portrait = matchMedia('(max-aspect-ratio: 23/25)');
     const photos = articles.map(() => {
         const plane = document.createElement('div');
         plane.className = 'exposure';
@@ -376,7 +375,7 @@ window.createResearch = function createResearch(story, nativeCopy, chapterTimeli
         }
         return p;
     }
-    return { mode, measure, viewport, paint, portrait, swirl: photos[1] };
+    return { mode, measure, viewport, paint, swirl: photos[1] };
 };
 
 // Programme particles in local camera space. Each grain has a different depth,

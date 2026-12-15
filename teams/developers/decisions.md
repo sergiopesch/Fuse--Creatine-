@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-15 | Let mobile text follow the swipe
+
+A 100 px scroll moved the science heading up only 4 px and the product description down 24 px. Sharing timelines had preserved the unwanted movement. Give coarse pointers a separate layout with a short sticky opening. Keep the 3D block, let the text move with the document and use local photo motion for the remaining sections. This also avoids a second mobile WebGL pass and rebuilding the lab crop during Safari toolbar changes. See the [touch checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
+
 ## 2026-12-15 | Share the text and camera timelines on touch screens
 
 WebKitGTK 2.52 resolved the chapter inset in CSS but threw a TypeError when the camera supplied the same calculation to the ViewTimeline constructor. Reuse the CSS timeline so a delayed script frame cannot separate the text and photographs. Move the beans with the opening on touch screens and retain mouse parallax on fine pointers. Leave touch input and momentum to the browser. See the [scroll checks](../../docs/lab-rendering.md#profile-the-homepage-scroll).
