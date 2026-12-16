@@ -35,16 +35,8 @@ async function render(page, verify) {
         const extension = gl.getExtension.bind(gl);
         gl.getExtension = name => (name === 'WEBGL_debug_renderer_info' ? null : extension(name));
         const { mountFloor } = await import('/js/generated/pilot-floor.js');
-        window.pins = {};
         window.shift = state;
-        window.room = await mountFloor(canvas, {
-            state,
-            project(id, x, y) {
-                window.pins[id] = [x / canvas.clientWidth, y / canvas.clientHeight].map(v =>
-                    Number(v.toFixed(5))
-                );
-            },
-        });
+        window.room = await mountFloor(canvas, { state });
     }, createShift().state);
 
     // Finish every view before replacing any of the checked-in artwork.
@@ -59,7 +51,7 @@ async function render(page, verify) {
         ];
         for (const { id, owner } of setups) {
             const name = (owner?.toLowerCase() || id || 'home') + suffix + '.avif';
-            const pins = await page.evaluate(
+            await page.evaluate(
                 async ({ station, owner }) => {
                     window.shift.station = station;
                     window.shift.call = owner ? 'ask' + owner : null;
@@ -75,11 +67,9 @@ async function render(page, verify) {
                         canvas.height !== innerHeight * devicePixelRatio
                     )
                         throw new Error('Renderer did not reach the capture resolution');
-                    return window.pins;
                 },
                 { station: id, owner }
             );
-            if (!id) console.log(name, 'normalised pin positions', JSON.stringify(pins));
             const frame = await page.screenshot();
             if (!id && !suffix) {
                 // Legacy landing image and non-AVIF fallback must show this crew too.

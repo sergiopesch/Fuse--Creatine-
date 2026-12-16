@@ -174,19 +174,21 @@ test('a first phone swipe takes over the framed opening bearing without snapping
     const nav = navigatorFor([]);
     const camera = new PerspectiveCamera();
     nav.project(camera, 390, 844);
-    // Left and right corners of the wall lettering.
+    // Keep Mira’s face and the tablet in view on the first frame.
     for (const point of [
-        [-1.66, 2.37, -5.58],
-        [1.66, 3.14, -5.58],
+        [-1.94, 1.58, -0.71],
+        [-1.63, 1.15, -0.93],
     ]) {
         expect(Math.abs(new Vector3(...point).project(camera).x)).toBeLessThan(0.94);
     }
     const start = camera.rotation.y;
+    const pitch = camera.rotation.x;
     nav.steer(0, 0);
     nav.steer(0.035, 0);
     nav.move(1 / 60, 0, 0, 0, true, false);
     nav.project(camera, 390, 844);
     expect(camera.rotation.y - start).toBeCloseTo(0.035, 6);
+    expect(camera.rotation.x).toBeCloseTo(pitch, 6);
 });
 
 test('walking immediately after a station tap uses the station bearing before its first paint', () => {

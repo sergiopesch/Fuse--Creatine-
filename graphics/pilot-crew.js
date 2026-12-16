@@ -3,7 +3,7 @@
 // the walk. Neither the job clock nor a change of view rewinds a person's stride.
 import { MathUtils } from 'three';
 import { cell, scale, specimenHeight } from './pilot-scale.js';
-import { createTransfer, pickup, delivery } from './pilot-transfer.js';
+import { createTransfer, pickup, delivery, sampleTap } from './pilot-transfer.js';
 import { angleDelta, envelope } from './lab-blocking.js';
 
 const { clamp, smoothstep } = MathUtils;
@@ -175,12 +175,57 @@ function confer(holder, reviewer, t, dt, busy) {
     const listening = t < 3.43 ? reviewer : holder;
     speaking.voice = turn;
     listening.listen = turn;
+    // The reviewer sees the vial or tablet rise before reaching for it,
+    // then looks back at its owner first to check their response.
+    reviewer.review = turn * envelope(t, 2.12, 2.84, 4.93, 5.42);
     reviewer.point = turn * envelope(t, 3.3, 4.21, 4.87, 5.29);
     holder.inspect = turn * envelope(t, 1.62, 2.5, 4.99, 5.78);
     for (const actor of [holder, reviewer]) {
         actor.mark.meeting = turn;
         actor.line = (t % 3.43) / 3.43;
     }
+}
+
+// Rising bend, inlet and temperature readout in pilot-equipment.
+const bend = [3.04, 1.4, 2.87];
+const inlet = [2.23, 1.645, 2.815];
+const temperature = [0, 1.069, -4.692];
+
+// Follow the batch in room coordinates, even in an instrument close-up.
+// Recompute from the physical station on each frame so a new run cannot
+// inherit the previous sample's elevation or a look at the outlet.
+function watchBatch(actor, state) {
+    const { id, focusAt } = actor;
+    const { active, phase } = state;
+    const subject = posts[id].subject;
+    let height = subject[1];
+    let destination = subject;
+    let weight = 0;
+    if (active === 'blend') {
+        // Jules follows the draw from the pan to the first bend. Nina
+        // picks up the stream at the high coupling, then checks the drum.
+        if (id === 'jules') {
+            destination = bend;
+            weight = smoothstep(phase, 0.23, 0.41);
+        } else if (id === 'nina') {
+            destination = inlet;
+            weight = envelope(phase, 0.24, 0.35, 0.43, 0.57);
+        }
+    } else if (id === 'mira' && active === 'stir') {
+        height = specimenHeight(state.fall, state.wet, 1, 0);
+        // Check the withdrawal port just before the separate witness draw.
+        destination = sampleTap;
+        weight = smoothstep(state.wet, 13.34, 13.87);
+    } else if (id === 'mira' && active === 'heat') {
+        destination = posts.theo.subject;
+        weight = 1;
+    } else if (id === 'ava' && active === 'heat') {
+        destination = temperature;
+        weight = smoothstep(phase, 0.71, 0.94);
+    }
+    focusAt[0] = MathUtils.lerp(subject[0], destination[0], weight);
+    focusAt[1] = MathUtils.lerp(height, destination[1], weight);
+    focusAt[2] = MathUtils.lerp(subject[2], destination[2], weight);
 }
 
 // Jules raises the vial at final mass. Mira rechecks the tablet when
@@ -262,7 +307,7 @@ export function createCrew(team, samplePosition) {
             actor.dt = dt;
             actor.snap = snap;
             actor.roaming = !station && !active;
-            actor.voice = actor.listen = actor.point = actor.inspect = actor.tap = 0;
+            actor.voice = actor.listen = actor.point = actor.review = actor.inspect = actor.tap = 0;
             actor.switchLook = 0;
             actor.line = (time % 3.5) / 3.5;
             actor.cup = 0;
@@ -324,6 +369,9 @@ export function createCrew(team, samplePosition) {
             const progress = observer
                 ? (verdictAge - posts[actor.id].responseDelay) / 1.85
                 : speech;
+            // On an automatic handoff the receiver is already at work.
+            // Keep listening, but release the turn before the control closes.
+            const working = listening && active && posts[actor.id]?.station === active;
             const turn =
                 peer && !actor.mark.walk && actor.mark.meeting < 0.05
                     ? envelope(
@@ -335,7 +383,8 @@ export function createCrew(team, samplePosition) {
                       )
                     : 0;
             if (turn) actor.exchangePeer = peer.mark;
-            actor.exchange = snap ? 0 : MathUtils.damp(actor.exchange ?? 0, turn, 9, dt);
+            const look = working ? turn * (1 - smoothstep(phase, 0.013, 0.12)) : turn;
+            actor.exchange = snap ? 0 : MathUtils.damp(actor.exchange ?? 0, look, 9, dt);
             if (listening && turn) {
                 actor.listen = turn;
                 actor.line = progress;
@@ -370,10 +419,7 @@ export function createCrew(team, samplePosition) {
                     envelope(phase, Math.max(0, hit - 0.17), hit - 0.01, hit + 0.018, hit + 0.14);
             }
             if (onDuty) actor.inspect = Math.max(actor.inspect, inspectSample(id, state));
-            // Follow the falling compact, then hold on the point of contact.
-            if (id === 'mira' && onDuty) {
-                actor.focusAt[1] = specimenHeight(state.fall, state.wet, 1, 0);
-            }
+            if (owner) watchBatch(actor, state);
             const dx = visitor ? visitor.x - mark.x : 0;
             const dz = visitor ? visitor.z - mark.z : 0;
             // Greet a visitor once they reach the bench. Settle back into
@@ -386,10 +432,12 @@ export function createCrew(team, samplePosition) {
             if (asking) welcome = 1;
             if (!visitor || actor.present || actor.exchange >= 0.1) welcome = 0;
             actor.attention = snap ? welcome : MathUtils.damp(actor.attention, welcome, 6, dt);
-            const watching = owner && (onDuty || (owner === next && active)) && !asking;
-            const lock = watching
-                ? (onDuty ? 0.95 : 0.54) * (1 - actor.exchange) * (1 - mark.walk)
-                : 0;
+            const draw =
+                id === 'jules' && active === 'blend'
+                    ? 0.88 * envelope(phase, 0.04, 0.19, 0.44, 0.62)
+                    : 0;
+            const watching = onDuty ? 0.95 : owner === next && active ? 0.54 : draw;
+            const lock = owner && !asking ? watching * (1 - actor.exchange) * (1 - mark.walk) : 0;
             actor.focusWeight = snap ? lock : MathUtils.damp(actor.focusWeight, lock, 9, dt);
             if (address) {
                 actor.voice = envelope(speech, 0, 0.09, 0.86, 1);

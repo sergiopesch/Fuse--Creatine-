@@ -366,7 +366,12 @@ export function createScientist(model, room, id, index) {
             deciding
         );
 
-        const check = smoothstep(cos(t * 0.82), -0.12, 0.84);
+        const live = floor && !floor.snap && !robot;
+        // In the room the job supplies each check. Keep the vial and
+        // tablet at rest between readings, with only breathing motion.
+        const check = live
+            ? 0.24 + 0.08 * breath + 0.64 * inspect
+            : smoothstep(cos(t * 0.82), -0.12, 0.84);
         const gesture = envelope(line, 0.08, 0.25, 0.46, 0.73);
         const present =
             still *
@@ -477,12 +482,23 @@ export function createScientist(model, room, id, index) {
         model.rotation.y = followAngle(model.rotation.y, desired, 3.75, 11, floor);
         const swing = robot ? 0 : gait(location, floor, t);
         shadow(model.position.x, model.position.z);
+        // Follow a reading with the shoulders once the eyes have found
+        // it. Stay square during a physical reach or an exchange.
+        const tracking = live
+            ? floor.focusWeight * still * (1 - Math.max(operating, glance, focus, floor.switchLook))
+            : 0;
+        const follow = tracking
+            ? lookOffset(Math.atan2(floor.focusAt[0] - x, floor.focusAt[2] - z), yaw)
+            : 0;
+        const review = floor?.review ?? 0;
+        const lean = review * (1 - (floor?.point ?? 0));
         spine.rotation.x = followAngle(
             spine.rotation.x,
             still *
                 (0.033 +
                     0.102 * inspect +
                     0.05 * delivery +
+                    0.045 * lean +
                     0.009 * breath +
                     0.11 * trigger +
                     0.166 * collect -
@@ -494,6 +510,7 @@ export function createScientist(model, room, id, index) {
         spine.rotation.y = followAngle(
             spine.rotation.y,
             turn * 0.105 * orient +
+                tracking * clamp(0.33 * follow, -0.38, 0.38) +
                 0.036 * sin(t * 0.82) * still +
                 0.22 * swing +
                 0.047 * listen * envelope(line, 0.18, 0.46, 0.55, 0.94),
@@ -501,17 +518,26 @@ export function createScientist(model, room, id, index) {
             14,
             floor
         );
-        spine.rotation.z =
-            0.016 * sin(t * 0.6) + still * (0.022 * reply + 0.05 * sip - 0.04 * trigger);
+        spine.rotation.z = followAngle(
+            spine.rotation.z,
+            0.016 * sin(t * 0.6) + still * (0.022 * reply + 0.05 * sip - 0.04 * trigger),
+            0.7,
+            16,
+            floor
+        );
         const working = Math.max(trigger, collect, delivering);
         // Anticipation and rebound: a listener acknowledges a phrase
         // just after its stress, without making the other actors bob along.
         // A failed read brings the chin down to recheck the sample.
         // A successful one gets a small lift and a return to eye contact.
         const reaction = floor?.reaction ?? 0;
+        // The person giving the handoff accents the first clause.
+        // Let the receiver nod after it instead of mirroring the speaker.
+        const answer = live ? reply : 0;
         const nod =
             -0.082 * reaction * (1 - glance) +
-            (listen * (0.096 + index * 0.007) + 0.058 * reply) *
+            0.043 * answer * (1 - working) * envelope(line, 0.14, 0.255, 0.29, 0.43) +
+            (listen * (0.096 + index * 0.007) + 0.058 * (reply - answer)) *
                 (envelope(line, 0.47, 0.607, 0.628, 0.755) -
                     0.36 * envelope(line, 0.695, 0.795, 0.82, 0.941));
         if (!robot) {
@@ -567,7 +593,7 @@ export function createScientist(model, room, id, index) {
         for (let sign = -1; sign <= 1; sign += 2) {
             const upper = sign === 1 ? joints.armL : joints.armR;
             const lower = sign === 1 ? joints.forearmL : joints.forearmR;
-            const work = smoothstep(sin(t * 1.58 + sign), -0.84, 0.8);
+            const work = live ? check : smoothstep(sin(t * 1.58 + sign), -0.84, 0.8);
             let shoulder, elbow, yaw;
             if (holding) {
                 shoulder = (robot ? -0.58 : -0.29) + 0.035 * breath - 0.13 * present;
@@ -579,7 +605,9 @@ export function createScientist(model, room, id, index) {
                 yaw = 0.24 + 0.35 * lift;
             } else {
                 const discuss = Math.max(meeting, conversation);
-                const tap = still * Math.max(0, sin(t * 2.1 + sign)) ** 8;
+                // The live switch path below owns the entire tap, including
+                // the approach. Never mime a second press between jobs.
+                const tap = live ? 0 : still * Math.max(0, sin(t * 2.1 + sign)) ** 8;
                 const explain = reply * gesture * (sign > 0 ? 0.52 : 1 - 0.81 * inspect);
                 const indicating =
                     sign > 0 && !sampling
@@ -602,7 +630,7 @@ export function createScientist(model, room, id, index) {
                 expression.grip(sign, Math.max(point, sign === 1 ? trigger : 0, extend), curl);
                 shoulder = lerp(-0.24 - 0.36 * work - 0.13 * tap, -0.063 - 0.39 * explain, discuss);
                 elbow = lerp(
-                    -0.77 - 0.22 * check + 0.1 * sin(t * 2.64 + sign),
+                    -0.77 - 0.22 * check + (live ? 0.018 * breath : 0.1 * sin(t * 2.64 + sign)),
                     -0.34 - 0.91 * explain,
                     discuss
                 );
@@ -658,6 +686,7 @@ export function createScientist(model, room, id, index) {
                 shoulder = arm.shoulder = followAngle(arm.shoulder, shoulder, 3, 15, floor);
                 elbow = arm.elbow = followAngle(arm.elbow, elbow, 4, 15, floor);
                 yaw = arm.yaw = followAngle(arm.yaw, yaw, 4, 15, floor);
+                roll = arm.roll = followAngle(arm.roll, roll, 4.6, 18, floor);
             }
             // Solve contact from the neutral roll, even after a reverse seek.
             upper.rotation.set(shoulder, 0, 0);
@@ -682,7 +711,7 @@ export function createScientist(model, room, id, index) {
         if (id === 'jules') {
             const grip = palmLocal.set(0.017, -0.353, 0.13);
             vessel.position.copy(model.worldToLocal(joints.forearmR.localToWorld(grip)));
-            vessel.rotation.z = 0.31 * lift * sin(2.3 * t);
+            vessel.rotation.z = lift * (live ? 0.13 + 0.04 * breath : 0.31 * sin(2.3 * t));
         }
         if (tablet) {
             tablet.userData.update(cue);
@@ -722,12 +751,6 @@ export function createScientist(model, room, id, index) {
             } else if (floor.switchLook || trigger) {
                 target.fromArray(floor.switch);
                 weight = Math.max(floor.switchLook ?? 0, trigger);
-            } else if (floor.point && floor.prop) {
-                floor.prop.getWorldPosition(target);
-                weight = floor.point;
-            } else if (inspect && (tablet || vessel)) {
-                (tablet || vessel).getWorldPosition(target);
-                weight = inspect;
             } else if (floor.exchange > 0.01 || meeting > 0.01) {
                 const speaker = floor.exchange > 0.01 ? floor.exchangePeer : floor.neighbour;
                 // A speaker leans over the bench and nods. Follow the actual
@@ -737,11 +760,26 @@ export function createScientist(model, room, id, index) {
                 else target.set(speaker.x, speaker.eyeHeight, speaker.z);
                 weight = Math.max(floor.exchange, meeting);
             }
+            // Stay in contact through the handoff. Crossfade between the
+            // moving speaker and the actual prop, never via a neutral pose.
+            let social = colleague ? 1 : 0;
+            if (!direct && !floor.present && !floor.hold && !floor.switchLook && !trigger) {
+                const shared = Math.max(review, floor.point);
+                const prop = shared ? floor.prop : tablet || vessel;
+                const study = shared || inspect;
+                if (prop && study) {
+                    const retained = weight * (1 - study);
+                    weight = retained + study;
+                    target.lerp(prop.getWorldPosition(palmLocal), study / weight);
+                    social *= retained / weight;
+                }
+            }
             // Ease from the working surface onto a hand or a rising
             // sample. Full contact and direct eye contact take priority.
             if (!direct && floor.focusWeight > 0.01 && weight < 1) {
                 const focus = floor.focusWeight * (1 - weight);
                 target.lerp(palmLocal.fromArray(floor.focusAt), focus / (weight + focus));
+                social *= weight / (weight + focus);
                 weight += focus;
             }
             if (weight) {
@@ -765,8 +803,8 @@ export function createScientist(model, room, id, index) {
             if (weight) {
                 // A listener briefly reads the lips, returning to the eyes
                 // before the nod. Only the pupils make this short excursion.
-                const mouth = colleague ? listen * envelope(line, 0.24, 0.29, 0.4, 0.44) : 0;
-                expression.attend(target, weight, direct || colleague, mouth);
+                const mouth = social * listen * envelope(line, 0.24, 0.29, 0.4, 0.44);
+                expression.attend(target, weight, direct ? 1 : social, mouth);
             }
             expression.settle(floor);
             sway?.(model.rotation.y + spine.rotation.y + neck.y, spine.rotation.x + neck.x, floor);

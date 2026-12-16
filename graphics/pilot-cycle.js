@@ -1,5 +1,6 @@
 // All views sample the same machine clock. Each phase runs from 0 to 1,
 // and the clock stops between operations when the visitor is in control.
+import { targets } from './pilot-model.js';
 import { scale } from './pilot-scale.js';
 
 const clamp = n => Math.max(0, Math.min(1, n));
@@ -75,9 +76,43 @@ export function movement({ completed, phase, active, settings, wet = 0 }) {
     };
 }
 
-export function sensorReading(state, stop, p) {
+// Stage directions describe the current mechanism. Do not use future
+// results to name a split, even if we already have a model for it.
+export function actionTitle(state, cycle) {
+    const { active, wet, sample, settings } = state;
+    switch (active) {
+        case 'grain':
+            return 'Weighing the dose';
+        case 'blend':
+            return cycle.spin ? 'Blending · sped up' : 'Moving the powder';
+        case 'press':
+            return cycle.die < 1 ? 'Filling the die' : 'Pressing the capsule';
+        case 'heat':
+            return 'Preparing the coffee';
+        case 'stir':
+            if (wet >= 12 && sample.broken) return 'Collecting a vial';
+            if (sample.broken) {
+                const previous = state.history.at(-1);
+                const elapsed = state.result.seconds;
+                if (previous && wet < elapsed + 3.5) {
+                    const delta = elapsed - previous.result.seconds;
+                    if (delta)
+                        return (
+                            Math.abs(delta).toFixed(1) + ' s ' + (delta > 0 ? 'slower' : 'faster')
+                        );
+                    return 'Same split time';
+                }
+                return settings.stir ? 'Dispersing clumps' : 'Checking for clumps';
+            }
+            if (wet >= targets.seconds) return 'Still intact';
+            return 'The six-second test';
+        case 'assay':
+            return cycle.aliquot ? 'Measuring clumps' : 'Inspecting the vial';
+    }
+}
+
+export function sensorReading(state, stop, p, cycle = movement(state)) {
     const { settings, sample, wet, result, completed } = state;
-    const cycle = movement(state);
     switch (stop.id) {
         case 'grain':
             return (

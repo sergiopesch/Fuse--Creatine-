@@ -13,7 +13,7 @@ const lighting = /* glsl */ `
     float fresnel = pow(1.-saturate(dot(eye,normal)),4.);
     vec3 coat = mix(vec3(.04),diffuseColor.rgb,metalnessFactor);
     vec3 indirect = mix(coat,vec3(.94),fresnel*gloss) * reflection * (1. - .62*roughnessFactor);
-    vec3 diffuseLight = getHemisphereLightIrradiance(hemisphereLights[0], normal) + vec3(.19,.137,.087);
+    vec3 diffuseLight = getHemisphereLightIrradiance(hemisphereLights[0], normal) + vec3(.14,.15,.19);
     vec3 highlight = vec3(0.);
     float exponent = 2. + 144.*gloss*gloss*gloss;
     float intensity = .125*(exponent+2.);
@@ -114,7 +114,8 @@ export function createBackdrop(renderer, scene, displayReady = false) {
     const fixed = 3;
     const cached = new Set();
     scene.traverse(node => {
-        if (node.isLight) node.layers.enable(fixed);
+        // Never bake a passing inspection light into the static backdrop.
+        if (node.isLight && !node.userData.liveLight) node.layers.enable(fixed);
         const m = node.material;
         if (displayReady && m?.map) m.map.anisotropy = 1;
         if (!node.userData.backdrop) return;

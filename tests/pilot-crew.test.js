@@ -3,11 +3,12 @@ const { buildSync } = require('esbuild');
 const { stations, createShift } = require('../graphics/pilot-run');
 const { cell, scale } = require('../graphics/pilot-scale');
 const studio = {};
-const { createCrew, Group, createRadio, lines } = runInNewContext(
+const { createCrew, Group, createRadio, lines, sampleTap } = runInNewContext(
     buildSync({
         stdin: {
             contents: `export { Group } from 'three';
                 export { createCrew } from './graphics/pilot-crew.js';
+                export { sampleTap } from './graphics/pilot-transfer.js';
                 export { createRadio } from './graphics/pilot-audio.js';
                 export { lines } from './graphics/pilot-lines.js';`,
             resolveDir: process.cwd(),
@@ -89,6 +90,44 @@ test('Mira follows the specimen from the die to the coffee and then checks the r
     expect(actors.mira.focusAt[1]).toBeCloseTo(cell.surface, 2);
     tick(110);
     expect(actors.mira.inspect).toBe(1);
+    tick(696);
+    expect(actors.mira.focusAt).toEqual(sampleTap);
+    expect(actors.mira.focusWeight).toBeGreaterThan(0.9);
+    tick(60);
+    expect(state.active).toBeNull();
+    expect(actors.mira.focusAt).toEqual([0, cell.surface, 0]);
+});
+
+test('a reviewer follows the shared prop before pointing and returns to the speaker first', () => {
+    const { actors, tick } = lab();
+    tick(81);
+    expect(actors.jules.inspect).toBeGreaterThan(0.95);
+    expect(actors.nina.review).toBeGreaterThan(0.95);
+    expect(actors.nina.point).toBe(0);
+    tick(75);
+    expect(actors.nina.point).toBeGreaterThan(0.99);
+    expect(actors.nina.review).toBeGreaterThan(0.99);
+    tick(62);
+    expect(actors.nina.review).toBe(0);
+    expect(actors.jules.inspect).toBeGreaterThan(0.25);
+});
+
+test('Nina listens through the automatic handoff but watches the control and incoming charge', () => {
+    const { actors, state, start, tick } = lab();
+    Object.assign(state, { completed: 1, call: 'grainDone', talking: 'jules', speechPhase: 0.5 });
+    start(true);
+    tick(63);
+    expect(actors.nina.tap).toBe(1);
+    expect(actors.nina.listen).toBe(1);
+    expect(actors.nina.exchange).toBeLessThan(0.05);
+    Object.assign(state, { talking: null, call: null });
+    tick(60);
+    expect(actors.jules.focusAt).toEqual([3.04, 1.4, 2.87]);
+    expect(actors.jules.focusWeight).toBeGreaterThan(0.82);
+    expect(actors.nina.focusAt).toEqual([2.23, 1.645, 2.815]);
+    tick(87);
+    expect(actors.nina.focusAt).toEqual([2.23, 1.492, 2.716]);
+    expect(actors.jules.focusWeight).toBeLessThan(0.05);
 });
 
 test('a verdict interrupts side conversations before the operators turn to Max', () => {

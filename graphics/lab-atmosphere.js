@@ -24,19 +24,19 @@ function studio() {
     const env = paint(512, 256, (ctx, w, h) => {
         const bounce = ctx.createLinearGradient(0, 0, 0, h);
         for (const [t, color] of [
-            [0, '#69594c'],
-            [0.42, '#4e3629'],
-            [0.53, '#1d1820'],
-            [1, '#170c0a'],
+            [0, '#5a6271'],
+            [0.42, '#42414a'],
+            [0.53, '#191a23'],
+            [1, '#16151a'],
         ]) {
             bounce.addColorStop(t, color);
         }
         ctx.fillStyle = bounce;
         ctx.fillRect(0, 0, w, h);
         for (let x = 0; x < w; x += 64) {
-            ctx.fillStyle = x < 128 || x >= 384 ? '#fff1cf' : '#56392a';
+            ctx.fillStyle = x < 128 || x >= 384 ? '#ffedcf' : '#7189a2';
             ctx.fillRect(x, 76, 46, 66);
-            ctx.fillStyle = '#fff6e2';
+            ctx.fillStyle = '#e7f4ff';
             ctx.fillRect(x + 1, 40, 58, 14);
             ctx.fillRect(x + 14, 91, 5, 42);
             ctx.fillStyle = '#110c0c';
@@ -168,18 +168,34 @@ function glazingMaterial(west, skyline, clock) {
                     radiance *= (.86 + .14*bare) * (1.-.16*grazing);
                     float gloss=.118+.194*grazing;
                 #else
-                    vec3 radiance = vec3(.031,.019,.016) + .023*warm*max(0.,ray.y);
-                    float gloss=.42+.39*grazing;
+                    // The cooler eastern sky sits behind reflections of
+                    // the sunset opposite. Project from the moving eye so
+                    // distant buildings do not follow the mullions.
+                    vec2 east=vec2(.201,.317)+vec2(.122,.34)*ray.zy;
+                    vec3 town=texture2D(skyline,east).rgb;
+                    float dusk=dot(town,vec3(.24,.62,.14));
+                    vec3 radiance=vec3(.006,.011,.021)+vec3(.23,.36,.55)*dusk;
+                    radiance*=1.-.64*grazing;
+                    float gloss=.34+.47*grazing;
                     vec2 wall=pane.zy+ray.zy*(13./max(.01,-ray.x));
                     float edge = max(abs(wall.x-.195)-5.58,abs(wall.y-1.985)-1.678);
                     if(edge < .21){
                         vec2 uv=vec2(.43-.093*wall.x,.282+(wall.y-1.985)*.32);
                         float bars=abs(fract((wall.x+5.71)/1.3122)-.5);
                         float fade=(1.-smoothstep(.33,.51,bars))*(1.-smoothstep(-.07,.21,edge));
-                        radiance+=gloss*fade*(.01+.382*texture2D(skyline,uv,4.).rgb);
+                        radiance+=gloss*fade*(.01+.33*texture2D(skyline,uv,2.).rgb);
                     }
                     radiance+=vec3(.6,.027,.005)*exp(-12.*abs(wall.y-3.77))*(1.-smoothstep(5.8,6.1,abs(wall.x)));
                 #endif
+                // Dark gaskets and red spill just below the physical cove.
+                #ifdef WEST_GLASS
+                    float column=(pane.z+5.71)/1.3122;
+                #else
+                    float column=pane.z+4.5;
+                #endif
+                float border=.5-abs(fract(column)-.5);
+                radiance*=.73+.27*smoothstep(.015,.078,border);
+                radiance+=vec3(.23,.012,.003)*exp(-6.6*abs(3.755-pane.y));
                 // Area lights broaden where the pane turns away from the eye.
                 if(ray.y>.003){
                     vec2 point=pane.xz+ray.xz*((3.12-pane.y)/ray.y);
@@ -328,7 +344,7 @@ const polish = /* glsl */ `
     float radius = length(p);
     float seam = min(abs(fract(p.x / 2.6) - .5), abs(fract((p.y-.25) / 2.) - .5));
     float panel = smoothstep(.0003,.0015 + .5 * fwidth(seam),seam);
-    diffuseColor.rgb *= (.65 + .35 * panel) * (1. + grain.z * 1.75);
+    diffuseColor.rgb *= (.65 + .35 * panel) * (1. + grain.z * 1.17);
     diffuseColor.rgb *= .21 + .79 * smoothstep(1.15,1.91,radius);
     // Distance fields continue right under the furniture. Keep reflected
     // window light and the diffuse term out of the contact creases.
@@ -341,17 +357,18 @@ const polish = /* glsl */ `
     vec3 ray = floorPosition-cameraPosition;
     ray.y = abs(ray.y);
     ray = normalize(ray);
-    ray += grain.xyz*vec3(.068,.135,.068);
+    ray += grain.xyz*vec3(.037,.057,.037);
     ray.y = max(.01,ray.y);
     vec2 limits = vec2(ray.x < 0. ? -6.5 : 6.5, ray.z < 0. ? -5.75 : 6.25);
     vec2 travel = abs(limits - p) / max(vec2(.0001),abs(ray.xz));
     vec3 hit = floorPosition + ray*min(travel.x,travel.y);
-    vec3 amber = vec3(1.,.375,.121);
-    vec3 crimson = vec3(1.,.044,.004);
+    vec3 amber = vec3(1.,.48,.23);
+    vec3 crimson = vec3(1.,.032,.007);
     vec3 spill = vec3(0.);
     float stripe = 1. - smoothstep(.03,.22,abs(hit.y-1.16));
     if(travel.x < travel.y){
-        float grid = abs(fract((hit.z + 5.71)/1.3122)-.5);
+        float column = ray.x < 0. ? (hit.z + 5.71)/1.3122 : hit.z + 4.5;
+        float grid = abs(fract(column)-.5);
         float mullion = 1. - smoothstep(.37,.495,grid);
         if(ray.x < 0.){
             float angle = atan((${view.z}-hit.z)/${view.x})-${view.offset};
@@ -360,12 +377,12 @@ const polish = /* glsl */ `
             spill += (.025 + .81 * texture2D(skyline,uv,2.0).rgb) * mullion
                 * smoothstep(1.,1.55,hit.y) * (1.-smoothstep(3.48,4.,hit.y));
         } else {
-            spill += amber * (.06 + .27*pow(mullion,16.)) * smoothstep(.9,1.7,hit.y);
+            spill += vec3(.32,.45,.65) * (.03 + .19*pow(mullion,9.)) * smoothstep(.9,1.7,hit.y);
         }
         spill += crimson * stripe * .21;
     } else if(ray.z < 0.){
         float falloff = abs(fract((hit.x + .4)*.68)-.5);
-        spill += amber * (.06 + .5*exp(-14.*falloff)) * smoothstep(.62,1.48,hit.y);
+        spill += amber * (.038 + .23*exp(-11.*falloff)) * smoothstep(.62,1.48,hit.y);
         spill += amber * stripe * .27;
         spill += crimson * .35 * exp(-2.7 * abs(hit.y-2.75)) * (1.-smoothstep(1.32,1.95,abs(hit.x)));
     } else {
@@ -388,13 +405,13 @@ const polish = /* glsl */ `
     }
     spill += crimson * .46 * exp(-10.*abs(radius-1.42));
     spill += crimson * .27 * exp(-6.*abs(5.44 - abs(p.x)));
-    totalEmissiveRadiance += contact * spill * (.44+.45*panel) * (.73 + grain.x * 1.36) * (1.-.72*ray.y);
+    totalEmissiveRadiance += contact * spill * (.32+.36*panel) * (.72 + grain.x * .84) * (1.-.72*ray.y);
 `;
 
 function polishedFloor(scene, skyline) {
     const grit = mineralNoise();
     const material = new THREE.MeshStandardMaterial({
-        color: 0x594c47,
+        color: 0x3d3a3c,
         roughness: 0.36,
         metalness: 0.26,
     });
@@ -501,8 +518,8 @@ function air(scene) {
                     p.z += .17 * cos(.52 * clock + phase);
                     float light = smoothstep(1., 2.8, p.y + .375 * (p.x + 6.5));
                     float glint = pow(.5 + .5 * sin(clock * 1.49 + index * 8.), 3.);
-                    diameter = .009 + .008 * glint;
-                    tint = vec4(1.,.67,.35,light * (.13 + .55 * glint));
+                    diameter = .007 + .006 * glint;
+                    tint = vec4(1.,.67,.35,light * (.084 + .38 * glint));
                 }
                 vec4 eye = modelViewMatrix * vec4(p, 1.);
                 tint.a *= smoothstep(.35, 1.35, -eye.z);
@@ -556,7 +573,7 @@ export function buildAtmosphere(scene) {
         });
     return {
         update(time, camera, renderer) {
-            sun.opacity = 0.255 + 0.049 * Math.sin(time * 0.55);
+            sun.opacity = 0.107 + 0.018 * Math.sin(time * 0.19);
             drift.clock.value = time;
             drift.pixels.value = renderer.domElement.height;
             left.visible = camera.position.x > -6.2;

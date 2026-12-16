@@ -21,7 +21,8 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from garment_fit import COLLARS, collar_stand, fit_garment
-from portrait_fit import FEATURES, brow_lift, fit_orbits, fit_portrait, lip_relief, smile_fold, socket_shade
+from portrait_fit import (FEATURES, NECK, band, brow_lift, fit_neck, fit_orbits,
+                          fit_portrait, lip_relief, smile_fold, socket_shade)
 from eyewear import spectacles
 
 DEST = Path(__file__).resolve().parents[2] / 'assets/lab/team.glb'
@@ -381,6 +382,7 @@ def arm(root, name, side, suffix, width, trim):
             # of the shoulder. Seat the sleeve under the yoke at this seam.
             slope = min(1, max(0, (v.z-1.372)/.086))
             v.z -= .010*slope*min(1, max(0, (x-.13)/.076))
+            v.z += .006*band(v.z,1.428,.044)*max(0,lateral)
             shadow = exp(-((v.z-1.368)/.085)**2-((x-.153)/.025)**2)
             occlusion = 1 + 15*fold_depth + .052*bias - .15*fold - .19*shadow - .09*twist
             # Press the back seam into the sleeve itself. It shares the
@@ -626,10 +628,15 @@ def coat(root, name, width, skin, trim):
         tendon = front*exp(-((abs(x)-.011-.38*(z-1.467))/.011)**2)
         muscle = rear*exp(-((abs(x)-.015-.16*(z-1.50))/.016)**2)
         v.y += .0035*muscle - .003*tendon
+        fit_neck(name,v)
         # Roll into the mastoid behind the jaw, keeping the centre of
         # the throat narrower than the sternocleidomastoid on each side.
         flank = max(0,1-abs(y+.013)/.043)
-        v.x *= 1 + flank*(.092*exp(-((z-1.578)/.028)**2)-.051*exp(-((z-1.532)/.030)**2))
+        v.x *= 1 + flank*(.026*exp(-((z-1.578)/.028)**2)-.042*exp(-((z-1.532)/.030)**2))
+        # Trace the clavicular head of the sternocleidomastoid up to the
+        # ear root. A second plane rolls away into the posterior triangle.
+        ridge = flank*band(y,.57*(z-1.56)-.013,.017)*band(z,1.534,.048)
+        v.x += (.0026 if x>0 else -.0026)*ridge
         height = min(1,max(0,(1.527-z)/.058))
         px = round(cx+span*x/(.059*width))
         py = round(top+4+height*span-6*abs(x)/.059)
@@ -639,8 +646,12 @@ def coat(root, name, width, skin, trim):
         shade += front*(.085*tendon-.20*exp(-((z-1.534)/.022)**2))
         shade -= .18*exp(-((z-1.496-.011*rear+.024*front)/.010)**2)
         # Soft occlusion from the mandible and the hair above the nape.
-        shade -= (.13+.092*rear)*min(1,max(0,(z-1.531)/.04))
-        body.colors[i] = tuple(min(1, (c+(f-c)*front)*shade) for c,f in zip(complexion,rgb))+(1,)
+        shade += .046*ridge + .086*flank*band(z,1.556,.027)
+        shade -= (.115+.028*rear)*min(1,max(0,(z-1.532)/.029))
+        shade -= .03*rear*band(z,1.566,.018)
+        pigment = (1,1-.021*(1-front),1-.054*(1-front))
+        body.colors[i] = tuple(min(1,(c+(f-c)*front)*shade*k)
+                               for c,f,k in zip(complexion,rgb,pigment))+(1,)
 
     # Standing shirt collar rolled inside a white, softly pressed lapel.
     shirt = len(body.verts)
@@ -758,10 +769,14 @@ def coat(root, name, width, skin, trim):
 
     # Carry the dip of the neckline through all layers of fabric together.
     for i, v in enumerate(body.verts):
+        if not neck_start<=i<neck_end:
+            crest = band(abs(v.x),.103,.047)*band(v.z,1.451,.036)*band(v.y,.012,.066)
+            v.z += .001*NECK[name][2]*crest
         if v.z>1.396 and v.y<0 and not neck_start<=i<neck_end:
             v.z -= .296*(v.z-1.396)*min(1,-v.y/.061)*exp(-((v.x/.066)**2))
     fit_garment(name, width, body.verts)
-    body.build(name+'_coat', root, (0, 0, 0))
+    panel = body.build(name+'_coat', root, (0, 0, 0))
+    return panel,range(neck_start,neck_end)
 
 
 # Rectangles on our own portraits. Each pair of edges follows the direction
@@ -1817,7 +1832,7 @@ def sculpt_face(root, name):
 
         previous = []
         for step,(r,depth,tint) in enumerate([
-            (.70,70,'af8275'), (1,84,'ca9587'), (1,92,'ebc0af'),
+            (.68,60,'c49a8a'), (.96,83,'dbac9b'), (1,92,'ebc0af'),
             (.88,97,'ffefe4'), (.69,96,'f1cbbd'), (.57,91,'ba8577'),
             (.30,93,'e3ae9e'), (.11,95,'ffddcf'), (0,91,'c08b7a'),
             (-.32,84,'995848')]):
@@ -1828,6 +1843,11 @@ def sculpt_face(root, name):
                 y, z = a+(u-a)*r, b+(v-b)*r
                 flesh = max(0, min(1,(-v-11)/13))
                 d = depth - (3 if step in (3,4,5) else 0)*flesh
+                if step<=2:
+                    # Curve the posterior surface into the mastoid, with
+                    # a shallow sulcus inside the outer ridge of the ear.
+                    d -= (3,6,2)[step]*band(y,11,11)
+                    y += (4,-1,0)[step]*band(z,1,27)
                 if step in (5,6,7):
                     d += 3.4*flesh - (3 if j in (8,9,12,13) else 0)
                 if step == 9:
@@ -1900,14 +1920,39 @@ def face(root, name, hair_tint, shine, trim):
         head.build(name+'_hair', skull, (0, -.02, 1.528), SATIN)
     # A 66 mm eye separation before each actor's height correction.
     skull.scale = (.87, .92, .91)
+    return skull
+
+
+def neck_join(skull, coat_mesh, throat):
+    """Give the separately animated surfaces a common tangent at the nape.
+
+    Solve in the same metre frame after scaling the head. Fade the shared
+    normal towards the jaw and hair, leaving both silhouettes independent.
+    """
+    def smooth(mesh, indices, scale, origin):
+        normals = [Vector() for _ in mesh.vertices]
+        for i in indices:
+            x,y,z = scale*mesh.vertices[i].co + origin
+            if z<1.51 or z>1.608 or y<-.058:
+                continue
+            q = Vector((x,y+.016,-.004))
+            weight = band(z,1.566,.038)*band(q.length,.047,.029)
+            if weight>.01:
+                normal = mesh.vertices[i].normal
+                guide = (scale*q).normalized()
+                normals[i] = normal.lerp(guide,.52*weight).normalized()
+        mesh.normals_split_custom_set_from_vertices(normals)
+    smooth(coat_mesh.data,throat,Vector((1,1,1)),Vector())
+    smooth(skull.data,range(468,468+8*len(OVAL)),skull.scale,skull.location)
 
 
 def person(data):
     name, scale, width, skin, hair_tint, shine, trim = data
     root = node(name)
     root.scale = (scale,)*3
-    coat(root, name, width, skin, trim)
-    face(root, name, hair_tint, shine, trim)
+    panel, throat = coat(root, name, width, skin, trim)
+    skull = face(root, name, hair_tint, shine, trim)
+    neck_join(skull, panel, throat)
     for side, suffix in [(1, 'L'), (-1, 'R')]:
         lower_body(root, name, side, suffix, trim)
         arm(root, name, side, suffix, width, trim)

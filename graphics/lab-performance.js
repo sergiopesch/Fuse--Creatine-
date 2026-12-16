@@ -95,6 +95,9 @@ export function createExpression(id, joints) {
     let engaging = false,
         turnAt = -Infinity;
     const direction = new Vector3();
+    // Mira's reference eyes are taller at rest. The upper lid should just
+    // overlap the iris. Use the same aperture for gaze travel and closure.
+    const restingLid = id === 'mira' ? 0.095 : 0;
     function look(t, turn, inspect, sip, glance, blink, floor) {
         // A brief look away and back. Travel time grows with the size
         // of the saccade. Return to centre before the next cycle.
@@ -192,6 +195,7 @@ export function createExpression(id, joints) {
             const greet = direct * replying * envelope(line, 0.04, 0.13, 0.18, 0.31);
             const ending = replying * envelope(line, 0.62, 0.78, 0.83, 0.97);
             const warmth = direct * ending * (1 + Math.min(0, reaction));
+            blink += (1 - blink) * restingLid;
             blink += (1 - blink) * accent * (0.083 * response + 0.064 * warmth);
             look(t, turn, inspect, sip, glance, blink, floor);
 
@@ -240,15 +244,15 @@ export function createExpression(id, joints) {
         // Resolve eye contact from the animated sockets. The pupils
         // compensate for the actual neck rotation, including a nod or
         // a raised shoulder. A small saccade shifts between the two eyes.
-        attend(target, weight, social, mouth = 0) {
+        attend(target, weight, social = 0, mouth = 0) {
             if (!face || face.length < 7) return;
             joints.head.worldToLocal(direction.copy(target)).sub(eyeLine);
-            const dx = social ? fixation * 0.03 * (1 - mouth) : 0;
+            const dx = social * fixation * 0.03 * (1 - mouth);
             const x = Math.atan2(direction.x + dx, direction.z);
             const y = Math.atan2(direction.y - 0.062 * mouth, Math.hypot(direction.x, direction.z));
             // 4.5 mm of lateral travel on an approximately 12 mm radius.
-            const u = x / 0.37 + (social ? microX : 0);
-            const v = y / 0.25 + (social ? microY : 0);
+            const u = x / 0.37 + social * microX;
+            const v = y / 0.25 + social * microY;
             // Wait for the head on a large turn. A visitor crossing behind
             // the operator must not snap the pupils between opposite limits.
             const visible = 1 - smoothstep(Math.abs(x), 1.5, 2.33);

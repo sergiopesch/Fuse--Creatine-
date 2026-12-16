@@ -4,7 +4,7 @@ import { setup, icon, num, who, portrait, benchNote } from './pilot-ui.js';
 import { createRadio, advice } from './pilot-audio.js';
 import { createMarkers } from './pilot-markers.js';
 import { bookPages, findings, inspectBatches } from './pilot-book.js';
-import { sensorReading } from './pilot-cycle.js';
+import { actionTitle, movement, sensorReading } from './pilot-cycle.js';
 import { drawMacro } from './pilot-macro.js';
 
 const $ = id => document.getElementById(id);
@@ -18,8 +18,8 @@ const text = (el, value) => {
 };
 
 function report({ seconds, residue }) {
-    return `<div><strong>${seconds.toFixed(1)} s</strong><span>Break-up · ≤ ${targets.seconds} s</span></div>
-        <div><strong>${residue} mg</strong><span>Clumps at ${targets.window} s · ≤ ${targets.residue} mg</span></div>`;
+    return `<div data-met="${seconds <= targets.seconds}"><strong>${seconds.toFixed(1)} s</strong><span>Break-up · ≤ ${targets.seconds} s</span></div>
+        <div data-met="${residue <= targets.residue}"><strong>${residue} mg</strong><span>Clumps at ${targets.window} s · ≤ ${targets.residue} mg</span></div>`;
 }
 function load() {
     try {
@@ -183,9 +183,7 @@ export function mount() {
         const start = !stop && !active && !s.completed;
         stage.classList.toggle('p-intro', start);
         if (start)
-            title.innerHTML = previous
-                ? 'Test a new <em>batch.</em>'
-                : 'Build a FUSE <em>capsule.</em>';
+            title.innerHTML = previous ? 'Test a new <em>batch.</em>' : 'Six <em>seconds.</em>';
         else
             title.textContent = reportOpen
                 ? s.result.pass
@@ -196,7 +194,10 @@ export function mount() {
                   : active
                     ? active.name
                     : next.name;
-        text(description, reportOpen ? findings(s) : start ? goal : benchNote(s, stop || next));
+        const brief = previous
+            ? 'Change one setting and compare the two batches.'
+            : 'Can a 3 g creatine capsule break up in hot coffee that fast?';
+        text(description, reportOpen ? findings(s) : start ? brief : benchNote(s, stop || next));
         cam.hidden = !stop;
         $('p-setting').hidden = !c;
         if (c) {
@@ -216,7 +217,7 @@ export function mount() {
             const control = controls.find(c => c.id === s.result.adjust);
             action = control ? 'Try ' + s.result.value + ' ' + control.unit : 'Test another batch';
         } else if (done) action = 'See report';
-        else if (start) action = 'Start at the scales';
+        else if (start) action = 'Manual';
         else if (!stop || i !== s.completed)
             action = (active ? 'Watch ' : 'Go to ') + next.name.toLowerCase();
         else if (active) {
@@ -224,16 +225,22 @@ export function mount() {
             primary.disabled = true;
         } else action = stop.action;
         text(primary.firstElementChild, action);
+        primary.title = start ? 'Start at the scales and run each step yourself' : '';
         delegate.hidden = done && !reportOpen;
+        const actions = delegate.parentElement;
+        if (start && actions.firstElementChild !== delegate) actions.prepend(delegate);
+        if (!start && actions.firstElementChild !== primary) actions.prepend(primary);
         text(
-            delegate,
-            reportOpen
-                ? previous
-                    ? 'Compare batches'
-                    : 'Review settings'
-                : s.auto
-                  ? 'Take over'
-                  : 'Auto-run'
+            delegate.firstElementChild,
+            start
+                ? 'Follow batch'
+                : reportOpen
+                  ? previous
+                      ? 'Compare batches'
+                      : 'Review settings'
+                  : s.auto
+                    ? 'Take over'
+                    : 'Auto-run'
         );
         delegate.title = reportOpen
             ? 'Review simulated batch reports'
@@ -245,6 +252,7 @@ export function mount() {
                 mark = marks[st.index];
             n.classList.toggle('p-done', st.index < s.completed);
             n.classList.toggle('p-next', st === next);
+            n.style.removeProperty('--p-progress');
             n.setAttribute('aria-pressed', String(st === stop));
             n.title = st.name + ' · ' + st.owner + (st.index < s.completed ? ' · Complete' : '');
             mark.classList.toggle('p-next', st === next);
@@ -281,24 +289,33 @@ export function mount() {
             );
             text(
                 track.querySelector('b'),
-                working
+                working && !following
                     ? Math.floor(s.phase * 100) + '%'
                     : complete()
                       ? 'View'
                       : num(s.completed + 1) + '/06'
             );
-            track.style.setProperty('--p-pct', (working ? s.phase : 0) * 100 + '%');
+            if (working) {
+                nav[working.index].style.setProperty('--p-progress', s.phase.toFixed(4));
+            }
         }
         if (working && (!stop || stop === working)) text(description, benchNote(s, working));
         if (!stop) return;
         const running = stop === working,
             p = running ? s.phase : Number(stop.index < s.completed);
+        const cycle = movement(s);
+        // A quick split can still leave clumps. Introduce the independent
+        // limit with the reader and withhold the mass until the sweep ends.
+        const signal = sensorReading(s, stop, p, cycle);
+        const reading =
+            running && stop.id === 'assay'
+                ? signal + ' · Limit ' + targets.residue + ' mg'
+                : signal;
         if (running) {
-            const action = stop.id === 'stir' && s.wet > 0 ? 'Mixing' : stop.action;
-            text(primary.firstElementChild, action + ' · ' + Math.floor(p * 100) + '%');
+            text($('p-title'), actionTitle(s, cycle));
+            text($('p-live'), reading);
         }
-        primary.style.setProperty('--p-pct', (running ? p * 100 : 0) + '%');
-        text($('p-sensor'), sensorReading(s, stop, p));
+        text($('p-sensor'), reading);
     }
     function trackSample() {
         save();
@@ -504,8 +521,10 @@ export function mount() {
               : 450;
         const showInstrument =
             zoomed ||
-            !compact.matches ||
-            (mode !== 'room' && !stage.classList.contains('p-answering'));
+            (!stage.classList.contains('p-finish') &&
+                (mode === 'room'
+                    ? !compact.matches && !stage.classList.contains('p-running')
+                    : !compact.matches || !stage.classList.contains('p-answering')));
         if (showInstrument && !cam.hidden && !log.open && (!drawn || now - drawn >= interval)) {
             const w = Math.min(
                 3840,

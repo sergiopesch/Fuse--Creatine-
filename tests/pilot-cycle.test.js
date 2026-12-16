@@ -1,8 +1,8 @@
 const { buildSync } = require('esbuild');
 const { runInNewContext } = require('node:vm');
-const { createShift, stations } = require('../graphics/pilot-run');
+const { createShift, stations, contact } = require('../graphics/pilot-run');
 const { controls, predict } = require('../graphics/pilot-model');
-const { movement, sensorReading } = runInNewContext(
+const { movement, sensorReading, actionTitle } = runInNewContext(
     buildSync({
         entryPoints: ['graphics/pilot-cycle.js'],
         bundle: true,
@@ -75,4 +75,35 @@ test('the seated reader draws a separate sample before a single optical sweep', 
         scanHeight: 1,
         reading: 'Sample read',
     });
+});
+
+test('the story follows observed transfers and compares only after a split', () => {
+    const shift = createShift();
+    const { state } = shift;
+    const title = () => actionTitle(state, movement(state));
+    shift.start(true);
+    expect(title()).toMatch(/weighing/i);
+    shift.advance(4.85);
+    expect(title()).toMatch(/moving/i);
+    shift.advance(2.5);
+    expect(title()).toMatch(/blending/i);
+    shift.advance(18 + contact + 6.1 - 7.35);
+    expect(title()).toBe('Still intact');
+    shift.advance(0.4);
+    expect(title()).toMatch(/clumps/i);
+    shift.advance(6);
+    expect(title()).toMatch(/vial/i);
+    shift.advance(9);
+    expect(state.history).toHaveLength(1);
+    shift.repeat(state.history[0]);
+    shift.configure('press', 45);
+    shift.start(true);
+    shift.advance(18 + contact + 5.8);
+    expect(title()).toBe('The six-second test');
+    shift.advance(0.2);
+    expect(title()).toBe('0.5 s faster');
+    shift.advance(9.5);
+    expect(title()).toMatch(/inspecting/i);
+    shift.advance(3);
+    expect(title()).toMatch(/measuring/i);
 });

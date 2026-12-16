@@ -278,9 +278,14 @@ export async function mountFloor(canvas, options) {
         }
         const pixels = inTransit ? min(software ? 162000 : 2560 * 1440, budget) : budget;
         // The CPU renderer has no multisample pass. A reduced-motion
-        // answer draws once, so resolve thin rims and strands with extra
+        // answer or entry draws once, so resolve thin rims and strands with extra
         // samples only while the camera and apparatus are both still.
-        const portrait = software && motion.matches && conversation && !moving && !state.active;
+        const portrait =
+            software &&
+            motion.matches &&
+            (conversation || (!state.station && !free)) &&
+            !moving &&
+            !state.active;
         const density = portrait
             ? min(1.65, Math.sqrt(1240000 / (w * h)))
             : min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));

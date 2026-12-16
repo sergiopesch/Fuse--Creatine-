@@ -179,9 +179,11 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
             float panel=abs(fract(reflected.x * 2.27 + reflected.z * .84 + .25)-.5);
             float trim=abs(fract(reflected.x * 3.28 - reflected.z * .52 + .47)-.5);
-            float gleam=(.66*exp(-panel*27.) + .39*exp(-trim*65.)) * (1.-smoothstep(.44,.85,abs(reflected.y)));
-            outgoingLight*=.43+.49*smoothstep(.08,.42,trim);
-            outgoingLight+=diffuseColor.rgb*vec3(1.,.82,.61)*gleam;
+            float vertical=1.-smoothstep(.44,.85,abs(reflected.y));
+            vec3 sideLight=mix(vec3(1.,.74,.5),vec3(.42,.66,1.),smoothstep(-.12,.27,reflected.x));
+            vec3 gleam=sideLight*.58*exp(-panel*27.)+vec3(1.,.9,.82)*.43*exp(-trim*65.);
+            outgoingLight*=.45+.47*smoothstep(.08,.42,trim);
+            outgoingLight+=diffuseColor.rgb*gleam*vertical;
             #include <opaque_fragment>
         `
         );
@@ -460,7 +462,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             width = length / count;
         box(0, 0.46, 0, length - 0.07, 0.9, depth - 0.16, black);
         box(0, 0.975, 0, length, 0.09, depth, bronze, 'brass');
-        box(0, 1.014, 0, length, 0.013, depth + 0.002, 0xa59181, 'steel');
+        box(0, 1.014, 0, length, 0.013, depth + 0.002, 0x8d8482, 'steel');
         for (const sign of [-1, 1]) {
             for (const y of [0.078, 0.901]) {
                 box(0, y, sign * (depth / 2 - 0.042), length - 0.09, 0.022, 0.027, red, 'lit');
@@ -469,7 +471,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
             }
             for (let i = 0; i < count; i++) {
                 const x = -length / 2 + (i + 0.5) * width;
-                const tint = i % 2 ? 0xae9b89 : 0xa48c7c;
+                const tint = i % 2 ? 0x756966 : 0x736765;
                 box(
                     x,
                     0.487,
@@ -737,7 +739,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     // with a soft halo on a separate, unlit cylindrical sleeve.
     const drum = (y, h, d, c, f = 'steel') => part('drum', 0, y + h / 2, 0, d, h, d, c, f);
     const ribbon = (y, h, d, c) => part('ribbon', 0, y, 0, d, h, d, c, 'glow');
-    const metal = 0xc4aca0;
+    const metal = 0xa69e99;
     drum(0, 0.089, 2.695, black);
     drum(0.025, 0.02, 2.699, red, 'lit');
     drum(0.089, 0.748, 2.747, metal);
@@ -1012,8 +1014,8 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     // The skyline faces west. Real directional shadows from the glazing,
     // instruments and benches extend away from the sunset.
     scene.background = new THREE.Color(0x30211c);
-    scene.add(new THREE.HemisphereLight(0xfff3e9, 0xcb927f, 0.612));
-    const sun = new THREE.DirectionalLight(0xffb673, 5.52);
+    scene.add(new THREE.HemisphereLight(0xe7eeff, 0xb88179, 0.645));
+    const sun = new THREE.DirectionalLight(0xffbd83, 4.42);
     sun.position.set(-8, 3, -2);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, {
@@ -1033,17 +1035,28 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
           : 1536;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     scene.add(sun);
-    const bounce = new THREE.DirectionalLight(0xe0edff, 0.481);
-    bounce.position.set(2.5, 1.5, 3.18);
+    const bounce = new THREE.DirectionalLight(0xadcfff, 0.675);
+    bounce.position.set(4.8, 2.35, 1.65);
     scene.add(bounce);
-    const pendant = new THREE.PointLight(0xffe2bc, 11.4, 5.24, 2);
+    const pendant = new THREE.PointLight(0xfff1df, 9.25, 5.24, 2);
     pendant.position.set(0, 2.94, 0.35);
-    const scannerLight = new THREE.PointLight(0xff872c, 0.44, 1.56, 2);
+    // Share one local light between the machines. Positions are in metres,
+    // just in front of the working tool so its silhouette catches the light.
+    const taskLights = {
+        grain: [3.71, 1.38, 2.59, 0.24],
+        blend: [2.21, 1.69, 2.5, 0.31],
+        press: [0.09, 1.56, 0.13, 0.085],
+        heat: [0, 1.55, -4.66, 0.36],
+        stir: [0.1, 1.45, 0.15, 0.089],
+        assay: [5.5, 1.49, -2.81, 0.24],
+    };
+    const scannerLight = new THREE.PointLight(0xffa761, 0, 1.56, 2);
+    scannerLight.userData.liveLight = true;
     scene.add(pendant, scannerLight);
     for (const [x, y, z, color, power, reach] of [
-        [-3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
-        [3.85, 2.336, -4.526, 0xffaa54, 6.01, 4.65],
-        [0, 2.33, -4.335, 0xff7259, 2.63, 3.02],
+        [-3.85, 2.336, -4.526, 0xffb475, 5.34, 4.65],
+        [3.85, 2.336, -4.526, 0xffb475, 5.34, 4.65],
+        [0, 2.33, -4.335, 0xff3e25, 2.1, 3.02],
     ]) {
         const light = new THREE.PointLight(color, power, reach);
         light.position.set(x, y, z);
@@ -1075,18 +1088,29 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         }
         breeze.value = time;
         indicator.update(time, renderer, cue);
-        // The chamber scanner sweeps a warm highlight onto the sample and
-        // brass rim. Keep the window direction fixed to its baked shadows.
-        const phase = time * 1.15;
-        const wave = Math.sin(phase);
-        scannerLight.position.set(
-            0.147 * wave,
-            sample.position.y + 0.034 * wave + 0.065,
-            0.163 * Math.cos(phase)
-        );
-        scannerLight.intensity = 0.067 + 0.014 * wave;
-        pendant.intensity = 11.4 + 0.44 * wave;
-        sun.intensity = 5.52 + 0.43 * Math.sin(0.55 * time);
+        if (cue?.pilot) {
+            // Follow the batch clock, even if the camera stays put. Each
+            // lamp fades to zero before the next machine takes over.
+            const { active, phase } = cue.pilot;
+            const lamp = taskLights[active];
+            scannerLight.intensity = 0;
+            if (lamp) {
+                scannerLight.position.fromArray(lamp);
+                scannerLight.intensity =
+                    lamp[3] * THREE.MathUtils.smoothstep(Math.min(phase, 1 - phase), 0, 0.1);
+            }
+        } else {
+            // The close-up timeline has its own scanning head.
+            const phase = time * 1.15;
+            const wave = Math.sin(phase);
+            scannerLight.position.set(
+                0.147 * wave,
+                sample.position.y + 0.034 * wave + 0.065,
+                0.163 * Math.cos(phase)
+            );
+            scannerLight.intensity = 0.067 + 0.014 * wave;
+        }
+        sun.intensity = 4.42 + 0.22 * Math.sin(0.19 * time);
         if (groups.entry)
             groups.entry.visible =
                 camera.position.z < 5.735 &&

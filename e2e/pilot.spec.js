@@ -127,9 +127,14 @@ test.describe('touch navigation', () => {
         await page.goto('/research-lab');
         const main = page.locator('#world-main');
         await expect(main).toHaveAttribute('data-view', 'room', { timeout: 35000 });
-        await page.locator('#p-delegate').tap();
+        await expect(page.locator('.p-pin:visible')).toHaveCount(0);
+        await expect(page.locator('#p-title')).toHaveText('Six seconds.');
+        await page.getByRole('button', { name: 'Follow batch', exact: true }).tap();
         await page.clock.fastForward(1000);
         await expect(main).toHaveAttribute('data-job', 'grain');
+        await expect(page.locator('#p-live')).toBeVisible();
+        await expect(page.locator('#p-live')).toHaveText(/g$/);
+        await expect(page.locator('#p-description')).toBeHidden();
         await expect(page.locator('#p-macro')).toBeHidden();
         await expect(page.locator('#p-line')).toBeHidden();
         await expect(page.locator('#p-slider')).toBeHidden();
@@ -142,6 +147,19 @@ test.describe('touch navigation', () => {
         await expect(page.locator('#p-macro')).toBeVisible();
         await page.locator('#p-zoom').tap();
         await expect(page.locator('#p-macro')).toBeHidden();
+        if (landscape) {
+            // A wider screen should still offer just the working surface
+            // and its reading until the visitor requests the cross-section.
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await expect(page.locator('#p-live')).toBeHidden();
+            await expect(page.locator('#p-sensor')).toBeVisible();
+            await expect(page.locator('#p-macro')).toBeHidden();
+            await page.locator('#p-zoom').click();
+            await page.clock.fastForward(200);
+            await expect(page.locator('#p-macro')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#p-macro')).toBeHidden();
+        }
         await page.getByRole('button', { name: 'Lab book', exact: true }).tap();
         await expect(page.locator('#p-log')).toBeVisible();
     });
@@ -257,7 +275,11 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await page.clock.fastForward(4000);
     await expect(page.locator('#p-line')).toContainText('past the time limit');
     await expect(note).toContainText(/split.*15 s/);
-    await page.clock.fastForward(20000);
+    await page.clock.fastForward(10000);
+    await expect(stage).toHaveAttribute('data-job', 'assay');
+    await expect(page.locator('#p-sensor')).toContainText('Limit 50 mg');
+    await expect(page.locator('#p-reading')).toBeHidden();
+    await page.clock.fastForward(10000);
     await expect(stage).toHaveAttribute('data-station', 'assay');
     await expect(page.locator('#p-reading')).toContainText('56 mg');
     await page.getByRole('button', { name: 'Try 45 MPa' }).click();

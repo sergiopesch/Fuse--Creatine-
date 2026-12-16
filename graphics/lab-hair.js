@@ -163,13 +163,16 @@ export function lightHair(node) {
                 float lock = (vColor.b - .477)*1.91;
                 // Fade fine fibres before they can flicker on a phone.
                 float footprint = fwidth(lock);
-                float fibre = (1. - smoothstep(.025,.065,footprint))*
+                float fibre = (1. - smoothstep(.017,.048,footprint))*
                     (.56*sin(81.*lock)+.44*sin(122.*lock+.8));
                 // A broader lock is still resolved when fine strands are
                 // too narrow to sample. Neither band survives minification.
-                float bundle = (1. - smoothstep(.075,.20,footprint))*sin(18.85*lock+.44);
+                float bundle = (1. - smoothstep(.054,.162,footprint))*sin(18.85*lock+.44);
                 // Directional strands thin out into short, diffuse roots.
-                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.82+.13*fibre+.045*bundle));
+                // Split the scalp transition along the comb before tinting it.
+                float roots = stubble*(1.-stubble);
+                stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
+                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.83+.083*fibre));
                 diffuseColor.rgb *= 1. + (.36*fibre+.17*bundle)*(1. - .85*stubble);`
                 )
                 .replace(
@@ -203,10 +206,15 @@ export function lightHair(node) {
                         * vec3(6.8,9.31,3.68);
                     vec3 lobes = exp2(-.72135*angles*angles);
                     vec3 pigment = sqrt(diffuseColor.rgb);
-                    vec3 reflected = vec3(.050*lobes.x)*(.28+.72*front);
+                    vec3 reflected = vec3(.062*lobes.x)*(.28+.72*front);
                     vec3 through = pigment*.31*lobes.y*pow2(1.-front);
-                    vec3 inner = pigment*.107*lobes.z*(.26+.74*front);
+                    vec3 inner = pigment*.138*lobes.z*(.26+.74*front);
                     float sheen = span.x*saturate(.44 + .63*dot(normal,key))*(1. - .88*stubble);
+                    // Give grazing cards the same dark body as the lock beneath
+                    // them. Reduce the isotropic film before adding the
+                    // broad internal lobe, especially on dark curls.
+                    outgoingLight -= (1.-stubble)*.48*
+                        (reflectedLight.directSpecular+reflectedLight.indirectSpecular);
                     vec3 beam = directionalLights[0].color;
                     outgoingLight += sheen * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
                         * (reflected+through+inner);

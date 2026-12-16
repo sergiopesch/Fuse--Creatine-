@@ -9,7 +9,7 @@ const destinations = {
     // Eye xyz, subject xyz and vertical gates for desktop, a reference
     // phone held upright (390 × 844), and a phone held sideways. Keep the
     // working hand and face on opposite sides of the same sightline.
-    home: [-3.28, 2.01, 4.63, 0.29, 1.24, -0.04, 62, 74, 53],
+    home: [-0.95, 1.5, -1.84, -1.62, 1.31, -0.29, 42, 58, 43],
     grain: [3.05, 1.58, 0.16, 3.94, 1.412, 2.08, 31, 67, 37],
     blend: [1.79, 1.56, 0.89, 2.67, 1.38, 2.56, 37, 84, 44],
     press: [0.55, 1.58, 1.92, 0, 1.44, 0, 9, 13, 9],
@@ -130,10 +130,34 @@ function path(start, end, clear) {
     return null;
 }
 
-function frame(id, speaking = false) {
+// A single motivated move at each dry bench. Time is the machine's
+// phase, so pausing the batch holds the shot and late arrivals see the
+// same action. The eye positions stay on the same side of the bench.
+// The scale fills, powder reaches the rotating cell, Theo closes the
+// switch, then Ava draws the shot. The wet end has its own tracking rig.
+const details = {
+    grain: {
+        phase: [0.24, 0.57, 0.71, 0.99],
+        view: [3.05, 1.47, 0.16, 3.75, 1.215, 2.87, 12, 21, 13],
+    },
+    blend: {
+        phase: [0.31, 0.62, 0.78, 1],
+        view: [1.79, 1.54, 0.89, 2.23, 1.469, 2.716, 14, 23, 15],
+    },
+    press: {
+        phase: [0, 0.21, 0.3, 0.56],
+        view: [0.55, 1.59, 1.92, -1.42, 1.4, 0.62, 35, 61, 40],
+    },
+    heat: {
+        phase: [0.21, 0.56, 0.75, 1],
+        view: [2.99, 1.49, -3.71, 0, 1.35, -4.89, 13, 21, 16],
+    },
+};
+
+function frame(id, speaking = false, detail) {
     const [x, y, z, tx, ty, tz, fov, tall = fov + 10, short = fov + 2] = speaking
         ? conversations[id]
-        : destinations[id ?? 'home'];
+        : (detail ?? destinations[id ?? 'home']);
     const range = hypot(x - tx, z - tz);
     return {
         x,
@@ -155,7 +179,9 @@ function frame(id, speaking = false) {
 export function navigatorFor(team, footstep, samplePosition) {
     let pose = frame(null),
         openingTurn = 0,
+        openingTilt = 0,
         ride;
+    let shot;
     const drop = frame('stir');
     const surface = frame('stir');
     const reach = hypot(surface.x, surface.z);
@@ -188,6 +214,14 @@ export function navigatorFor(team, footstep, samplePosition) {
     }
     function go(id, instant, speaking = false, { followVial = false } = {}) {
         const end = frame(id, speaking);
+        const detail = !speaking && details[id];
+        shot = detail && {
+            id,
+            phase: detail.phase,
+            last: 0,
+            wide: { ...end },
+            close: frame(id, false, detail.view),
+        };
         atGlass = id === 'stir' && !speaking;
         atScanner = id === 'assay' && !speaking;
         escort = 0;
@@ -226,18 +260,41 @@ export function navigatorFor(team, footstep, samplePosition) {
     }
     function steer(yaw, pitch) {
         ride = null;
+        shot = null;
         escort = 0;
         // Adopt the framed bearing on the first swipe, so taking the wheel
         // never pans the scene away from the subject the visitor chose.
         // Instant navigation and a movement key can share a paint.
         // Use this pose's framing weight even if the last paint was home.
         pose.yaw += yaw + openingTurn * pose.home;
+        pose.pitch += openingTilt * pose.home;
         pose.home = 0;
         openingTurn = 0;
         pose.pitch = clamp(pose.pitch + pitch, -1.1, 1.21);
     }
+    function followWork(state, reduced) {
+        const [enter, hold, leave, exit] = shot.phase;
+        const live = !reduced && state?.active === shot.id && state.station === shot.id;
+        const phase = live ? (state.phase ?? 0) : 0;
+        const t = ramp(phase, enter, hold) * (1 - ramp(phase, leave, exit));
+        if (shot.last === t) return;
+        shot.last = t;
+        const { wide, close } = shot;
+        const target = ride ? ride.end : pose;
+        // Lead the zoom with the pan. At the press, reverse that order:
+        // open the lens before looking across the island at Theo.
+        const opening = shot.id === 'press';
+        const pan = opening ? t * t : t * (2 - t);
+        const zoom = opening ? t + 0.44 * t * (1 - t) : t;
+        target.yaw = wide.yaw + delta(wide.yaw, close.yaw) * pan;
+        for (const key of ['y', 'pitch', 'focus']) target[key] = lerp(wide[key], close[key], pan);
+        target.offset = opening ? 1 - pan * 0.5 : 1;
+        for (const key of ['fov', 'tall', 'short'])
+            target[key] = wide[key] * (close[key] / wide[key]) ** zoom;
+    }
     function move(dt, side, forward, turn, free, reduced, inspection = 0, state) {
         const wet = state?.wet || 0;
+        if (shot && !free) followWork(state, reduced);
         if (ride) {
             const r = ride;
             r.time += dt;
@@ -363,9 +420,15 @@ export function navigatorFor(team, footstep, samplePosition) {
         const gate = 390 / 844 / clamp(aspect, 0.39, 0.68);
         const tall = min(84, Math.atan(Math.tan(p.tall * radians) * gate) / radians);
         camera.fov = lerp(p.fov, max(p.fov, tall), portrait) + sideways * (p.short - p.fov);
-        // Reframe toward the wordmark and the pair at the island on entry.
-        openingTurn = 0.23 * portrait;
-        camera.rotation.set(-p.pitch, p.yaw + openingTurn * p.home, 0, 'YXZ');
+        // Hold Mira and her tablet in frame as the opening narrows.
+        openingTurn = -0.205 * portrait;
+        openingTilt = 0.064 * portrait;
+        camera.rotation.set(
+            -p.pitch - openingTilt * p.home,
+            p.yaw + openingTurn * p.home,
+            0,
+            'YXZ'
+        );
         const x = 0.11 * (1 - portrait - sideways) * p.offset;
         const y =
             (0.05 - 0.025 * sideways + portrait * (0.07 * p.drop + 0.01 * p.portrait)) * p.offset;

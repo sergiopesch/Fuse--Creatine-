@@ -54,6 +54,22 @@ export function concrete(painted, random) {
                 }
             }
         }
+        // Cast-in panels meet in shallow reveals. Bake the recesses into
+        // the existing aggregate map instead of adding seams to the mesh.
+        for (const [dx, dy] of [
+            [w, 0],
+            [0, h],
+        ]) {
+            const edge = ctx.createLinearGradient(0, 0, dx, dy);
+            edge.addColorStop(0, '#24172777');
+            edge.addColorStop(0.008, '#24172728');
+            edge.addColorStop(0.042, '#24172700');
+            edge.addColorStop(0.958, '#24172700');
+            edge.addColorStop(0.992, '#24172728');
+            edge.addColorStop(1, '#24172777');
+            ctx.fillStyle = edge;
+            ctx.fillRect(0, 0, w, h);
+        }
         ctx.fillStyle = '#231913cc';
         ctx.fillRect(0, 0, w, 2);
     });

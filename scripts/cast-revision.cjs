@@ -26,9 +26,19 @@ function castRevision() {
             'graphics/lab-portrait.js',
             'graphics/lab-complexion.js',
             'graphics/lab-hair.js',
+            'graphics/lab-performance.js',
+            'graphics/lab-motion.js',
         ]),
         headshots: digest([...crew, 'pipette'].map(id => 'assets/lab/headshots/' + id + '.webp')),
         room: digest([
+            // A change to the opening pose or light can otherwise leave
+            // the homepage and Data Saver at a different bench or hour.
+            'graphics/pilot-nav.js',
+            'graphics/pilot-crew.js',
+            'graphics/lab-room.js',
+            'graphics/lab-architecture.js',
+            'graphics/lab-atmosphere.js',
+            'graphics/lab-lighting.js',
             'assets/lab/studio.webp',
             'assets/lab/studio.avif',
             ...views.flatMap(id =>

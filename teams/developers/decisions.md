@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-16 | Follow the sample from the mixing bench
+
+Open beside Dr Mira with one question about the simulated six-second limit. Give the visitor a guided run and a manual route. The first four camera moves sample the mechanism clock. Manual steering takes over the current bearing, including the opening phone tilt. A reduced-motion visit stays at each fixed station. Show walking markers only when the visitor is on foot. The station rail remains available to everyone.
+
+Keep a live reading in the guided room and draw the second instrument camera only on demand. Keep the animated instrument in station view because the room there is a still. During a repeat, compare break-up times only after the new split. Report the clump reading separately after the optical sweep. See [render checks](../../docs/lab-rendering.md#profile-the-pilot-floor).
+
 ## 2026-12-16 | Render every lab view from one cast
 
 The live lab already served the current model, while the Lab Book and captions used source portraits and the bench used an older cast. Render the headshots, station stills, homepage fallback and bench together from the current packed team. Verify their revision in CI. Keep the original portraits as the GLB texture inputs. In station view the same condition that selects the speaker image clears the blur and moves the instrument out of the way. The [capture notes](../../docs/lab-rendering.md#regenerate-the-station-views) cover the rebuild and checks.

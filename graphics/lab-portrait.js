@@ -63,13 +63,17 @@ function fitEyes(node) {
     const ox = packed ? node.position.x : 0;
     const oy = packed ? node.position.y : 0;
     // Match the inward correction in team.py to the painted iris.
-    const pupil = node.material.name.startsWith('ava ') ? 0.0368 : 0.038;
+    // Mira is seen at arm’s length on entry. Match the larger visible
+    // disc in her portrait and keep both pupils over the painted centres.
+    const mira = node.material.name.startsWith('mira ');
+    const pupil = mira ? 0.03732 : node.material.name.startsWith('ava ') ? 0.0368 : 0.038;
+    const radius = mira ? 0.00738 : 0.0068;
     const socket = new Float32Array(position.count * 4);
     for (let i = 0; i < position.count; ++i) {
         // The GazeX deltas identify the corneas, excluding lids and glasses.
         const x = position.getX(i) * scale + ox;
-        socket[4 * i] = (Math.abs(x) - pupil) / 0.0068;
-        socket[4 * i + 1] = (position.getY(i) * scale + oy - 0.122) / 0.0065;
+        socket[4 * i] = (Math.abs(x) - pupil) / radius;
+        socket[4 * i + 1] = (position.getY(i) * scale + oy - 0.122) / (mira ? 0.00706 : 0.0065);
         socket[4 * i + 2] = gaze.getX(i) ? Math.sign(x) : 0;
         socket[4 * i + 3] = lids[i];
     }

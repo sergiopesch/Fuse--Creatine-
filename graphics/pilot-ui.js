@@ -139,9 +139,10 @@ export function setup() {
     <div id="p-reading" hidden></div>
     <div class="p-actions">
       <button id="p-primary"><span></span>${icon('arrow')}</button>
-      <button id="p-delegate"></button>
+      <button id="p-delegate"><span></span>${icon('arrow')}</button>
     </div>
  </div>
+ <div id="p-live"></div>
  <div id="p-speech" role="status" hidden>
     <img alt="" id="p-face"><div><b id="p-speaker"></b><span id="p-line"></span></div>
  </div>
@@ -149,10 +150,10 @@ export function setup() {
  <div id="p-stick" aria-hidden="true"><i></i></div>
  <button id="p-return" hidden>${icon('home')} Lab floor</button>
  <div id="p-floor-nav">
-    <nav aria-label="Workstations">${stations.map(s => `<button data-stop="${s.id}" aria-label="${s.name}"><i>${icon(s.id)}</i><span>${s.name}</span></button>`).join('')}</nav>
+    <nav aria-label="Workstations">${stations.map(s => `<button data-stop="${s.id}" aria-label="${s.name}"><i>${icon(s.id)}</i><small aria-hidden="true" data-step="${num(s.index + 1)}"></small><span>${s.id === 'grain' ? 'Raw<span> ingredients</span>' : s.name}</span></button>`).join('')}</nav>
  </div>
  <div class="p-job" id="p-job" hidden>
-   <button id="p-track"><span></span><b></b><i></i><small id="p-follow" hidden></small></button>
+   <button id="p-track"><span></span><b></b><small id="p-follow" hidden></small></button>
  </div>
  <div id="p-notice" role="status" class="p-read"></div>
  <dialog id="p-log" aria-labelledby="p-log-title">

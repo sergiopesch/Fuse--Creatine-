@@ -1,6 +1,8 @@
 """Fit the neutral head in millimetres before building lips, teeth and morphs.
 
 Adapted from Humanoit src/head/cheek-volume.js and src/head/jaw.js
+with the section bands from src/survey/neck.js and the lateral neck
+taper from src/head/anatomy.js
 (MIT, Avetis Zakharyan and Humanoit contributors, see
 assets/vendor/humanoit-LICENSE.txt). FUSE landmarks have a different origin,
 scale and axis order. These are artistic offsets to the six original scans.
@@ -23,6 +25,32 @@ STEP, COLS, ROWS = 2.5, 41, 33
 def ease(x):
     t = min(1, max(0, x))
     return t*t*(3-2*t)
+
+
+def band(y, centre, radius):
+    """Cubic section influence with continuous slope at both boundaries."""
+    t = abs(y-centre)/radius
+    if t>=2:
+        return 0
+    return (1-1.5*t*t+.75*t*t*t) if t<1 else .25*(2-t)**3
+
+
+# Upper nape inset, lower neck ease and trapezius lift, in millimetres.
+NECK = {'mira': (4,1,4), 'ava': (6,0,5), 'nina': (6,1,4),
+        'theo': (9,3,8), 'max': (8,1,6), 'jules': (7,2,7)}
+
+
+def fit_neck(name,v):
+    """Keep the nape underneath the turning skull, clear of the ear roots."""
+    upper,lower,_ = NECK[name]
+    x,y,z = abs(v.x)*1000, v.y*1000, v.z*1000
+    rear = ease((y+30)/52)
+    side = ease((x-12)/30)*ease((87-x)/20)*ease((y+43)/24)*ease((60-y)/40)
+    # The throat meets the jaw below the occiput. Tighten the upper
+    # sides independently from the throat and leave the collar pinned.
+    v.x *= 1+side*(.04*band(z,1502,20)-.052*band(z,1571,35))
+    v.y -= .001*rear*(upper*band(z,1578,42)+3*band(z,1543,32)-lower*band(z,1505,23))
+    v.y -= .002*band(z,1575,39)
 
 
 def window(x, lo, hi, width):

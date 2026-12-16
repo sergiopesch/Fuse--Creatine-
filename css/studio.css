@@ -932,7 +932,7 @@ footer .legal {
         padding-bottom: 12svh;
     }
     .lab-entry::before {
-        background: linear-gradient(transparent 14%, #0c0502f2 76%);
+        background: linear-gradient(transparent 36%, #0c0502f2 79%);
     }
     .lab-entry .lead {
         margin-inline: auto;
