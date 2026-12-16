@@ -2,12 +2,13 @@
 
 The regularised displacement field is adapted from Anyone3D, scripts/fit.py
 (Copyright 2026 CharlieDreemur, MIT, see assets/vendor/anyone3d-LICENSE.txt).
-The stand, turned facings and section interpolation adapt Humanoit,
-src/clothing/jacket-collar.js and jacket-body.js (MIT, copyright 2026
+The stand, turned facings, section interpolation and sleeve tucks adapt Humanoit,
+src/clothing/jacket-collar.js, jacket-body.js and jacket-sleeves.js (MIT, copyright 2026
 Avetis Zakharyan and Humanoit contributors, see assets/vendor/humanoit-LICENSE.txt).
 The controls here describe the pattern cut, not measurements of real people.
 """
 
+from math import cos, exp, pi, sin
 import numpy as np
 
 # Shoulder drop, upper back, front ease, waist, seat, hem length (millimetres).
@@ -31,6 +32,54 @@ COLLARS = {
     'nina':  (30, 71, 26, 1410, 49, 42),
     'jules': (36, 67, 21, 1399, 43, 28),
 }
+
+
+def embroidery():
+    """Low-poly stitch paths from the die profiles in block.py, in em.
+
+    Each station spans the two sides of the thread. Short independent
+    strips allow the folds underneath to carry each stroke and counter.
+    """
+    def arc(x,y,a,b):
+        steps = abs(b-a)//30
+        for i in range(steps+1):
+            t = (a+(b-a)*i/steps)*pi/180
+            radii = (.12,.29) if b>a else (.29,.12)
+            yield [(x+r*cos(t), y+r*sin(t)) for r in radii]
+
+    # F and E
+    for x in (0,3.4):
+        yield [[(x,y),(x+.17,y)] for y in (0,.5,1)]
+        for y in ([.415,.83] if x==0 else [0,.415,.83]):
+            yield [[(u,y+.17),(u,y)] for u in (x+.17,x+1)]
+    # U and S
+    yield [[(1.30,1),(1.13,1)], *arc(1.42,.29,180,270),
+           *arc(1.84,.29,270,360), [(1.96,1),(2.13,1)]]
+    yield [[(3.26,.83),(3.26,1)], *arc(2.56,.71,90,270),
+           *arc(2.98,.29,90,-90), [(2.28,0),(2.28,.17)]]
+
+
+def sleeve_tucks(height, lateral, front):
+    """Measure the folds along a hanging arm. Distances are in metres.
+
+    Adapt the oppositely pitched tucks from Humanoit's T-pose to our
+    lowered bind pose. Both folds gather on the inside of the elbow and
+    relax over the point of the ulna. Keep the socket at the wrist fixed.
+    """
+    def tuck(d, width):
+        t = d/width
+        return exp(-t*t) - .52*exp(-((t+1.23)/.63)**2)
+
+    e, l = 1.120-height, 1.428-height
+    inside = min(1, max(0, (front+.48)/1.38))
+    inside = inside*inside*(3-2*inside)
+    bend = (.008*tuck(e+.021-.014*lateral-.006*front,.013)
+          + .007*tuck(e-.014+.012*lateral-.004*front,.011)
+          + .005*tuck(e+.059-.032*lateral,.018))
+    drape = (.005*tuck(l-.126+.046*lateral+.02*front,.019)
+           + .004*tuck(l-.082+.031*lateral,.021)*front
+           + .0043*tuck(.916-height+.021*lateral+.006*front,.013)*inside)
+    return bend*(.23+.77*inside)+drape
 
 
 def collar_stand(width, height):

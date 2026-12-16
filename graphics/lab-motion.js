@@ -753,7 +753,10 @@ export function createScientist(model, room, id, index) {
                     clamp(pitch * (direct ? 1 : 0.78), -0.36, 0.52) + nod + 0.015 * breath,
                     weight
                 );
-                neck.y = lerp(neck.y, clamp(0.92 * yaw, -0.84, 0.84), weight);
+                // Share a reach between head and eyes at the bench. For
+                // a direct answer, centre the face on the camera so the
+                // eyes do not hold a sideways correction for the line.
+                neck.y = lerp(neck.y, clamp(direct ? yaw : 0.92 * yaw, -0.84, 0.84), weight);
             }
             // Let the shoulders catch up under the head during a pivot.
             const bodyDelta = angleDelta(model.rotation.y + spine.rotation.y, previousBody);

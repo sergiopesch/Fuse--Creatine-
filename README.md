@@ -47,9 +47,9 @@ See [directing the lab](docs/lab-direction.md) for voice and animation reference
 
 ### Regenerating the models
 
-The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. Run `npm run images` after editing artwork listed in [the image script](scripts/images.js). The separate bench images in `assets/lab/bench/` ship as checked in.
+The site uses the included Blender models and locally encoded artwork. The graphics build automatically generates compressed `.bin` files beside the original GLBs. Run `npm run images` after editing artwork listed in [the image script](scripts/images.js). The runtime uses the checked-in images in `assets/lab/bench/`.
 
-To refresh the station backgrounds after a room change, run `npm run graphics` and then `node scripts/pilot-stills.cjs` with Playwright Chromium installed. See [the capture notes](docs/lab-rendering.md).
+After changing the team or room, run `npm run lab:cast` with Playwright Chromium installed. This updates the Lab Book photos, station views, poster, legacy bench and their revision together. See [the capture notes](docs/lab-rendering.md).
 
 Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands from the repository root to regenerate the product and team, then rebuild the site.
 
@@ -57,6 +57,7 @@ Only asset authors need Blender 4.3+ with its glTF exporter. Run these commands 
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/block.py
 blender -b -t 3 --factory-startup --python-exit-code 1 -P graphics/blender/team.py
 blender -b -t 4 --factory-startup --python-exit-code 1 -P graphics/blender/bench.py
+npm run lab:cast
 npm run build
 ```
 

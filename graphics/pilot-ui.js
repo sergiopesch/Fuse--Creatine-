@@ -75,7 +75,7 @@ const paths = {
 export const icon = id =>
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[id] + '"/></svg>';
 export const num = n => String(n).padStart(2, '0');
-export const portrait = id => '/assets/lab/portraits/' + id + '.webp';
+export const portrait = id => '/assets/lab/headshots/' + id + '.webp';
 export const who = {
     jules: ['Jules', 'Process engineer'],
     nina: ['Dr Nina', 'Formulation scientist'],

@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-16 | Render every lab view from one cast
+
+The live lab already served the current model, while the Lab Book and captions used source portraits and the bench used an older cast. Render the headshots, station stills, homepage fallback and bench together from the current packed team. Verify their revision in CI. Keep the original portraits as the GLB texture inputs. The [capture notes](../../docs/lab-rendering.md#regenerate-the-station-views) cover the rebuild and checks.
+
+The new Humanoit pass fits lids, brows, lips, glasses, hair and coats per operator. Direct responses turn toward the camera. The packed cast and product total 425,072 bytes against a 430,000-byte limit. Reserve extra software-renderer samples for static replies under reduced motion. Movement and active instruments keep their existing budgets.
+
 ## 2026-12-16 | Fit Humanoit techniques to the existing cast
 
 Preserve the same six fictional people across the lab book, captions, 3D room and illustrated fallback. Adapt [Humanoit’s MIT code](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) in Blender for cheek support, jaw fit, eye sockets, hair guides and collars. Keep iris reflections, skin detail and timing in Three.js so they respond to camera angle and conversation. The cast shares one small skin tile and uses the existing portrait requests. The packed team fell from 396,853 to 389,065 bytes. The camera and lab clock still work during loading.

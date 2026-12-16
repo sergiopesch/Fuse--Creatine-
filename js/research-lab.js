@@ -26,7 +26,7 @@
     let priorView = 'home';
 
     function portraitPath(id) {
-        return '/assets/lab/portraits/' + safeToken(id, 'mira') + '.webp';
+        return '/assets/lab/headshots/' + safeToken(id, 'mira') + '.webp';
     }
 
     function labCharacterMarkup(agent) {

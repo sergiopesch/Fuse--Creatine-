@@ -100,6 +100,45 @@ test('eye contact has small shifts while work targets and still frames stay lock
     expect(watch(1.1, true)).toBeCloseTo(0);
 });
 
+test('direct replies stay on the single camera lens through each change of fixation', () => {
+    for (const id of crew) {
+        const { face, expression } = performer(id);
+        const target = expression.eyePosition(new Vector3());
+        target.z += 1.25;
+        const floor = { dt: 1 / 30, line: 0.48 };
+        let extent = 0;
+        for (let i = 0; i < 180; ++i) {
+            expression.speak(i * floor.dt, 1, 0, 0, 0, 0, 0, 0, 1, 0, floor);
+            expression.attend(target, 1, true);
+            expression.settle(floor);
+            // Project the horizontal gaze angle onto the lens plane.
+            extent = Math.max(extent, Math.abs(Math.tan(face[2] * 0.37) * 1.25));
+        }
+        expect(extent).toBeGreaterThan(0.001);
+        expect(extent).toBeLessThan(0.011);
+    }
+});
+
+test('a direct reply opens with the brows and finishes with a smile that reaches the eyes', () => {
+    const { expression, face } = performer('ava');
+    const floor = { dt: 1 / 30 };
+    function reply(line, reaction = 0, blink = 0) {
+        floor.line = line;
+        expression.speak(0, 1, 0, 0, blink, 0, 0, 0, 1, reaction, floor);
+        return face.slice();
+    }
+    const start = reply(0.15);
+    const middle = reply(0.46);
+    const end = reply(0.8);
+    expect(start[1]).toBeGreaterThan(middle[1]);
+    expect(end[4]).toBeGreaterThan(middle[4]);
+    expect(end[6]).toBeGreaterThan(middle[6]);
+    expect(reply(0.8, -1)[6]).toBe(0);
+    expect(reply(0.8, 0, 1)[6]).toBe(1);
+    floor.snap = true;
+    expect(reply(0.8)[6]).toBe(0);
+});
+
 test.each(crew)('%s responds to voiced emphasis and retains the recorded lip shapes', id => {
     const { face, expression } = performer(id);
     const floor = { dt: 1 / 30, line: 0.4, lips: 0 };

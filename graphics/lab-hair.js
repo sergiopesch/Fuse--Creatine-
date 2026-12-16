@@ -168,8 +168,9 @@ export function lightHair(node) {
                 // A broader lock is still resolved when fine strands are
                 // too narrow to sample. Neither band survives minification.
                 float bundle = (1. - smoothstep(.075,.20,footprint))*sin(18.85*lock+.44);
-                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.72+.17*fibre+.095*bundle));
-                diffuseColor.rgb *= 1. + .34*fibre + .18*bundle;`
+                // Directional strands thin out into short, diffuse roots.
+                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.82+.13*fibre+.045*bundle));
+                diffuseColor.rgb *= 1. + (.36*fibre+.17*bundle)*(1. - .85*stubble);`
                 )
                 .replace(
                     '#include <normal_fragment_begin>',
@@ -182,22 +183,33 @@ export function lightHair(node) {
                 )
                 .replace(
                     '#include <opaque_fragment>',
-                    `// Two Kajiya–Kay highlights. The broad tinted reflection
-                // sits under the fine glints of the surface cuticle.
+                    `// Humanoit strand-detail.js (MIT). Resolve surface,
+                // transmitted and internal light along the comb tangent.
+                // Reuse the portrait and room lighting instead of a
+                // separate volume or a second pass for fine strands.
                 #if NUM_DIR_LIGHTS > 0
                     vec3 viewer = normalize(vViewPosition);
                     vec3 key = directionalLights[0].direction;
-                    vec3 halfRay = normalize(key + viewer);
                     vec3 strand = vComb * inversesqrt(max(1.e-10,dot(vComb,vComb)));
-                    float axisCos = dot(halfRay,strand);
-                    float axisSin2 = saturate(1. - axisCos*axisCos);
-                    float lobe = pow(axisSin2,7.);
-                    float glint = lobe*lobe*lobe;
-                    float sheen = saturate(.39 + .72*dot(normal,key))*(1. - .88*stubble);
-                    vec3 tint = sqrt(diffuseColor.rgb);
+                    vec2 slopes = vec2(dot(strand,key), dot(strand,viewer));
+                    vec2 span = sqrt(max(vec2(0.),1. - slopes*slopes));
+                    float axial = slopes.x*slopes.y;
+                    float width = span.x*span.y;
+                    float phi = (dot(key,viewer)-axial)/max(.065,width);
+                    float front = saturate(.5 + .5*phi);
+                    float halfSlope = (slopes.x+slopes.y) *
+                        inversesqrt(max(.08,2.*(1.+axial+width)));
+                    vec3 angles = (halfSlope + vec3(.078,-.039,-.117))
+                        * vec3(6.8,9.31,3.68);
+                    vec3 lobes = exp2(-.72135*angles*angles);
+                    vec3 pigment = sqrt(diffuseColor.rgb);
+                    vec3 reflected = vec3(.050*lobes.x)*(.28+.72*front);
+                    vec3 through = pigment*.31*lobes.y*pow2(1.-front);
+                    vec3 inner = pigment*.107*lobes.z*(.26+.74*front);
+                    float sheen = span.x*saturate(.44 + .63*dot(normal,key))*(1. - .88*stubble);
                     vec3 beam = directionalLights[0].color;
                     outgoingLight += sheen * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
-                        * (.093*tint*lobe + .033*glint);
+                        * (reflected+through+inner);
                 #endif
                 #include <opaque_fragment>`
                 );

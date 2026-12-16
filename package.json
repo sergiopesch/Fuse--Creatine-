@@ -24,6 +24,7 @@
     "test:cli": "npm run fuse:build && node --test cli/test/*.cjs",
     "test:browser": "playwright test",
     "graphics": "node scripts/graphics.js",
+    "lab:cast": "npm run graphics && node scripts/cast-portraits.cjs && node scripts/pilot-stills.cjs && node scripts/bench-cast.cjs && node scripts/cast-revision.cjs",
     "images": "node scripts/images.js"
   },
   "repository": {

@@ -45,8 +45,13 @@ const {
 );
 const file = readFileSync('assets/lab/team.glb');
 
-// Each operator's visible face must be driven by the actor controller,
-// using the same six images as the notebook and caption portraits.
+test('cast and published views belong to the same render (refresh with npm run lab:cast)', () => {
+    const castRevision = require('../scripts/cast-revision.cjs');
+    expect(castRevision()).toEqual(require('../graphics/cast-revision.json'));
+});
+
+// Each operator uses the original portrait as a surface texture.
+// The notebook and speaker images are rendered from these faces.
 test('the Blender export keeps every portrait and expression channel attached', () => {
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
     for (const { owner } of stations) {
@@ -96,6 +101,42 @@ async function cast(packed) {
     lightCrew(scene);
     return scene;
 }
+
+test.each(['glb', 'bin'])(
+    'Max and Nina have two raised rims clear of the pupils in the .%s crew',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        for (const id of ['max', 'nina']) {
+            const head = scene.getObjectByName(id + '_head');
+            const point = new Vector3();
+            const rims = [[], []];
+            // Measure in head space so the mesh compression transform and
+            // each operator's height and pose cannot affect the fit.
+            for (const part of head.getObjectsByProperty('isMesh', true)) {
+                if (part.material.name !== 'Skin and hair') continue;
+                const { position } = part.geometry.attributes;
+                for (let i = 0; i < position.count; i++) {
+                    point.fromBufferAttribute(position, i);
+                    head.worldToLocal(part.localToWorld(point)).multiplyScalar(1000);
+                    if (point.z > 99 && Math.abs(point.y - 122) < 35) {
+                        rims[Number(point.x > 0)].push(point.clone());
+                    }
+                }
+            }
+            for (const rim of rims) {
+                // Include the entire lens, leaving at least 12 mm of
+                // radial clearance around each iris for gaze and blinking.
+                const dy = rim.map(p => p.y - 122);
+                const dx = rim.map(p => Math.abs(p.x) - 38);
+                expect(Math.min(...dy)).toBeLessThan(-18);
+                expect(Math.max(...dy)).toBeGreaterThan(13);
+                expect(Math.min(...dx)).toBeLessThan(-20);
+                expect(Math.max(...dx)).toBeGreaterThan(20);
+                expect(Math.min(...dx.map((x, i) => Math.hypot(x, dy[i])))).toBeGreaterThan(12);
+            }
+        }
+    }
+);
 
 function performer(id) {
     const head = new Group();

@@ -239,6 +239,10 @@ test('the team and map work while the 3D module is still loading', async ({ page
     });
     await page.goto(roomURL, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#sceneStatus')).toBeVisible();
+    await expect(page.locator('#agentRoster [data-agent="ava"] img')).toHaveAttribute(
+        'src',
+        /headshots\/ava\.webp$/
+    );
     await page.locator('#follow').click();
     await expect(page.locator('#agentFocus')).toBeVisible();
     await page.getByRole('button', { name: 'Open 2D map' }).click();

@@ -195,12 +195,29 @@ test('researcher calls have captions and only play sound after opt-in', async ({
     await page.locator('#p-primary').click();
     await expect(page.locator('#p-speaker')).toContainText('Jules');
     await expect(page.locator('#p-line')).toBeVisible();
+    await expect(page.locator('#p-face')).toHaveAttribute('src', /headshots\/jules\.webp$/);
+    await expect(page.locator('#p-ask img')).toHaveAttribute('src', /headshots\/jules\.webp$/);
     expect(voices).toEqual([]);
     const sound = page.locator('#sound');
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#openRecord').click();
+    const portraits = page.locator('#p-log [data-person] img');
+    await expect(portraits).toHaveCount(7);
+    await portraits.evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    const roster = await portraits.evaluateAll(images =>
+        images.map(img => [
+            img.parentElement.dataset.person,
+            new URL(img.src).pathname,
+            img.naturalWidth,
+        ])
+    );
+    for (const [id, src, width] of roster) {
+        expect(src.endsWith('/assets/lab/headshots/' + id + '.webp')).toBe(true);
+        expect(width).toBe(224);
+    }
     await page.locator('#p-log [data-person="mira"]').click();
+    await expect(page.locator('#p-face')).toHaveAttribute('src', /headshots\/mira\.webp$/);
     await expect(page.locator('#p-speaker')).toContainText('Mira');
     await expect.poll(() => voices.some(url => url.endsWith('/askMira.mp3'))).toBe(true);
     await sound.click();

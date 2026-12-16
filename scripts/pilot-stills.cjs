@@ -1,6 +1,6 @@
 // Run npm run graphics first, then node scripts/pilot-stills.cjs.
 // The real floor renderer runs in a private page with no overlays or network.
-const { chromium } = require('@playwright/test');
+const capture = require('./cast-render.cjs');
 const sharp = require('sharp');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -26,23 +26,7 @@ async function encode(frame, { width, height, budget }) {
     throw new Error('Floor capture exceeded the asset budget');
 }
 
-async function render(browser) {
-    const page = await browser.newPage({
-        viewport: { width: views[0].width, height: views[0].height },
-        deviceScaleFactor: density,
-        reducedMotion: 'reduce',
-    });
-    await page.route('**/*', route => {
-        const { pathname } = new URL(route.request().url());
-        if (pathname === '/')
-            return route.fulfill({
-                contentType: 'text/html',
-                body: '<style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas>',
-            });
-        if (!/^\/(js\/generated|assets)\//.test(pathname)) return route.abort();
-        return route.fulfill({ path: path.join(root, pathname) });
-    });
-    await page.goto('http://localhost/');
+async function render(page, verify) {
     await page.evaluate(async state => {
         // Use the full lighting pass even on a headless software renderer.
         const canvas = document.querySelector('canvas');
@@ -96,7 +80,21 @@ async function render(browser) {
                 { station: id, owner }
             );
             if (!id) console.log(name, 'normalised pin positions', JSON.stringify(pins));
-            const image = await encode(await page.screenshot(), view);
+            const frame = await page.screenshot();
+            if (!id && !suffix) {
+                // Legacy landing image and non-AVIF fallback must show this crew too.
+                const poster = await sharp(frame)
+                    .resize(width, height)
+                    .webp({ quality: 82, effort: 6 })
+                    .toBuffer();
+                images.set('../studio.webp', poster);
+                images.set(
+                    '../studio.avif',
+                    await sharp(poster).avif({ quality: 54, effort: 6 }).toBuffer()
+                );
+            }
+            const image = await encode(frame, view);
+            verify();
             images.set(name, image);
             console.log(name, image.length, 'bytes');
         }
@@ -105,18 +103,8 @@ async function render(browser) {
     for (const [name, image] of images) await fs.writeFile(path.join(output, name), image);
 }
 
-async function main() {
-    const browser = await chromium.launch({
-        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-        args: ['--enable-unsafe-swiftshader'],
-    });
-    try {
-        await render(browser);
-    } finally {
-        await browser.close();
-    }
-}
-main().catch(error => {
-    console.error(error);
-    process.exitCode = 1;
+capture(render, {
+    viewport: { width: views[0].width, height: views[0].height },
+    deviceScaleFactor: density,
+    reducedMotion: 'reduce',
 });

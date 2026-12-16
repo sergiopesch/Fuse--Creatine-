@@ -71,7 +71,7 @@ export function shadePortrait(shader, id, tile) {
     shader.uniforms.dermis = { value: tile };
     shader.uniforms.whiskers = { value: id === 'theo' ? 0.7 : id === 'jules' ? 1 : 0 };
     const portrait =
-        'varying vec4 vSocket; varying vec3 headRight, headUp; varying float planeDepth;\n';
+        'varying vec4 vSocket; varying vec3 headRight, headUp; varying float planeDepth; varying vec2 expression;\n';
     shader.vertexShader =
         portrait +
         'attribute vec4 socket; uniform vec2 facialRange;\n' +
@@ -79,6 +79,8 @@ export function shadePortrait(shader, id, tile) {
             '#include <begin_vertex>',
             `#include <begin_vertex>
             vSocket = socket;
+            // Hold the wrinkle field on the rest face while the mesh moves.
+            expression = vec2(morphTargetInfluences[1],morphTargetInfluences[4]);
             headRight = normalize(modelViewMatrix[0].xyz);
             headUp = normalize(modelViewMatrix[1].xyz);
             planeDepth = (facialRange.x - position.z) * facialRange.y;`
@@ -130,6 +132,33 @@ const surface = /* glsl */ `
 
 const pigment = /* glsl */ `
     #include <map_fragment>
+    // The reference photographs already contain eyewires. Reconstruct
+    // the narrow band beneath the raised 3D rim from adjacent pigment.
+    // These measurements are in the original 412 px portrait coordinates.
+    if (lensShape>0.) {
+        vec2 px = vMapUv*412.;
+        bool roundRim = lensShape<1.5;
+        vec2 centre = px.x<213.
+            ? (roundRim ? vec2(170.,139.) : vec2(166.,155.))
+            : (roundRim ? vec2(256.,133.) : vec2(256.,150.));
+        vec2 size = roundRim ? vec2(31.,28.) : vec2(32.,21.5);
+        vec2 uv = (px-centre)/size;
+        float ring = roundRim ? length(uv) : pow(dot(abs(uv)*uv,uv),1./3.);
+        float saddle = (roundRim?122.:141.)-.066*(px.x-213.);
+        float arms = (roundRim?125.:138.)-.066*(px.x-213.);
+        float bars = min(abs(px.y-saddle)+max(0.,abs(px.x-213.)-17.),
+                         abs(px.y-arms)+max(0.,69.-abs(px.x-213.)));
+        float rim = abs(ring-1.)*size.y;
+        float mask = (1.-smoothstep(2.1,5.4,min(bars,rim))) *
+                     (1.-smoothstep(86.,105.,abs(px.x-213.)));
+        if(mask>0.) {
+            vec2 gradient = bars<rim ? vec2(0.,1.) : uv;
+            vec2 shift = gradient*(5.4/412.);
+            vec3 bare = .5*(textureLod(map,vMapUv+shift,1.5).rgb +
+                             textureLod(map,vMapUv-shift,1.5).rgb);
+            diffuseColor.rgb = mix(diffuseColor.rgb,bare,mask);
+        }
+    }
     vec2 face = vSocket.xy*vec2(6.8,6.5) + vec2(38.,0.);
     vec3 viewDir = normalize(vViewPosition);
     vec3 forward = cross(headRight,headUp);
@@ -167,6 +196,17 @@ const pigment = /* glsl */ `
     diffuseColor.rgb *= 1.+skin*(.11*(grain.r-.5)+.06*(grain.a-.5)
         +vec3(.06,-.051,-.048)*(grain.g-.5) - .17*grain.b
         - beard*(.32+.47*(grain.a-.5)));
+    // The orbicular fold and the cheek compress together on a smile.
+    // Keep the folds below a relaxed eye soft, even in hard task light.
+    float smile = max(0.,expression.y);
+    float orbital = bell((face.x-39.)/20.)*bell((face.y+10.)/8.)*skin;
+    float hollow = bell((face.y+14.+.006*(face.x-40.)*(face.x-40.))/2.5);
+    diffuseColor.rgb += tissue*orbital*vec3(.079,.066,.068);
+    diffuseColor.rgb *= 1.-.22*orbital*smile*hollow;
+    // Two shallow compression creases above the lifting arch.
+    float arch = face.y-39.+.003*(face.x-21.)*(face.x-21.);
+    float folds = bell(arch/1.15)+.65*bell((arch-6.)/1.35);
+    diffuseColor.rgb *= 1.-.21*skin*max(0.,expression.x)*folds*bell(face.x/44.);
     float cornea = smoothstep(.03,.74,abs(vSocket.z));
     vec2 offset = vec2(sign(vSocket.z)*vSocket.x,vSocket.y);
     float footprint = max(fwidth(vSocket.x),fwidth(vSocket.y));
@@ -177,7 +217,10 @@ const pigment = /* glsl */ `
         iris = cornea*(1.-smoothstep(.89,1.065,length(q)));
         float contact = (.74+.26*smoothstep(0.,.32,lid))*(1.-.61*smoothstep(.42,1.,lid));
         diffuseColor.rgb = mix(diffuseColor.rgb,stroma(q,footprint),.74*iris);
-        diffuseColor.rgb *= mix(1.,contact,cornea);
+        float lash = smoothstep(.68,.96,lid);
+        diffuseColor.rgb *= mix(1.,contact*(1.-.49*lash),cornea);
+        // Lift the shaded sclera under the lid without whitening the iris.
+        diffuseColor.rgb += (cornea-iris)*contact*vec3(.063,.058,.056);
     }
 `;
 
@@ -205,19 +248,30 @@ const light = /* glsl */ `
         float glint = 1.-smoothstep(.012,.047+aa,length(max(panel,0.)));
         float arc = smoothstep(.06,.45,-dot(offset,source))*bell((length(offset)-.68)/.24);
         float visible = 1.-smoothstep(.21,1.,footprint);
+        // Soft return from the ceiling diffuser. The hard reflection
+        // above it is deliberately narrower and moves with the lamp.
+        float sky = bell((offset.y-.32)/.27)*bell((offset.x+source.x)/.78);
+        outgoingLight += visible*iris*sky*vec3(.019,.026,.036);
         float meniscus = bell((lid-.099)/(.057+aa*.24));
         outgoingLight += visible*cornea*(saturate(sun+.18)*glint*vec3(.85,.93,1.)
             + .46*iris*arc*irisPigment.rgb + vec3(.076,.093,.104)*meniscus*(.56+edge));
     }
     if (lensShape>0.) {
-        // The rims are part of the source photograph. Give just the
-        // interior a cool, changing reflection of the ceiling strip.
-        vec2 lens = (face-vec2(38.,-4.))/vec2(29.,23.);
+        // A cool reflection inside the eyewire, including a stronger
+        // grazing reflection. No second full-screen transmission pass.
+        vec2 lens = (face-vec2(39.,-5.))/(lensShape<1.5 ? vec2(28.,24.) : vec2(28.,19.));
         float shape = lensShape<1.5 ? length(lens) : sqrt(length(lens*lens));
         float glass = (1.-smoothstep(.84,.98,shape))*(1.-temple);
         float strip = bell((localView.y+.15-.21*lens.y-.04*lens.x)/.049);
-        outgoingLight += glass*(.006+.055*strip)*vec3(.48,.78,1.);
+        outgoingLight += glass*(.004+.037*strip+.035*edge*edge)*vec3(.48,.78,1.);
     }
+    // Thin, warm grazing highlights on the lips, peach fuzz and temples.
+    float down = max(0., dot(normal,halfRay));
+    float sheen = down*down;
+    sheen *= sheen;
+    float lipGloss = sheen*sheen*sheen*sheen;
+    outgoingLight += lip*(1.-seal)*lipGloss*lipGloss*vec3(.042,.025,.020);
+    outgoingLight += skin*edge*edge*edge*saturate(.34+sun)*vec3(.051,.036,.024);
     float wrap = 1.-smoothstep(0.,.65,abs(sun+.07));
     vec3 fill = vec3(.16,.17,.19)*diffuseColor.rgb;
     vec3 bounce = diffuseColor.rgb*vec3(.74,.36,.25);

@@ -108,7 +108,10 @@ export function createExpression(id, joints) {
         const travel = 0.061 + 0.123 * Math.sqrt(Math.hypot(x, y));
         const back = 0.48 + 0.79 * aim(i + 4);
         const away = floor?.snap ? 0 : envelope(elapsed, 0, travel, back, back + travel);
-        fixation = side * away;
+        // A colleague has two eye targets. A visitor is a single lens.
+        // Keep small corrections when addressing the visitor, without
+        // looking 30 mm past the camera at every change of fixation.
+        fixation = side * away * (1 - 0.9 * glance);
 
         // Tiny corrective movements also occur during eye contact.
         // Fade to rest at both ends, including on reduced-motion stills.
@@ -182,7 +185,14 @@ export function createExpression(id, joints) {
             const line = floor?.line ?? 0;
             const response =
                 !floor?.snap && listening ? listening * envelope(line, 0.36, 0.46, 0.52, 0.67) : 0;
-            blink += (1 - blink) * response * accent * 0.083;
+            // On a direct reply the eyebrows acknowledge the question
+            // first. Humanoit's smile cue recruits the cheeks as well as
+            // the mouth corners. Let the lids soften on that final smile.
+            const direct = floor?.snap ? 0 : glance;
+            const greet = direct * replying * envelope(line, 0.04, 0.13, 0.18, 0.31);
+            const ending = replying * envelope(line, 0.62, 0.78, 0.83, 0.97);
+            const warmth = direct * ending * (1 + Math.min(0, reaction));
+            blink += (1 - blink) * accent * (0.083 * response + 0.064 * warmth);
             look(t, turn, inspect, sip, glance, blink, floor);
 
             // Carry stressed vowels into the eyebrows with a longer
@@ -194,7 +204,7 @@ export function createExpression(id, joints) {
                     : stress;
             face[1] =
                 brow +
-                accent * (0.34 * emphasis + 0.21 * listening + 0.18 * response) -
+                accent * (0.34 * emphasis + 0.21 * listening + 0.18 * response + 0.14 * greet) -
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
@@ -206,9 +216,7 @@ export function createExpression(id, joints) {
             const spread = Math.max(0, -(lips ?? 0));
             const expression =
                 (smile +
-                    accent *
-                        (0.16 * response +
-                            0.11 * replying * envelope(line, 0.62, 0.78, 0.83, 0.97)) +
+                    accent * (0.16 * response + 0.11 * ending + 0.07 * warmth) +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *

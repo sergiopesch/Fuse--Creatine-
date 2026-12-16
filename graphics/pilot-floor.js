@@ -277,7 +277,13 @@ export async function mountFloor(canvas, options) {
             }
         }
         const pixels = inTransit ? min(software ? 162000 : 2560 * 1440, budget) : budget;
-        const density = min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));
+        // The CPU renderer has no multisample pass. A reduced-motion
+        // answer draws once, so resolve thin rims and strands with extra
+        // samples only while the camera and apparatus are both still.
+        const portrait = software && motion.matches && conversation && !moving && !state.active;
+        const density = portrait
+            ? min(1.65, Math.sqrt(1240000 / (w * h)))
+            : min(devicePixelRatio || 1, 3, Math.sqrt(pixels / (w * h)));
         if (canvas.width !== Math.round(w * density) || canvas.height !== Math.round(h * density))
             renderer.setSize(Math.round(w * density), Math.round(h * density), false);
         const pose = nav.move(
