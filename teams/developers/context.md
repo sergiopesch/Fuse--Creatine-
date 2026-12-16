@@ -1,6 +1,6 @@
 # Developers Team — Current Context
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 **Team Code**: DEV
 **Orchestration Mode**: manual
 
@@ -14,7 +14,7 @@ The homepage menu contains sound and reduced motion controls. The lab heading li
 
 The [pilot lab](../../docs/pilot-science.md) tracks one simulated 3 g charge through six stations. A shared metre scale governs the compact, gravity, 78 mm glass and two sample draws. The close-up, free camera and Auto-run share that clock. A repeat records the change in both readings. See the [camera checks and Blender rebuild](../../docs/lab-rendering.md#keep-the-same-scale-from-the-die-to-the-reader) before changing props or optics.
 
-The six operators use individually fitted uniforms, joint-driven fabric and planted feet. Raw and packed exports share one set of facial controls. [Body and voice notes](../../docs/lab-rendering.md#body-fitting-and-facial-motion) cover Blender, recorded lip tracks and the multi-view checks. Run the crew, gait and portrait tests after changing an operator. Watch the scale handoff and all five physical switches before regenerating the 26 fallback views.
+The six operators use individually fitted heads and uniforms, joint-driven fabric, planted feet and distinct gaze and speech timing. [Humanoit integration](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) covers the offline fitting, runtime materials and licensing. Both model formats retain the seven facial controls. [Body and voice notes](../../docs/lab-rendering.md#body-fitting-and-facial-motion) cover Blender, recorded lip tracks and the multi-view checks. Run the crew, gait, expression and portrait tests after changing an operator. Watch the scale handoff and all five physical switches before regenerating the 26 fallback views.
 
 The homepage follows one block from the espresso wave into coffee. This uses a standalone WebGL 2 module and the same Blender mesh as the room. The browser tests check the module size, research photo fallback, chapter alignment in both directions and reuse of one coffee drawing buffer. Follow [the homepage profiling steps](../../docs/lab-rendering.md#profile-the-homepage-scroll) when changing motion or image sizes. The beaker rim becomes the pendant over the same room still that opens the lab. Reuse the responsive asset and its crop in both places. Keep the 3D room and crew off the homepage so scene initialisation never interrupts scrolling. Keep the illustrated route available for reduced motion and browsers without WebGL 2.
 

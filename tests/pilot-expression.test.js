@@ -1,0 +1,125 @@
+const { runInNewContext } = require('node:vm');
+const { buildSync } = require('esbuild');
+const { stations } = require('../graphics/pilot-run');
+const { Group, Vector3, createExpression } = runInNewContext(
+    buildSync({
+        stdin: {
+            contents: `export { Group, Vector3 } from 'three';
+                export { createExpression } from './graphics/lab-performance.js';`,
+            resolveDir: process.cwd(),
+        },
+        bundle: true,
+        format: 'iife',
+        globalName: 'actors',
+        write: false,
+    }).outputFiles[0].text + ';actors'
+);
+const crew = stations.map(({ owner }) => owner.toLowerCase());
+
+function performer(id) {
+    const head = new Group();
+    const face = (head.morphTargetInfluences = Array(7).fill(0));
+    const expression = createExpression(id, { head, forearmL: new Group(), forearmR: new Group() });
+    return { face, expression };
+}
+
+function contacts(expression, fps) {
+    const floor = { dt: 1 / fps };
+    const closed = [];
+    let previous = 0;
+    for (let step = 0; step <= 30 * fps; step++) {
+        const lid = expression.blink(step / fps, 0, false, floor, 0);
+        if (lid === 1 && previous < 1) closed.push(step / fps);
+        previous = lid;
+    }
+    return closed;
+}
+
+test('each researcher has a distinct, reversible sequence of blinks and glances', () => {
+    const blinks = new Set();
+    const glances = new Set();
+    for (const id of crew) {
+        const { expression, face } = performer(id);
+        function sample(t) {
+            const lid = expression.blink(t, 0, false);
+            expression.speak(t, 0, 0, 0, lid, 0, 0, 0, 0, 0);
+            return face.slice();
+        }
+        const times = [0.32, 0.78, 1.08, 1.51, 3.26, 6.15, 11.13, 40.01];
+        const forward = times.map(sample);
+        expect(times.reverse().map(sample)).toEqual(forward.reverse());
+        glances.add(forward.map(pose => pose[2].toFixed(2)).join(','));
+        // At 10 fps the instant of complete lid contact often falls
+        // between frames. Keep a fully closed sample on screen.
+        const closed = contacts(expression, 10);
+        const reference = contacts(expression, 120);
+        expect(closed.length).toBeGreaterThan(3);
+        expect(closed).toHaveLength(reference.length);
+        closed.forEach((at, i) => expect(Math.abs(reference[i] - at)).toBeLessThan(0.1));
+        blinks.add(closed.join(','));
+    }
+    expect(blinks.size).toBe(crew.length);
+    expect(glances.size).toBe(crew.length);
+});
+
+test('each listening tilt settles after the nod and reverses slightly on a reply', () => {
+    const tilts = new Set();
+    for (const id of crew) {
+        const { expression } = performer(id);
+        const hear = expression.incline(0, 0, 0.35, 1, 0);
+        const answer = expression.incline(0, 0, 0.35, 0, 1);
+        expect(hear * answer).toBeLessThan(0);
+        expect(Math.abs(answer)).toBeLessThan(Math.abs(hear));
+        expect(Math.abs(hear)).toBeLessThan(0.07);
+        expect(expression.incline(0, 0, 0.8, 1, 0)).toBe(0);
+        tilts.add(hear);
+    }
+    expect(tilts.size).toBe(crew.length);
+});
+
+test('eye contact has small shifts while work targets and still frames stay locked', () => {
+    const { face, expression } = performer('nina');
+    const target = expression.eyePosition(new Vector3());
+    target.z += 1;
+    const floor = { dt: 1 / 30 };
+    function watch(t, social) {
+        expression.speak(t, 0, 0, 0, 0, 0, 0, 0, 0, 0, floor);
+        expression.attend(target, 1, social);
+        expression.settle(floor);
+        return Math.hypot(face[2], face[3]);
+    }
+    let extent = 0;
+    for (let i = 0; i < 100; i++) {
+        const time = i * floor.dt;
+        extent = Math.max(extent, watch(time, true));
+        expect(watch(time, false)).toBeCloseTo(0);
+    }
+    expect(extent).toBeGreaterThan(0.05);
+    expect(extent).toBeLessThan(0.11);
+    floor.snap = true;
+    expect(watch(1.1, true)).toBeCloseTo(0);
+});
+
+test.each(crew)('%s responds to voiced emphasis and retains the recorded lip shapes', id => {
+    const { face, expression } = performer(id);
+    const floor = { dt: 1 / 30, line: 0.4, lips: 0 };
+    const say = (vocal, sip = 0) => expression.speak(1.36, 1, vocal, 0, 0, 0, 0, sip, 0, 0, floor);
+    say(0);
+    const rest = face[1];
+    floor.lips = 1;
+    for (let frame = 0; frame < 5; ++frame) say(1);
+    expect(face[1]).toBeGreaterThan(rest + 0.15);
+    expect(face[5]).toBeGreaterThan(0.7);
+    expect(face[4]).toBe(0);
+    floor.lips = -1;
+    say(0.3);
+    expect(face[4]).toBeGreaterThan(0.35);
+    expect(face[5]).toBe(0);
+    floor.snap = true;
+    say(0, 1);
+    expect(face[0]).toBe(0);
+    expect(face[4]).toBe(0);
+    expect(face[5]).toBe(1);
+    say(0);
+    expect(face[1]).toBeCloseTo(rest);
+});

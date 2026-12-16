@@ -266,6 +266,7 @@ export function createScientist(model, room, id, index) {
     const shadow = room.shadow(joints.footL, joints.footR);
     const gait = robot ? null : createGait(model, joints);
     const lids = model.getObjectByName(id + (robot ? '_eyes' : '_lids'));
+    const displayHeight = robot ? lids.position.y : 0;
     const spine = new THREE.Group();
     spine.position.y = robot ? 0 : 0.95;
     model.add(spine);
@@ -386,10 +387,7 @@ export function createScientist(model, room, id, index) {
             : robot
               ? smoothstep(beat, 1, 1.07) * (1 - smoothstep(beat, 1.1, 1.23))
               : expression.blink(t, beatTime, !floor && inPair, floor, viewer);
-        if (robot) {
-            lids.scale.y = 1 - 0.87 * blink;
-            lids.position.x = 0.011 * Math.tanh(3 * sin(t * 1.13));
-        } else if (lids) {
+        if (!robot && lids) {
             lids.visible = blink > 0.02;
             lids.scale.y = Math.max(0.001, blink);
             lids.position.z = 0.09 + 0.004 * (1 - blink);
@@ -463,6 +461,15 @@ export function createScientist(model, room, id, index) {
         const toward = floor
             ? angleDelta(viewer, yaw)
             : lookOffset(viewer, location.facing + pivot);
+        if (robot) {
+            // Pipette checks the tray on approach and looks up at the
+            // recipient on handoff. Keep the LEDs on the curved visor.
+            const tray = Math.max(inspect, delivering * (1 - focus));
+            const aim = lerp(turn, toward, glance);
+            lids.position.x = 0.015 * Math.tanh(1.45 * aim) * still * (1 - tray);
+            lids.position.y = displayHeight + 0.011 * focus - 0.016 * tray;
+            lids.scale.y = (1 - 0.87 * blink) * (1 - 0.16 * tray + 0.07 * listen);
+        }
         const shoulderTurn = floor ? toward - clamp(toward * 0.36, -0.48, 0.48) : 0.58 * toward;
         const previousYawRoot = model.rotation.y;
         const previousBody = previousYawRoot + spine.rotation.y;
@@ -553,7 +560,9 @@ export function createScientist(model, room, id, index) {
                 clamp(0.37 * toward, -0.75, 0.75),
                 glance
             ),
-            0.035 * sin(0.96 * t) + 0.032 * listen
+            robot
+                ? 0.035 * sin(0.96 * t) + 0.032 * listen
+                : expression.incline(t, breath, line, listen, reply) * (1 - operating)
         );
         for (let sign = -1; sign <= 1; sign += 2) {
             const upper = sign === 1 ? joints.armL : joints.armR;

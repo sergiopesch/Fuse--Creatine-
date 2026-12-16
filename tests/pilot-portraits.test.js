@@ -249,6 +249,48 @@ test.each(['glb', 'bin'])(
 );
 
 test.each(['glb', 'bin'])(
+    'the .%s eye film follows both lids and all six faces share one detail tile',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        const tiles = new Set();
+        const irises = new Set();
+        const programs = new Set();
+        for (const { owner } of stations) {
+            const id = owner.toLowerCase();
+            const face = scene
+                .getObjectByName(id + '_head')
+                .getObjectsByProperty('isMesh', true)
+                .find(part => part.geometry.attributes.socket);
+            const { socket } = face.geometry.attributes;
+            const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+            face.material.onBeforeCompile(shader);
+            const { irisPigment, dermis, lensShape, whiskers } = shader.uniforms;
+            programs.add(face.material.customProgramCacheKey());
+            tiles.add(dermis.value);
+            irises.add(irisPigment.value.join(','));
+            expect(lensShape.value > 0).toBe(['max', 'nina'].includes(id));
+            expect(whiskers.value > 0).toBe(['theo', 'jules'].includes(id));
+            for (const side of [-1, 1]) {
+                const rows = new Set();
+                for (let i = 0; i < socket.count; i++) {
+                    if (socket.getZ(i) !== side || Math.abs(socket.getX(i)) > 0.6) continue;
+                    // The five interior cornea rows must span the whole
+                    // aperture. Lose one and the tear line moves off the lid.
+                    rows.add(Math.round(socket.getW(i) * 6));
+                }
+                expect({ id, side, rows }).toEqual({ id, side, rows: new Set([1, 2, 3, 4, 5]) });
+            }
+        }
+        expect(irises.size).toBe(stations.length);
+        expect(programs.size).toBe(1);
+        expect(tiles.size).toBe(1);
+        const [tile] = tiles;
+        expect(tile.image.data.byteLength).toBeLessThanOrEqual(16384);
+        expect(tile.generateMipmaps).toBe(true);
+    }
+);
+
+test.each(['glb', 'bin'])(
     'speech and gaze keep facial triangles facing forwards in the .%s',
     async ext => {
         const scene = await cast(ext === 'bin');

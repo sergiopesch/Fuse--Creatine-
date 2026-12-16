@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-16 | Fit Humanoit techniques to the existing cast
+
+Preserve the same six fictional people across the lab book, captions, 3D room and illustrated fallback. Adapt [Humanoit’s MIT code](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) in Blender for cheek support, jaw fit, eye sockets, hair guides and collars. Keep iris reflections, skin detail and timing in Three.js so they respond to camera angle and conversation. The cast shares one small skin tile and uses the existing portrait requests. The packed team fell from 396,853 to 389,065 bytes. The camera and lab clock still work during loading.
+
 ## 2026-12-15 | Prepare the next coffee texture before uploading it
 
 Tracing a cold touch scroll showed a stall inside the first crema upload. On phones, prepare a temporary ImageBitmap after decoding each upcoming image. Close it after upload or if the context disappears. Keep the existing image path when this API is unavailable or conversion fails. The same drawing buffer still serves all three shots.

@@ -15,14 +15,45 @@ function shapes(node) {
 }
 
 const character = {
-    // Preferred gaze dwell, eyebrow tension, and resting smile.
-    theo: [2.31, 0.13, 0.22],
-    mira: [1.78, -0.16, 0.12],
-    max: [2.05, -0.17, 0.04],
-    jules: [1.83, 0.02, 0.19],
-    nina: [1.43, 0.18, 0.14],
-    ava: [1.96, 0.09, 0.28],
+    // Seconds per fixation, idle glance width, resting features,
+    // conversational emphasis and signed listening tilt in radians.
+    // Max stays near the readout. Nina makes faster, wider checks.
+    theo: { dwell: 2.31, scan: 0.75, brow: 0.13, smile: 0.22, accent: 0.8, tilt: -0.04 },
+    mira: { dwell: 1.78, scan: 0.9, brow: -0.16, smile: 0.12, accent: 1.04, tilt: 0.04 },
+    max: { dwell: 2.05, scan: 0.55, brow: -0.17, smile: 0.04, accent: 0.72, tilt: -0.02 },
+    jules: { dwell: 1.83, scan: 0.67, brow: 0.02, smile: 0.19, accent: 0.91, tilt: 0.06 },
+    nina: { dwell: 1.43, scan: 1, brow: 0.18, smile: 0.14, accent: 1.1, tilt: -0.06 },
+    ava: { dwell: 1.96, scan: 0.85, brow: 0.09, smile: 0.28, accent: 1.15, tilt: 0.05 },
 };
+
+// Adapted from Humanoit portrait/eye-motion.js and portrait/surface.js
+// (MIT). Index the independent gaze and eyelid streams by clock cycle.
+// Seeking an archive or skipping frames never advances an actor's cues.
+function eyeTrack(seed) {
+    const samples = new Float32Array(256);
+    for (let i = 0; i < samples.length; ++i) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        samples[i] = seed / 4294967296;
+    }
+    return index => samples[index & 255];
+}
+
+function lidStroke(t, dt) {
+    // Catch contact for one frame even if the renderer skipped the
+    // entire closed interval. Release the final 9% more slowly.
+    if (t > 0.131 && t - dt < 0.098) return 1;
+    if (t <= 0 || t >= 0.39) return 0;
+    return (
+        smoothstep(t, 0, 0.098) *
+        (1 - 0.91 * smoothstep(t, 0.131, 0.302) - 0.09 * smoothstep(t, 0.215, 0.39))
+    );
+}
+
+// The two axes share the aperture between the lids. Respect it even
+// during a diagonal glance combined with a partial blink.
+function eyeRange(x, y, blink) {
+    return (1 - blink) / Math.max(1, Math.hypot(x / 0.85, y / 0.8));
+}
 
 // Each response comes after the relevant measurement, relative to
 // reference B-400 (39 grit and 78 taste). Leave the decision to the script.
@@ -47,29 +78,75 @@ export function createExpression(id, joints) {
     const face = shapes(joints.head);
     const left = shapes(joints.forearmL),
         right = shapes(joints.forearmR);
-    const [dwell, brow, smile] = character[id] ?? [1, 0, 0];
-    // Each actor has a different fixation interval. The eyes move first,
-    // hold the new target, then settle as the neck catches up. Archive
-    // cues read the voice clock directly so a seek needs no warm-up.
+    const { dwell, scan, brow, smile, accent, tilt } = character[id] ?? character.theo;
+    // Each actor keeps the same timeline regardless of loading order.
+    let seed = 0;
+    for (let i = 0; i < id.length; ++i) seed = Math.imul(seed, 31) + id.charCodeAt(i);
+    const aim = eyeTrack(seed);
+    const lids = eyeTrack(seed ^ 0xa45ce7);
     const interval = dwell + 1.65;
     const eyeLine = new Vector3(0, 0.122, 0.094);
-    let fixation = 0,
+    let emphasis = 0,
+        fixation = 0,
+        microX = 0,
+        microY = 0,
         gazeX = 0,
         gazeY = 0;
     let engaging = false,
         turnAt = -Infinity;
     const direction = new Vector3();
+    function look(t, turn, inspect, sip, glance, blink, floor) {
+        // A brief look away and back. Travel time grows with the size
+        // of the saccade. Return to centre before the next cycle.
+        const period = dwell + 0.9;
+        const cycle = Math.floor(t / period);
+        const i = 5 * cycle;
+        const elapsed = t - cycle * period - 0.37 - 0.5 * aim(i);
+        const side = aim(i + 1) < 0.5 ? -1 : 1;
+        const x = side * (0.135 + 0.245 * aim(i + 2)) * scan;
+        const y = (0.3 * aim(i + 3) - 0.19) * scan;
+        const travel = 0.061 + 0.123 * Math.sqrt(Math.hypot(x, y));
+        const back = 0.48 + 0.79 * aim(i + 4);
+        const away = floor?.snap ? 0 : envelope(elapsed, 0, travel, back, back + travel);
+        fixation = side * away;
+
+        // Tiny corrective movements also occur during eye contact.
+        // Fade to rest at both ends, including on reduced-motion stills.
+        const step = dwell / 3;
+        const k = Math.floor(t / step);
+        const age = t - k * step;
+        const decay = floor?.snap
+            ? 0
+            : Math.exp(-2.6 * age) * envelope(age, 0, 0.04, step - 0.09, step);
+        microX = (aim(2 * k + 81) - 0.5) * 0.031 * decay;
+        microY = (aim(2 * k + 82) - 0.5) * 0.024 * decay;
+        const idle = away * (1 - Math.max(inspect, sip));
+        const u = 0.16 * turn + x * idle + microX;
+        const v = y * idle + microY - 0.55 * inspect - 0.19 * sip - 0.055 * blink;
+        const weight = eyeRange(u, v, blink) * (floor ? 1 : 1 - glance);
+        face[2] = weight ? u * weight : 0;
+        face[3] = weight ? v * weight : 0;
+    }
     return {
         eyePosition(target) {
             return joints.head.localToWorld(target.copy(eyeLine));
         },
+        // Lean in to hear the line, straighten into the nod, then
+        // counter-tilt briefly at the start of a reply.
+        incline(t, breath, line, listen, reply) {
+            const hear = listen * envelope(line, 0.09, 0.32, 0.45, 0.68);
+            const answer = reply * envelope(line, 0.08, 0.24, 0.38, 0.63);
+            return 0.014 * breath + 0.008 * sin(t / dwell) + tilt * (hear - 0.46 * answer);
+        },
         blink(t, phase, member, floor, viewer) {
-            // Shift the onset inside each interval. A rapid closure is
-            // followed by a slower reopening, occasionally a smaller echo.
             const cycle = Math.floor(t / interval);
-            const elapsed = (t % interval) - 0.95 - 0.73 * sin(2.41 * cycle + dwell);
-            const resting = envelope(elapsed, 0, 0.069, 0.089, 0.215);
-            const follow = cycle % 5 === 3 ? 0.64 * envelope(elapsed, 0.32, 0.388, 0.41, 0.534) : 0;
+            const i = 5 * cycle;
+            const elapsed = t - cycle * interval - 0.74 - 1.15 * lids(i);
+            const speed = 0.88 + 0.25 * lids(i + 1);
+            const depth = lids(i + 2) < 0.13 ? 0.56 + 0.24 * lids(i + 3) : 1;
+            const dt = floor?.dt ?? 0;
+            const resting = depth * lidStroke(elapsed / speed, dt / speed);
+            const follow = lids(i + 4) < 0.11 ? 0.72 * lidStroke(elapsed - 0.52, dt) : 0;
             if (floor) {
                 // Mask the initial saccade on a large change of speaker.
                 // Do not repeat while holding the look or crowd a normal blink.
@@ -81,7 +158,10 @@ export function createExpression(id, joints) {
                     if (cos(yaw - mark.yaw) < 0.78) turnAt = t;
                 }
                 engaging = engaged;
-                return Math.max(resting, follow, envelope(t - turnAt, 0, 0.058, 0.085, 0.205));
+                const turn = t - turnAt;
+                const close =
+                    turn > 0.085 && turn - dt < 0.058 ? 1 : envelope(turn, 0, 0.058, 0.085, 0.205);
+                return Math.max(resting, follow, close);
             }
             const handoff = member ? envelope(phase, 0.468, 0.477, 0.48, 0.496) : 0;
             return Math.max(resting, follow, handoff);
@@ -96,36 +176,28 @@ export function createExpression(id, joints) {
             // static view and the reversible archive read the sample directly.
             face[0] = floor && !floor.snap ? MathUtils.damp(face[0], open, 41, floor.dt) : open;
             if (face.length < 7) return;
-            const emphasis = Math.max(0, cos(5.1 * t)) ** 4;
-            const eyeTime = t / dwell;
-            const index = Math.floor(eyeTime);
-            fixation = lerp(
-                sin(index * 2.21),
-                sin((index + 1) * 2.21),
-                smoothstep(eyeTime % 1, 0, 0.046)
-            );
-            const refocus = envelope(eyeTime % 1, 0, 0.035, 0.105, 0.24);
             const articulation = clamp(face[0], 0, 1);
             // A small brow lift precedes the listening nod. Soften the
             // lids at its peak, preserving full closure during a blink.
+            const line = floor?.line ?? 0;
             const response =
-                floor && !floor.snap && listening
-                    ? listening * envelope(floor.line, 0.36, 0.46, 0.52, 0.67)
-                    : 0;
-            blink += (1 - blink) * response * 0.083;
+                !floor?.snap && listening ? listening * envelope(line, 0.36, 0.46, 0.52, 0.67) : 0;
+            blink += (1 - blink) * response * accent * 0.083;
+            look(t, turn, inspect, sip, glance, blink, floor);
+
+            // Carry stressed vowels into the eyebrows with a longer
+            // release than the jaw. Lift the cheeks as the line ends.
+            const stress = replying * smoothstep(articulation, 0.12, 0.73);
+            emphasis =
+                floor && !floor.snap
+                    ? MathUtils.damp(emphasis, stress, stress > emphasis ? 14 : 8, floor.dt)
+                    : stress;
             face[1] =
                 brow +
-                0.26 * emphasis * replying +
-                0.11 * articulation +
-                0.24 * listening +
-                0.18 * response -
+                accent * (0.34 * emphasis + 0.21 * listening + 0.18 * response) -
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
-            const glanceWeight = (1 - blink) * (floor ? 1 : 1 - glance);
-            face[2] = glanceWeight * clamp(0.16 * turn + fixation * (0.08 + 0.12 * refocus), -1, 1);
-            face[3] =
-                glanceWeight * (0.032 * cos(2 * t) - 0.11 * refocus - 0.55 * inspect - 0.19 * sip);
             // Combine the recorded vowel shape with the actor's expression.
             // Following Charbaby's control_composition.py, an independent
             // closure (drinking, blinking) always wins over a weaker cue.
@@ -134,20 +206,26 @@ export function createExpression(id, joints) {
             const spread = Math.max(0, -(lips ?? 0));
             const expression =
                 (smile +
-                    0.2 * listening * emphasis +
+                    accent *
+                        (0.16 * response +
+                            0.11 * replying * envelope(line, 0.62, 0.78, 0.83, 0.97)) +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *
                 (1 - 0.42 * articulation) *
                 (1 - sip);
-            face[4] = spread
-                ? Math.max(expression, 0.46 * spread * (1 - sip))
-                : expression * (1 - round);
+            face[4] = clamp(
+                spread
+                    ? Math.max(expression, (0.24 + 0.22 * accent) * spread * (1 - sip))
+                    : expression * (1 - round),
+                -1,
+                1
+            );
             face[5] = Math.max(
                 sip,
                 lips === undefined
                     ? 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3
-                    : round * 0.83
+                    : round * (0.52 + 0.31 * accent)
             );
             face[6] = blink;
         },
@@ -161,14 +239,12 @@ export function createExpression(id, joints) {
             const x = Math.atan2(direction.x + dx, direction.z);
             const y = Math.atan2(direction.y - 0.062 * mouth, Math.hypot(direction.x, direction.z));
             // 4.5 mm of lateral travel on an approximately 12 mm radius.
-            // The two axes share one range of motion. At the diagonal the
-            // lid would otherwise fold over the outside corner of the iris.
-            const u = x / 0.37;
-            const v = y / 0.25;
+            const u = x / 0.37 + (social ? microX : 0);
+            const v = y / 0.25 + (social ? microY : 0);
             // Wait for the head on a large turn. A visitor crossing behind
             // the operator must not snap the pupils between opposite limits.
             const visible = 1 - smoothstep(Math.abs(x), 1.5, 2.33);
-            const travel = ((1 - face[6]) * visible) / Math.max(1, Math.hypot(u / 0.85, v / 0.8));
+            const travel = eyeRange(u, v, face[6]) * visible;
             face[2] = lerp(face[2], u * travel, weight);
             face[3] = lerp(face[3], v * travel, weight);
         },

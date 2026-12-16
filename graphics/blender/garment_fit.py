@@ -2,6 +2,9 @@
 
 The regularised displacement field is adapted from Anyone3D, scripts/fit.py
 (Copyright 2026 CharlieDreemur, MIT, see assets/vendor/anyone3d-LICENSE.txt).
+The stand, turned facings and section interpolation adapt Humanoit,
+src/clothing/jacket-collar.js and jacket-body.js (MIT, copyright 2026
+Avetis Zakharyan and Humanoit contributors, see assets/vendor/humanoit-LICENSE.txt).
 The controls here describe the pattern cut, not measurements of real people.
 """
 
@@ -16,6 +19,52 @@ CUTS = {
     'nina': (12, -3,  4, -9,  8,  -6),
     'jules':(0,   8,  6, -7, -6, -18),
 }
+
+# Nape height, lapel width, notch depth, gorge height, opening and yoke rise
+# in millimetres. Keep a common uniform block but fit the roll and break of
+# each collar separately, including the reverse view over the instruments.
+COLLARS = {
+    'mira':  (37, 60, 24, 1413, 45, 36),
+    'theo':  (32, 77, 18, 1394, 47, 21),
+    'ava':   (40, 57,  9, 1421, 41, 31),
+    'max':   (34, 52, 16, 1404, 40, 19),
+    'nina':  (30, 71, 26, 1410, 49, 42),
+    'jules': (36, 67, 21, 1399, 43, 28),
+}
+
+
+def collar_stand(width, height):
+    """Draft one half of the collar, from the front opening to centre back.
+
+    The two rails are independent. The foot sits on the shoulder while the
+    rim leans back into the neck. A mirrored control past the last station
+    keeps the tangents continuous where the two halves meet at the nape.
+    """
+    # Half-width, depth (+Y towards back), height above floor in mm.
+    foot = [(66,-65,1457),(84,-57,1465),(93,-32,1475),(96,0,1481),
+            (85,43,1480),(48,74,1476),(0,84,1474)]
+    rim = [(54,-53,1489),(61,-42,1494),(67,-23,1499),(69,0,1504),
+           (59,30,1507),(35,51,1509),(0,59,1510)]
+
+    def rail(points, i):
+        a, b = points[i:i+2]
+        p = points[i-1] if i else a
+        q = points[i+2] if i+2 < len(points) else (-a[0], *a[1:])
+        # Cubic Hermite midpoint, with a one-sided opening tangent.
+        return tuple((x+y)*.5 + ((y-u)/(2 if i else 1) - (v-x)*.5)*.125
+                     for u,x,y,v in zip(p,a,b,q))
+
+    for k in range(13):
+        i = k//2
+        a, b = (rail(r,i) if k%2 else r[i] for r in (foot,rim))
+        top = b[2] + (height-36)*(.5+k/24)
+        row = []
+        for t, bulge in ((0,0),(.08,1.4),(.54,2.1),(.93,1),(1,0),(1,-4)):
+            x = a[0] + (b[0]-a[0])*t
+            y = a[1] + (b[1]-a[1])*t
+            scale = .001*(1+bulge/(x*x+y*y)**.5)
+            row.append((x*width*scale, y*scale, .001*(a[2]+(top-a[2])*t)))
+        yield row
 
 
 def fit_garment(name, width, vertices):

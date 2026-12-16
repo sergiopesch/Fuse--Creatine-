@@ -150,15 +150,35 @@ export function lightHair(node) {
                 .replace(
                     '#include <color_fragment>',
                     `// Preserve the warm spill correction on the forehead.
-                float stubble = smoothstep(.15,.88,vColor.g-vColor.r);
-                vec3 skin = vec3(.76,.40,.24)*smoothstep(.43,.93,vColor.g);
+                float stubble = smoothstep(.29,.97,1. - vColor.r/max(.1,vColor.g));
+                // Carry the same tissue colour through sparse hair at
+                // the hairline and nape. Sample broad patches on the
+                // same portrait as the face, away from the glasses.
+                vec3 skin = .5*(textureLod(map,vec2(.398,.517),4.).rgb +
+                                textureLod(map,vec2(.660,.517),4.).rgb);
+                // Compress the warm rim already photographed in some swatches.
+                diffuseColor.rgb /= .88 + 1.85*diffuseColor.r;
                 diffuseColor.rgb *= vec3(vColor.rg, .5 + .5*vColor.g);
-                diffuseColor.rgb += .43*stubble*skin;
+
                 float lock = (vColor.b - .477)*1.91;
                 // Fade fine fibres before they can flicker on a phone.
-                float fibre = (1. - smoothstep(.018,.065,fwidth(lock)))*
+                float footprint = fwidth(lock);
+                float fibre = (1. - smoothstep(.025,.065,footprint))*
                     (.56*sin(81.*lock)+.44*sin(122.*lock+.8));
-                diffuseColor.rgb *= 1. + .26*fibre;`
+                // A broader lock is still resolved when fine strands are
+                // too narrow to sample. Neither band survives minification.
+                float bundle = (1. - smoothstep(.075,.20,footprint))*sin(18.85*lock+.44);
+                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.72+.17*fibre+.095*bundle));
+                diffuseColor.rgb *= 1. + .34*fibre + .18*bundle;`
+                )
+                .replace(
+                    '#include <normal_fragment_begin>',
+                    `#include <normal_fragment_begin>
+                    // The Blender normals already point out from the scalp,
+                    // even where a card turns its back to the camera.
+                    #ifdef DOUBLE_SIDED
+                        normal *= faceDirection;
+                    #endif`
                 )
                 .replace(
                     '#include <opaque_fragment>',
@@ -173,11 +193,11 @@ export function lightHair(node) {
                     float axisSin2 = saturate(1. - axisCos*axisCos);
                     float lobe = pow(axisSin2,7.);
                     float glint = lobe*lobe*lobe;
-                    float sheen = saturate(.26 + dot(normal,key));
+                    float sheen = saturate(.39 + .72*dot(normal,key))*(1. - .88*stubble);
                     vec3 tint = sqrt(diffuseColor.rgb);
                     vec3 beam = directionalLights[0].color;
-                    outgoingLight += sheen * (1.+.4*fibre) * (beam/(beam+1.))
-                        * (.049*tint*lobe + .021*glint);
+                    outgoingLight += sheen * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
+                        * (.093*tint*lobe + .033*glint);
                 #endif
                 #include <opaque_fragment>`
                 );
