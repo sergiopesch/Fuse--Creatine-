@@ -85,6 +85,9 @@ export function createMarkers(stage, state, marks) {
             station &&
             state.call?.startsWith('ask') &&
             station.owner.toLowerCase() === state.talking;
+        // Let the same decision place the instrument and select the still.
+        // A station change during a reply must immediately reveal its tools.
+        stage.classList.toggle('p-answering', Boolean(answering));
         const still = answering ? state.talking : state.station || 'home';
         const path = '/assets/lab/floor/' + still + (tall ? '-portrait' : '') + '.avif';
         if (path !== image) {

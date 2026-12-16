@@ -998,7 +998,7 @@ body.on-shift {
     #p-panel #p-camera {
         grid-area: camera;
     }
-    .p-main[data-view='room']:not(.p-zoomed) #p-camera {
+    .p-main:is([data-view='room'], .p-answering):not(.p-zoomed) #p-camera {
         position: relative;
         width: var(--control);
         height: var(--control);
@@ -1007,7 +1007,7 @@ body.on-shift {
         box-shadow: none;
         overflow: visible;
     }
-    .p-main[data-view='room']:not(.p-zoomed) :is(#p-macro, #p-sensor),
+    .p-main:is([data-view='room'], .p-answering):not(.p-zoomed) :is(#p-macro, #p-sensor),
     .p-finish:not(.p-zoomed) #p-camera {
         display: none;
     }
@@ -1015,7 +1015,7 @@ body.on-shift {
         inset: 0 0 auto auto;
         left: auto;
     }
-    .p-main:not([data-view='room'], .p-zoomed, .p-finish) #p-camera {
+    .p-main:not([data-view='room'], .p-answering, .p-zoomed, .p-finish) #p-camera {
         position: fixed;
         width: min(86vw, max(25dvh, calc((100dvh - 375px) * 1.6)), 530px);
         top: calc((100dvh - 123px) * 0.5);
@@ -1189,7 +1189,7 @@ body.on-shift {
     .p-near:not(.p-finish) #p-panel #p-title {
         font-size: 19px;
     }
-    .p-main:not([data-view='room'], .p-zoomed, .p-finish) #p-camera {
+    .p-main:not([data-view='room'], .p-answering, .p-zoomed, .p-finish) #p-camera {
         width: min(43vw, max(30dvh, calc((100dvh - 238px) * 1.61)));
         top: calc((100dvh - 112px) * 0.5);
     }
@@ -1336,13 +1336,14 @@ body.on-shift {
     width: min(65vw, 48em);
 }
 /* Keep a live instrument at the centre of station view. The background
-   is an establishing still and cannot show the progress of a job. */
-[data-view='flat'].p-near #skyline {
+   is an establishing still and cannot show the progress of a job.
+   A requested portrait uses the same clear view as a live answer. */
+[data-view='flat'].p-near:not(.p-answering) #skyline {
     filter: blur(7px) brightness(0.64);
     scale: 1.04;
 }
 @media (min-width: 941px) and (min-height: 611px) {
-    [data-view='flat'].p-near:not(.p-zoomed) #p-camera {
+    [data-view='flat'].p-near:not(.p-answering, .p-zoomed) #p-camera {
         position: fixed;
         width: min(51vw, 88dvh);
         right: var(--rim);
@@ -1351,7 +1352,7 @@ body.on-shift {
         margin: 0;
         border-radius: 18px;
     }
-    [data-view='flat'].p-near:not(.p-zoomed) .p-dashboard {
+    [data-view='flat'].p-near:not(.p-answering, .p-zoomed) .p-dashboard {
         width: 36vw;
         bottom: max(var(--below), 23dvh);
     }

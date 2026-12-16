@@ -267,9 +267,19 @@ test('data saver follows the sample until a visitor branches off and compares a 
     await expect(page.locator('#p-line')).toContainText('ease the pressure');
     const skyline = page.locator('#skyline');
     await expect(skyline).toHaveCSS('background-image', /floor\/theo(-portrait)?\.avif/);
+    await expect(skyline).toHaveCSS('filter', 'none');
+    const instrument = page.locator('#p-macro');
+    if (page.viewportSize().width <= 760) await expect(instrument).toBeHidden();
+    else {
+        const box = await instrument.boundingBox();
+        expect(box.x + box.width).toBeLessThan(page.viewportSize().width / 2);
+    }
+    await expect(page.locator('#p-zoom')).toBeVisible();
     await page.clock.fastForward(5000);
     await expect(page.locator('#p-speech')).toBeHidden();
     await expect(skyline).toHaveCSS('background-image', /floor\/press(-portrait)?\.avif/);
+    await expect(instrument).toBeVisible();
+    await expect(skyline).toHaveCSS('filter', /blur/);
     await expect(page.locator('#p-slider')).toHaveValue('45');
     await page.locator('#p-delegate').click();
     // Starting a trial at the suggested setting follows a fresh sample

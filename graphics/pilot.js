@@ -75,6 +75,7 @@ export function mount() {
     let following = false;
     const flat = () => {
         if (mode !== 'room') markers.flat();
+        else stage.classList.remove('p-answering');
     };
     const canFollow = () => s.auto && !!s.active;
     function followMode(value) {
@@ -501,7 +502,10 @@ export function mount() {
             : steam && !reduced.matches
               ? 66
               : 450;
-        const showInstrument = zoomed || mode !== 'room' || !compact.matches;
+        const showInstrument =
+            zoomed ||
+            !compact.matches ||
+            (mode !== 'room' && !stage.classList.contains('p-answering'));
         if (showInstrument && !cam.hidden && !log.open && (!drawn || now - drawn >= interval)) {
             const w = Math.min(
                 3840,
@@ -523,6 +527,7 @@ export function mount() {
     document.addEventListener('visibilitychange', () => {
         last = performance.now();
         if (document.hidden) save();
+        else flat(); // Hiding the tab can end an answer between animation frames.
         floor?.pause(zoomed || log.open || document.hidden);
     });
     // A tab can opt out before Three.js, the GPU and the cast are requested.
