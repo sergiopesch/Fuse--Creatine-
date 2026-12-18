@@ -1,4 +1,5 @@
 import { Float32BufferAttribute, MathUtils } from 'three';
+import { groom } from './lab-groom.js';
 import { angleDelta } from './lab-blocking.js';
 
 // A ribbon has two rails with constant, different blue coordinates. The
@@ -78,10 +79,13 @@ function refineLocks(geometry) {
         }
         return id;
     }
+    const guides = [];
     const triangles = [];
     for (const { a, b, steps } of strips) {
         let left = a[0],
             right = b[0];
+        const rows = [[left, right]];
+        guides.push(rows);
         ribbon.setXY(left, -1, 1);
         ribbon.setXY(right, 1, 1);
         for (let i = 0; i < a.length - 1; i++) {
@@ -90,6 +94,7 @@ function refineLocks(geometry) {
                 const r = k === steps ? b[i + 1] : between(b, i, k / steps);
                 ribbon.setXY(l, -1, 1);
                 ribbon.setXY(r, 1, 1);
+                rows.push([l, r]);
                 triangles.push(left, right, r, r, l, left);
                 left = l;
                 right = r;
@@ -105,6 +110,7 @@ function refineLocks(geometry) {
     );
     geometry.setAttribute('ribbon', ribbon);
     geometry.setIndex(triangles);
+    return guides;
 }
 
 // Palette.b runs across the lock, so the edge with the same blue value
@@ -237,7 +243,7 @@ export function lightHair(node) {
         if (material.name === 'Skin and hair') fitTips(node);
         return;
     }
-    refineLocks(geometry);
+    const guides = refineLocks(geometry);
     combDirection(geometry);
     material.roughness = 0.83;
     material.customProgramCacheKey = () => 'fuse-hair';
@@ -264,7 +270,7 @@ export function lightHair(node) {
                 vec3 skin = .5*(textureLod(map,vec2(.398,.517),4.).rgb +
                                 textureLod(map,vec2(.660,.517),4.).rgb);
                 // Compress the warm rim already photographed in some swatches.
-                diffuseColor.rgb /= .88 + 1.85*diffuseColor.r;
+                diffuseColor.rgb /= .92 + 2.14*diffuseColor.r;
                 diffuseColor.rgb *= vec3(vColor.rg, .5 + .5*vColor.g);
 
                 // Interpolate across each ribbon at full precision, even at
@@ -272,9 +278,11 @@ export function lightHair(node) {
                 float lock = mix((vColor.b - .477)*1.91, .5+.5*vRibbon.x,vRibbon.y);
                 float silk = fwidth(lock);
                 float wisps = sin(33.*lock+2.8*vMapUv.y)+.43*sin(61.*lock);
-                float taper = abs(vRibbon.x) + (.12*wisps+.071)*(1.-smoothstep(.035,.18,silk));
+                float taper = abs(vRibbon.x) + (.17*wisps+.097)*(1.-smoothstep(.035,.18,silk));
                 if(taper>1.) discard;
                 // Fade fine fibres before they can flicker on a phone.
+                // Feather the roots into the actual forehead below the cap.
+                if (stubble>.865+.063*wisps) discard;
                 float footprint = silk;
                 float fibre = (1. - smoothstep(.017,.048,footprint))*
                     (.56*sin(81.*lock)+.44*sin(122.*lock+.8));
@@ -284,12 +292,12 @@ export function lightHair(node) {
                 // Two longer fibres are visible on narrow curls even
                 // after the high-frequency strand detail has filtered out.
                 float fold = (1.-smoothstep(.12,.32,footprint))*sin(11.*lock+vMapUv.y*4.);
-                float grouping = 1.+.26*fold+.14*bundle;
+                float grouping = 1.+.18*fold+.12*bundle;
                 // Directional strands thin out into short, diffuse roots.
                 // Split the scalp transition along the comb before tinting it.
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
-                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.83+.083*fibre));
+                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre));
                 diffuseColor.rgb *= 1. + (.42*fibre+.24*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);`
                 )
                 .replace(
@@ -333,7 +341,9 @@ export function lightHair(node) {
                     outgoingLight -= (1.-stubble)*.48*
                         (reflectedLight.directSpecular+reflectedLight.indirectSpecular);
                     vec3 beam = directionalLights[0].color;
-                    outgoingLight *= mix(1.,grouping,vRibbon.y);
+                    // The inside of the bob and folded curls catch little direct light.
+                    float innerFace = 1.-smoothstep(-.28,.16,dot(normal,viewer));
+                    outgoingLight *= (1.-.46*innerFace)*mix(1.,grouping,vRibbon.y);
                     outgoingLight += sheen * grouping * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
                         * (reflected+through+inner);
                 #endif
@@ -341,4 +351,7 @@ export function lightHair(node) {
                 );
     };
     if (material.name === 'nina hair') fitTips(node);
+    const head = node.parent.name.endsWith('_locks') ? node.parent.parent : node.parent;
+    const face = head.getObjectsByProperty('isMesh', true).find(n => n.morphTargetInfluences);
+    return () => head.add(groom(face, node, guides, motion.get(material) ?? new Float32Array(4)));
 }

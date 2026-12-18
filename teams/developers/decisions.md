@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-18 | Bind close-up detail to the existing crew
+
+Keep the seven face channels and the existing portrait files. The renderer samples the fitted mesh in head space after loading both the face and its guides, so reordering by the packer does not separate the attachments. Generate fine strands and lenses at load. The separate transparent draws cost memory and fill time in close views. Skip strand indices when the projected size fades to zero. Bake local occlusion into the coat and Pipette’s shell. The 10-bit UVs retain more than two steps per source texel and leave positions at 14 bits. Check both exports and the production download budget after further changes.
+
 ## 2026-12-18 | Refine all seven lab characters with Humanoit v1.1
 
 Keep the fictional portrait inputs and seven facial controls stable. Fit the facial planes and station uniforms in Blender. Subdivide curved hair guides at load so the cast keeps the same material count and stays within the browser transfer budget. Store the packing settings in one place for the site and fresh-checkout tests. Include the portrait camera and poses in the capture revision. [Character notes](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) cover the matching views and station colours.

@@ -1,7 +1,7 @@
 """Fitted eyewires based on Humanoit src/clothing/night/glasses.js.
 MIT, Avetis Zakharyan and Humanoit contributors (assets/vendor/humanoit-LICENSE.txt).
 Use millimetre contours in the eye frame. Opaque bevels share the existing
-accessory mesh. The portrait shader handles the clear lens highlight.
+accessory mesh. The web renderer fits clear lenses to these bevels at load time.
 """
 from math import sqrt
 from mathutils import Vector

@@ -1436,12 +1436,14 @@ def hairstyle(skull, name):
         # A layered bob forms the silhouette. Its left half sweeps out
         # from the temple and both sides turn under just below the jaw.
         def bob(a, t):
-            slope = .108*sin(9*t+2*a)-.16*(1-t)**4-.074*sin(pi*t)
+            slope = .085*sin(9*t+2*a)-.16*(1-t)**4-.074*sin(pi*t)
             slope += .071*sin(13*t+4*a)*t
             theta = a+slope
-            end = 1.538+.010*sin(7*a)+.007*cos(3*a)-.012*abs(sin(a))**5+.012*sin(a)
-            z = 1.788+(end-1.788)*t
-            r = 1-.69*(1-t)**5-.154*t**6+.059*sin(t*10+3*a)+.046*sin(13*t+1)*t
+            end = 1.535+.015*sin(7*a)+.009*cos(3*a)-.012*abs(sin(a))**5+.012*sin(a)
+            # Follow the parietal curve before the layers fall free.
+            z = 1.780+(end-1.780)*t**1.22
+            z += .004*sin(a*3+.8)*sin(pi*t)
+            r = 1-.80*(1-t)**5.3-.183*t**6+.059*sin(t*10+3*a)+.046*sin(13*t+1+1.5*a)*t
             return Vector((.129*sin(theta)*r,-.006-.143*cos(theta)*r,z))
         rows = []
         for i in range(13):
@@ -1460,8 +1462,8 @@ def hairstyle(skull, name):
             for j in range(12):
                 t = j/11
                 p = bob(a+.038*sin(9*t+i),t)
-                p.z -= t**5*(.011+.009*sin(i*3.4))
-                p += Vector((sin(a),-cos(a),0))*.012*sin(t*pi)
+                p.z -= t**4*(.006+.006*sin(i*3.4))
+                p += Vector((sin(a),-cos(a),0))*.013*sin(t*pi)
                 pts.append(p)
             card(pts,.0085 if i>1 else .004,base=.035,root_at_end=False)
     for d in (-1,1):
@@ -1615,11 +1617,11 @@ def tendrils(head, name, hair_tint, shine):
                     a = phase+pitch*t*(1.17-.17*t)
                     ease = min(1,t*2.9)
                     reach = ease*(2-ease)
-                    amp = (.0067 if curl else .0065)*(.69+.31*t)
+                    amp = (.0069 if curl else .0058)*(.69+.31*t)
                     points.append((side*(.077+amp*sin(a)+.019*reach+.0021*j-.013*t*t),
                                    -.065-.014*reach+amp*cos(a)-.005*j,
                                    1.724-t*length))
-                    radius.append((.00128 if j else .00182)*(.06+.94*(1-t)**.84))
+                    radius.append((.00076 if j else .00114)*(.06+.94*(1-t)**.84))
                 head.cord(points,radius,shine if j==1 else hair_tint,4)
     elif name in ('theo','max','jules'):
         for side in (-1,1):
@@ -2058,6 +2060,49 @@ def neck_join(skull, coat_mesh, throat):
     smooth(skull.data,range(468,468+8*len(OVAL)),skull.scale,skull.location)
 
 
+def contact_shade(root):
+    """Bake short-range occlusion into the existing garment and case palette.
+
+    Cast a cosine-weighted hemisphere at each surface point. Limit the
+    radius to local seams so rotating a shoulder or wrist cannot leave an
+    imprint on the torso. Sample in rest metres, before posing the joints.
+    """
+    from mathutils.bvhtree import BVHTree
+    samples = []
+    for k in range(28):
+        theta = 2.399963*k
+        r = sqrt((k+.5)/28)
+        samples.append(Vector((r*cos(theta),r*sin(theta),sqrt(1-r*r))))
+    for obj in root.children_recursive:
+        if obj.type != 'MESH' or obj.data.materials[0] not in (CLOTH,CASE):
+            continue
+        mesh = obj.data
+        if root.name != 'pipette' and not obj.name.endswith(('_coat','_sleeveL','_sleeveR')):
+            continue
+        tree = BVHTree.FromPolygons([v.co for v in mesh.vertices],
+                                    [f.vertices[:] for f in mesh.polygons])
+        palette = mesh.color_attributes['Palette'].data
+        radius = .038 if root.name=='pipette' else .026
+        for v in mesh.vertices:
+            if v.co.z+obj['pivot'][2]<1.02 and root.name!='pipette':
+                continue
+            n = v.normal
+            if n.length_squared < .5:
+                continue
+            rot = n.to_track_quat('Z','Y')
+            origin = v.co + n*.00045
+            blocked = 0
+            for direction in samples:
+                _,_,_,d = tree.ray_cast(origin,rot@direction,radius)
+                if d is not None:
+                    blocked += (1-d/radius)**2
+            level = min(4,round(7*blocked/len(samples)))
+            if level:
+                c = palette[v.index]
+                value = 1-level*.162
+                c.color = tuple(x*value for x in c.color[:3])+(1,)
+
+
 def person(data):
     name, scale, width, skin, hair_tint, shine, trim = data
     root = node(name)
@@ -2068,14 +2113,15 @@ def person(data):
     for side, suffix in [(1, 'L'), (-1, 'R')]:
         lower_body(root, name, side, suffix, trim)
         arm(root, name, side, suffix, width, trim)
+    contact_shade(root)
     return root
 
 
 def robot():
     root = node('pipette')
     body = Part()
-    def shell(part, profile, tint):
-        part.loft([(z, 0, 0, rx, ry) for z, rx, ry in profile], tint, 24, power=.78)
+    def shell(part, profile, tint, segments=24):
+        part.loft([(z, 0, 0, rx, ry) for z, rx, ry in profile], tint, segments, power=.78)
     shell(body, [(.032, .153, .148), (.048, .19, .18), (.108, .186, .178)], BOOT)
     shell(body, [(.062, .185, .185), (.09, .204, .198), (.11, .205, .199),
                 (.117, .198, .194), (.152, .194, .187), (.187, .146, .145)], WHITE)
@@ -2134,10 +2180,11 @@ def robot():
     brain = Part()
     # A porcelain shell, with the visor seated on a single
     # continuous rounded gasket instead of two intersecting half-lofts.
-    shell(brain, [(.656,.098,.093),(.668,.156,.131),(.692,.201,.156),
-                  (.736,.237,.174),(.793,.253,.182),(.866,.256,.182),
-                  (.921,.246,.179),(.971,.222,.167),(1.010,.181,.150),
-                  (1.044,.119,.100),(1.058,.060,.052),(1.061,.014,.014)], 'fff8ed')
+    shell(brain, [(.656,.098,.093),(.660,.128,.112),(.668,.156,.131),(.692,.201,.156),
+                  (.713,.222,.167),(.736,.237,.174),(.763,.247,.179),(.793,.253,.182),(.866,.256,.182),
+                  (.921,.246,.179),(.971,.222,.167),(.993,.202,.159),(1.010,.181,.150),
+                  (1.028,.155,.129),
+                  (1.044,.119,.100),(1.058,.060,.052),(1.061,.014,.014)], 'fff8ed',32)
     for d in (-1, 1):
         brain.oval((d*.246, 0, .848), (.027, .081, .081), SHIRT, n=12, m=9)
         brain.oval((d*.255, 0, .848), (.023, .072, .072), ALLOY, n=12, m=9)
@@ -2146,7 +2193,12 @@ def robot():
         brain.oval((d*.285, 0, .848), (.005, .038, .038), WHITE, n=14, m=8)
         for a in (-1, 0, 1):
             brain.oval((d*.289, .012*a, .848), (.003,.004,.004), SHIRT, n=7, m=4)
-    shell(brain, [(.666,.154,.131),(.672,.168,.140)], 'bf6c38')
+        # Threaded retainers on the serviceable speaker surround.
+        for i in range(6):
+            a = i*pi/3+pi/6
+            brain.oval((d*.278,.051*cos(a),.848+.051*sin(a)),
+                       (.0024,.0028,.0028),BOOT,n=5,m=3)
+    shell(brain,[(.666,.154,.131),(.672,.168,.140)], 'bf6c38')
     # Rear intake and vertical status strip on the service door.
     for d in (-1,1):
         for j in range(3):
@@ -2185,11 +2237,12 @@ def robot():
     vis.build('pipette_visor',head,(0,0,.851),VISOR)
     lights = Part()
     for d in (-1,1):
-        lights.loft([(.812,d*.078,-.222,.005,.005),(.815,d*.078,-.222,.013,.009),
-                     (.826,d*.078,-.222,.016,.01),(.874,d*.078,-.222,.016,.01),
-                     (.885,d*.078,-.222,.013,.009),(.888,d*.078,-.222,.005,.005)],
+        lights.loft([(.812,d*.078,-.2188,.005,.005),(.815,d*.078,-.2188,.013,.009),
+                     (.826,d*.078,-.2188,.016,.009),(.874,d*.078,-.2188,.016,.009),
+                     (.885,d*.078,-.2188,.013,.009),(.888,d*.078,-.2188,.005,.005)],
                     'bcff62',12)
     lights.build('pipette_eyes',head,(0,-.2,.850),LED)
+    contact_shade(root)
     return root
 
 

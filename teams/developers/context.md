@@ -6,7 +6,7 @@
 
 ## Current State
 
-The Humanoit v1.1 cast uses fitted facial planes, curved hair guides and station-specific coat patterns. Pipette’s visor lighting reads the moving eye assembly. Run the [character checks](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) for both exports and rebuild every capture after changing a pose or material.
+The Humanoit v1.1 cast uses fitted facial planes, curved hair guides and station-specific coat patterns. The close-up renderer binds lashes, brows and beards to expression offsets, adds two fitted pairs of lenses and fades fine hair in wide views. Pipette’s shell and visor share reflected lights. The packed crew and block total 429,380 bytes before portrait requests. Run the [character checks](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) for both exports and rebuild every capture after changing a pose or material.
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 

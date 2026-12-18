@@ -12,9 +12,9 @@ const subjects = [...stations.map(({ owner }) => owner.toLowerCase()), 'pipette'
 
 async function studio({ THREE, loadTeam }) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(560, 560);
+    renderer.setSize(896, 896);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.07;
+    renderer.toneMappingExposure = 1.015;
     document.body.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(19, 1, 0.1, 5);
     const scene = new THREE.Scene();
@@ -36,19 +36,19 @@ async function studio({ THREE, loadTeam }) {
         source.position.set(x, y, z);
         scene.add(source);
     }
-    light(-2, 2.5, 2, 0xffeee1, 1.86);
-    light(2, 1.3, -2, 0xffdbba, 5.1);
-    light(2, 1.5, 2, 0xecf6ff, 0.84);
-    scene.add(new THREE.HemisphereLight(0xfff4ee, 0x95765c, 1.94));
+    light(-2.4, 2.1, 2.4, 0xffede1, 2.12);
+    light(1.95, 1.5, -2.1, 0xffc48b, 6.45);
+    light(2.2, 1.3, 2, 0xdceaff, 0.71);
+    scene.add(new THREE.HemisphereLight(0xfff4ee, 0x95765c, 1.69));
     const { scene: crew } = await loadTeam();
     // Shoulder angle, counter-turn, tilt, brow, smile and relaxed lid.
     const turns = {
-        jules: [0.46, -0.32, -0.05, 0.12, 0.55, 0.08],
-        nina: [-0.4, 0.29, 0.072, 0.21, 0.44, 0.035],
-        theo: [-0.5, 0.34, -0.036, 0.13, 0.37, 0.04],
-        ava: [0.38, -0.28, 0.064, 0.16, 0.57, 0.045],
-        mira: [-0.34, 0.26, -0.052, -0.05, 0.46, 0.14],
-        max: [0.32, -0.23, 0.037, -0.09, 0.32, 0.04],
+        jules: [0.46, -0.32, -0.05, 0.12, 0.61, 0.115],
+        nina: [-0.4, 0.29, 0.072, 0.21, 0.58, 0.08],
+        theo: [-0.5, 0.34, -0.036, 0.13, 0.47, 0.098],
+        ava: [0.38, -0.28, 0.064, 0.16, 0.75, 0.069],
+        mira: [-0.34, 0.26, -0.052, -0.05, 0.61, 0.183],
+        max: [0.32, -0.23, 0.037, -0.09, 0.49, 0.076],
         pipette: [-0.29, 0.12, -0.09],
     };
     window.sit = id => {
@@ -105,7 +105,7 @@ async function render(page, verify) {
 
 capture(
     render,
-    { viewport: { width: 560, height: 560 } },
+    { viewport: { width: 896, height: 896 } },
     `import * as THREE from 'three';
                 import { loadTeam } from './graphics/models.js';
                 window.ready = (${studio})({ THREE, loadTeam });`

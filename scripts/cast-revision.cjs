@@ -26,6 +26,7 @@ function castRevision() {
             'graphics/lab-portrait.js',
             'graphics/lab-complexion.js',
             'graphics/lab-hair.js',
+            'graphics/lab-groom.js',
             'graphics/lab-performance.js',
             'graphics/lab-motion.js',
         ]),

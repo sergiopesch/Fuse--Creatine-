@@ -1,5 +1,6 @@
 import { shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute } from 'three';
+import { fitLenses } from './lab-groom.js';
 import { lightHair } from './lab-hair.js';
 
 // Meshopt rounds each rest point and each morph offset separately. A closed
@@ -86,6 +87,47 @@ function fitEyes(node) {
     geometry.setAttribute('socket', new Float32BufferAttribute(socket, 4));
 }
 
+// Analytic reflections of the high windows and instrument rails. Use the
+// same light cards in the faceplate and clear coat so both move together.
+const studio = /* glsl */ `
+    vec3 studioLights(vec3 ray, float blur) {
+        vec2 q = vec2(ray.x,ray.y-.14*ray.x);
+        float a = blur+.006;
+        vec2 uv = abs(q-vec2(-.37,.36))-vec2(.29,.117);
+        float panel = 1.-smoothstep(-a,a,max(uv.x,uv.y));
+        panel *= (.23+.77*smoothstep(.006,.006+a,abs(q.x+.46)));
+        float slit = 1.-smoothstep(.013,.013+a,abs(q.x+.724));
+        float warm = slit*smoothstep(-.45,-.22,q.y)*(1.-smoothstep(.48,.67,q.y));
+        float rail = 1.-smoothstep(.012,.012+a,abs(q.y-.62));
+        float sky = smoothstep(.14,.95,q.y)*.157;
+        float shelf = smoothstep(.36,.8,q.x)*(1.-smoothstep(.02,.02+a,abs(q.y+.12)));
+        return (vec3(.73,.86,1.)*(panel+.55*rail+sky) +
+            vec3(1.,.605,.31)*(.36*warm+.14*shelf)) * smoothstep(-.35,.23,ray.z);
+    }
+`;
+
+function clearCoat(material) {
+    material.roughness = 0.32;
+    material.customProgramCacheKey = () => 'fuse-ceramic';
+    material.onBeforeCompile = shader => {
+        shader.fragmentShader =
+            studio +
+            shader.fragmentShader.replace(
+                '#include <opaque_fragment>',
+                `
+            vec3 gaze = normalize(vViewPosition);
+            vec3 card = studioLights(reflect(-gaze, normal),.048);
+            float fresnelCoat = pow(1.-saturate(dot(gaze,normal)),3.);
+            float copper = smoothstep(.08,.27,diffuseColor.r-diffuseColor.g);
+            float porcelain = smoothstep(.24,.61,diffuseColor.g);
+            outgoingLight *= mix(vec3(.8,.87,.96),vec3(.97,.984,1.),porcelain);
+            outgoingLight += card*(.21+.54*copper+.41*fresnelCoat)*mix(vec3(1.),vec3(1.,.61,.23),copper);
+            outgoingLight += .071*fresnelCoat;
+            #include <opaque_fragment>`
+            );
+    };
+}
+
 // Pipette's smoked display follows the actual LEDs, including their
 // blink scale. Work in visor coordinates for both mesh encodings.
 function lightVisor(node, eyes) {
@@ -106,23 +148,35 @@ function lightVisor(node, eyes) {
             value: packed ? [node.position.x, node.position.y, node.scale.x] : [0, 0, 1],
         };
         shader.vertexShader =
-            'varying vec2 panelUV; uniform vec3 screenFit;\n' +
+            'varying vec2 panelUV; varying vec3 panelX,panelY; uniform vec3 screenFit;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
-                '#include <begin_vertex>\npanelUV = position.xy*screenFit.z+screenFit.xy;'
+                '#include <begin_vertex>\npanelUV = position.xy*screenFit.z+screenFit.xy; panelX=normalize(modelViewMatrix[0].xyz); panelY=normalize(modelViewMatrix[1].xyz);'
             );
         shader.fragmentShader =
-            'varying vec2 panelUV; uniform vec3 display;\n' +
+            studio +
+            'varying vec2 panelUV; varying vec3 panelX,panelY; uniform vec3 display;\n' +
             shader.fragmentShader.replace(
                 '#include <opaque_fragment>',
                 `
             vec2 d = abs(panelUV - display.xy);
             float radius = length(vec2(d.x-.078,max(0.,d.y-.022*display.z)));
             float halo = exp(-pow2(radius/.032))*(.35+.65*display.z);
-            vec3 reflected = reflect(-normalize(vViewPosition),normal);
-            float window = smoothstep(.34,.44,reflected.y)*(1.-smoothstep(.72,.80,reflected.y));
+            // Use the gradient of the continuous visor, avoiding a kink
+            // in the lamp reflection at each ring of the exported lens.
+            vec2 q = panelUV/vec2(.228,.154);
+            vec2 slope = q*(vec2(.78,.105)+vec2(.13,.28)*q*q);
+            vec3 curved = normalize(cross(panelX,panelY)+panelX*slope.x+panelY*slope.y);
+            vec3 reflected = reflect(-normalize(vViewPosition),curved);
+            vec3 window = studioLights(reflected,.011);
             float edge = 1.-saturate(dot(normal, normalize(vViewPosition)));
-            outgoingLight += vec3(.097,.152,.206)*(window*(.35+.65*abs(reflected.x))+edge*edge);
+            outgoingLight += window*(.107+.31*edge)+vec3(.067,.102,.153)*edge*edge;
+            // Edge seal and a fine black matrix under the smoked glass.
+            vec2 cell = panelUV*440.;
+            float resolved = 1.-smoothstep(.23,.56,max(fwidth(cell.x),fwidth(cell.y)));
+            halo *= 1.+.145*resolved*(cos(cell.x*6.283)+cos(cell.y*6.283));
+            float gasket = length(pow(abs(panelUV/vec2(.229,.163)),vec2(1.57)));
+            outgoingLight *= 1.-.69*smoothstep(.907,.976,gasket);
             outgoingLight += vec3(.055,.158,.009)*halo;
             // A short, upturned status line moves with the display.
             vec2 p = panelUV - .55*display.xy;
@@ -136,9 +190,11 @@ function lightVisor(node, eyes) {
 
 export function lightCrew(root) {
     const tile = skinTile();
+    const styles = [];
     root.traverse(node => {
         const { material, geometry } = node;
         if (!material?.isMeshStandardMaterial) return;
+        if (material.name === 'Ceramic shell') return clearCoat(material);
         if (material.name === 'Visor')
             return lightVisor(node, root.getObjectByName('pipette_eyes'));
         if (material.name === 'Cotton and knit') {
@@ -159,9 +215,40 @@ export function lightCrew(root) {
                 shader.fragmentShader =
                     fabric +
                     'uniform sampler2D twillTile;\n' +
-                    shader.fragmentShader.replace(
-                        '#include <opaque_fragment>',
-                        `
+                    shader.fragmentShader
+                        .replace(
+                            '#include <normal_fragment_maps>',
+                            `
+                        #include <normal_fragment_maps>
+                        #ifdef USE_SKINNING
+                            // Tension travels diagonally from the armpit to the placket.
+                            // Map both the displacement and its gradient in rest space.
+                            float sideX = abs(pattern.x);
+                            float tension = pattern.y - .48*sideX - .17*pattern.z;
+                            float rib = exp(-pow2((tension-1.145)/.121))*smoothstep(.044,.177,sideX);
+                            float elbow = exp(-pow2((pattern.y-1.12)/.083))*smoothstep(.17,.193,sideX);
+                            float waist = exp(-pow2((pattern.y-1.04)/.103))*(1.-smoothstep(.15,.21,sideX));
+                            float sleeve = pattern.y + .48*pattern.z + .14*pattern.x;
+                            float seamLine = sideX-.117-.24*(pattern.y-1.29);
+                            float dart = exp(-pow2(seamLine/.046))*exp(-pow2((pattern.y-1.32)/.163));
+                            float longFold = 111.*seamLine+1.55*sin(26.*pattern.y+pattern.x*4.);
+                            float pull = 104.*tension+1.65*sin(pattern.x*33.+pattern.y*13.);
+                            float curl = 152.*sleeve+2.*cos(pattern.x*31.);
+                            float ripple = .61*rib*sin(pull) + .56*dart*sin(longFold) +
+                                .68*elbow*(sin(curl)+.38*sin(1.8*curl)) +
+                                .38*waist*sin(137.*pattern.y+3.6*sin(pattern.x*16.));
+                            float relief = ripple * .0026;
+                            vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+                            vec3 u = cross(dy,normal), v = cross(normal,dx);
+                            float det = dot(dx,u);
+                            vec3 gradient = dFdx(relief)*u+dFdy(relief)*v;
+                            float fabric = smoothstep(.24,.52,diffuseColor.g);
+                            normal = normalize(normal-fabric*sign(det)*gradient/max(1.e-8,abs(det)));
+                        #endif`
+                        )
+                        .replace(
+                            '#include <opaque_fragment>',
+                            `
                     float weave = dot(diffuseColor.rgb,vec3(.22,.67,.11));
                     float nap = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.);
                     outgoingLight += diffuseColor.rgb * (vec3(.07,.075,.083) + nap * .1);
@@ -180,19 +267,48 @@ export function lightCrew(root) {
                         float cotton = smoothstep(.31,.62,weave);
                         outgoingLight *= 1. + cotton*(.041*dye.x+.027*dye.y+
                             .124*resolved*(.55*thread+.45*crossings));
+                        float y = pattern.y;
+                        float throat = smoothstep(1.485,1.514,y)*smoothstep(.026,.119,diffuseColor.r-diffuseColor.b);
+                        float tendon = exp(-pow2((sideX-.025-.37*(y-1.50))/.009));
+                        float underJaw = smoothstep(1.501,1.558,y);
+                        outgoingLight *= 1. + cotton*(.116*ripple-.105*abs(ripple));
+                        // Keep the throat within the face's colour range. The
+                        // side tendons emerge from the collar below each ear.
+                        vec3 shade = vec3(.87,.89,1.04)*(.88-.39*underJaw+.105*tendon);
+                        outgoingLight *= mix(vec3(1.),shade*(1.+.099*dye.y),throat);
+                        // Stitches down the placket, plus a thin return shadow
+                        // inside the edge of the breast pocket.
+                        float stitches = 1.-smoothstep(.18,.54,fwidth(y)*202.);
+                        stitches *= .5+.5*sin(1270.*y);
+                        float welt = exp(-pow2((sideX-.011)/.0015))*(1.-smoothstep(1.272,1.305,y));
+                        vec2 box = abs(pattern.xy-vec2(-.104,1.227))-vec2(.035,.042);
+                        float slit = max(box.x,box.y);
+                        float pocket = exp(-pow2((slit-.001)/.004));
+                        outgoingLight *= 1.-smoothstep(.016,.072,pattern.z)*cotton*
+                            (.33*pocket+.21*welt*(1.-.78*stitches));
                         // Contact shadow under the chin, behind the lapels
                         // and in the two folds between ribs and arms.
                         float chin = length((pattern-vec3(0.,1.542,.068))/vec3(.092,.066,.095));
                         float seam = length((vec2(abs(pattern.x),pattern.y)-vec2(.17,1.262))/vec2(.063,.162));
-                        outgoingLight *= 1. - .44*(1.-smoothstep(.32,1.18,chin))*(1.-smoothstep(1.47,1.52,pattern.y))
+                        outgoingLight *= 1. - .56*(1.-smoothstep(.27,1.31,chin))*(1.-smoothstep(1.48,1.52,pattern.y))
                             - .23*(1.-smoothstep(.13,1.,seam));
                     #endif
                     #include <opaque_fragment>`
-                    );
+                        );
             };
             return;
         }
-        if (material.name.endsWith(' hair')) return lightHair(node);
+        if (material.name.endsWith(' hair')) {
+            if (material.name === 'Skin and hair') {
+                const frame = node.parent.name.endsWith('_hair') ? node.parent : node;
+                const id = frame.name.split('_')[0];
+                if (id === 'max' || id === 'nina')
+                    styles.push(() => frame.add(fitLenses(node, id)));
+            }
+            const style = lightHair(node);
+            if (style) styles.push(style);
+            return;
+        }
         if (!material.name.endsWith(' complexion')) return;
 
         // Measure each exported head once in its own coordinates. Meshopt
@@ -214,4 +330,6 @@ export function lightCrew(root) {
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);
         };
     });
+    // Quantization can reorder a face and its locks. Wait for both fits.
+    for (const style of styles) style();
 }

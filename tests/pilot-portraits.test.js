@@ -529,3 +529,67 @@ test.each(['glb', 'bin'])(
         }
     }
 );
+
+test.each(['glb', 'bin'])(
+    'close views of the .%s crew keep fibres on moving faces and lenses inside the eyewires',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        const camera = new PerspectiveCamera(31, 1, 0.01, 100);
+        const renderer = { getContext: () => ({ drawingBufferHeight: 900 }) };
+        for (const { owner } of stations) {
+            const id = owner.toLowerCase();
+            const head = scene.getObjectByName(id + '_head');
+            const face = head
+                .getObjectsByProperty('isMesh', true)
+                .find(n => n.morphTargetInfluences);
+            const fibres = head.getObjectByName(id + '_fibres');
+            const { geometry, material } = fibres;
+            const { position, kind, deltaA, deltaB } = geometry.attributes;
+            expect(position.count).toBeLessThan(65535);
+            expect(material.uniforms.pose.value).toBe(face.morphTargetInfluences);
+            for (const attr of Object.values(geometry.attributes)) {
+                expect(attr.count).toBe(position.count);
+                expect(attr.array.every(Number.isFinite)).toBe(true);
+            }
+            const travel = new Float32Array(6);
+            const shift = new Vector3();
+            const rotation = new Vector3();
+            for (let i = 0; i < kind.count; i += 2) {
+                const type = kind.getX(i);
+                const a = shift.fromBufferAttribute(deltaA, i).length();
+                const b = rotation.fromBufferAttribute(deltaB, i).length();
+                travel[type] = Math.max(travel[type], a);
+                if (type === 1) travel[0] = Math.max(travel[0], b);
+            }
+            expect(travel[2]).toBeGreaterThan(0.001); // brow
+            expect(travel[3]).toBeGreaterThan(0.003); // closing lashes
+            expect(travel[4] > 0).toBe(id === 'nina');
+            const bearded = id === 'theo' || id === 'jules';
+            expect(travel[1] > 0.004).toBe(bearded);
+            expect(travel[0] > 0.002).toBe(bearded);
+            // Crossing the cutoff in either direction must restore the same geometry.
+            for (const depth of [1, 20, 1]) {
+                fibres.modelViewMatrix.makeTranslation(0, 0, -depth);
+                material.onBeforeRender(renderer, scene, camera);
+                expect(geometry.drawRange.count).toBe(depth === 1 ? geometry.index.count : 0);
+            }
+            const lens = head.getObjectByName(id + '_lenses');
+            expect(!!lens).toBe(id === 'nina' || id === 'max');
+            if (!lens) continue;
+            const rim = lens.geometry.attributes.position;
+            const lensIndex = lens.geometry.index;
+            const sides = new Set();
+            for (let i = 0; i < lensIndex.count; i += 3) {
+                const side = Math.sign(rim.getX(lensIndex.getX(i)));
+                sides.add(side);
+                for (let j = i; j < i + 3; j++) {
+                    const v = lensIndex.getX(j);
+                    expect(side * rim.getX(v)).toBeGreaterThan(0.009);
+                    expect(rim.getZ(v)).toBeGreaterThan(0.098);
+                    expect(rim.getZ(v)).toBeLessThan(0.145);
+                }
+            }
+            expect(sides).toEqual(new Set([-1, 1]));
+        }
+    }
+);
