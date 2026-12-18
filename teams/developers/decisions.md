@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-18 | Refine all seven lab characters with Humanoit v1.1
+
+Keep the fictional portrait inputs and seven facial controls stable. Fit the facial planes and station uniforms in Blender. Subdivide curved hair guides at load so the cast keeps the same material count and stays within the browser transfer budget. Store the packing settings in one place for the site and fresh-checkout tests. Include the portrait camera and poses in the capture revision. [Character notes](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) cover the matching views and station colours.
+
 ## 2026-12-16 | Follow the sample from the mixing bench
 
 Open beside Dr Mira with one question about the simulated six-second limit. Give the visitor a guided run and a manual route. The first four camera moves sample the mechanism clock. Manual steering takes over the current bearing, including the opening phone tilt. A reduced-motion visit stays at each fixed station. Show walking markers only when the visitor is on foot. The station rail remains available to everyone.

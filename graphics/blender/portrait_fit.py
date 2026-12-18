@@ -234,3 +234,56 @@ def brow_lift(name, x, height, depth, side):
     lift = inner*exp(-((x-24)/19)**2)
     sweep = outer*exp(-((x-47)/17)**2)*(1+side*lead)
     return (side*(.22*sweep-.05*lift), -.15*(lift+sweep), lift+sweep), .001*mask
+
+
+# Humanoit v1.1 src/head/smoothing.js, adapted to the much sparser
+# MediaPipe triangulation. Work in millimetres in a local tangent frame.
+# Sculpt in the same pass, after sampling the untouched landmark field.
+# Forehead, malar and chin smoothing, jaw breadth, chin projection, brow rise.
+SCULPT = {
+    'mira':  (.94,.63,.61, -2.2, 1.3,  1.0),
+    'ava':   (.87,.44,.60,  1.2, 0.8,  2.0),
+    'nina':  (.72,.38,.44, -1.1, 1.9,  1.1),
+    'theo':  (.56,.42,.45,  3.6, 3.2, -0.6),
+    'max':   (.89,.61,.66,  1.8, 1.6,  0.8),
+    'jules': (.76,.40,.53,  3.0, 2.6, -0.7),
+}
+
+
+def refine_planes(name, points, triangles):
+    import numpy as np
+    forehead, cheek, chin, jaw, projection, lift = SCULPT[name]
+    p = np.array(points[:468])*1000
+    a,b,c = np.asarray(triangles).T
+    faces = np.cross(p[b]-p[a],p[c]-p[a])
+    normals = np.zeros_like(p)
+    area = np.zeros(len(p))
+    for ids in (a,b,c):
+        np.add.at(normals,ids,faces)
+        np.add.at(area,ids,np.linalg.norm(faces,axis=1))
+    normals /= np.maximum(1.e-9,np.linalg.norm(normals,axis=1))[:,None]
+    for i, point in enumerate(points[:468]):
+        x,depth,y = abs(p[i,0]),-p[i,1],p[i,2]-1650
+        # Pin both openings, the bridge and the join to the skull.
+        guard = ease((depth-65)/26)
+        arch = window(y,10,44,12)*band(x,39,19)*guard
+        point.z += .001*lift*arch
+        plane = window(-y,56,129,26)*ease((x-31)/27)*ease((depth-34)/23)
+        point.x += (.001 if point.x>0 else -.001)*jaw*plane
+        point.y -= .001*projection*window(-y,99,149,19)*ease((44-x)/22)*guard
+        mask = max(forehead*window(y,30,102,17)*ease((78-x)/25),
+                   cheek*window(x,29,77,16)*window(-y,10,109,18),
+                   chin*window(-y,96,134,14)*ease((49-x)/16))
+        if mask*guard == 0:
+            continue
+        n = normals[i]
+        tangent = np.cross(n,[0,0,1])
+        tangent /= max(1.e-9,np.linalg.norm(tangent))
+        d = (p-p[i])/14
+        u,v = d@tangent,d@np.cross(n,tangent)
+        basis = np.stack((np.ones_like(u),u,v,u*u,u*v,v*v))
+        align = np.clip((normals@n-.35)/.45,0,1)
+        weights = area*np.exp(-.5*np.sum(d*d,axis=1))*align**2*(3-2*align)
+        weighted = basis*weights
+        height = np.linalg.solve(weighted@basis.T+1.e-6*np.eye(6),weighted@(14*d@n))[0]
+        point.xyz = tuple(point[j]+.0013*n[j]*mask*guard*tanh(height/1.3) for j in range(3))

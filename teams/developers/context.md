@@ -1,10 +1,12 @@
 # Developers Team — Current Context
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-18
 **Team Code**: DEV
 **Orchestration Mode**: manual
 
 ## Current State
+
+The Humanoit v1.1 cast uses fitted facial planes, curved hair guides and station-specific coat patterns. Pipette’s visor lighting reads the moving eye assembly. Run the [character checks](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) for both exports and rebuild every capture after changing a pose or material.
 
 The local Node 24 build includes the research website, a public simulation and protected consoles. Run `npm ci`, `npm run dev`, `npm run ci` and `npm run test:browser` from the root. The public guide and simulation work without provider keys. Each visitor's simulation is separate from scheduled research. The CLI handles the file queue independently of the dashboard. See [setup and credentials](../../README.md).
 

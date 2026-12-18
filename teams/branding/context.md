@@ -1,10 +1,12 @@
 # Branding Team — Current Context
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-18
 **Team Code**: BRD
 **Orchestration Mode**: manual
 
 ## Current State
+
+Keep the seven fictional characters consistent across the lab, notebook and illustrated views. Use the [station insignia and silhouette guide](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) when reviewing hair, collars and pocket details. Pipette has a rounded ivory shell, copper rim and a lime display.
 
 Keep the opening frame free of prompts and signup buttons. The product, headline and red espresso wave lead the story. The lab chapter heading opens the simulation. Keep the header settings and footer signup reachable by keyboard. Use each fictional portrait as the identity reference for the 3D character, caption, notebook and lighter station views.
 

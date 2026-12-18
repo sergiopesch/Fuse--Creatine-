@@ -479,3 +479,53 @@ test.each([
     expect(step().portrait).toBe(1);
     expect(nav.moving()).toBe(false);
 });
+
+test.each(['glb', 'bin'])(
+    'the .%s cast keeps the display aligned and the refined lock edges paired',
+    async ext => {
+        const scene = await cast(ext === 'bin');
+        const eyes = scene.getObjectByName('pipette_eyes');
+        const visor = scene.getObjectByName('pipette_visor').getObjectByProperty('isMesh', true);
+        const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+        visor.material.onBeforeCompile(shader);
+        const { display, screenFit } = shader.uniforms;
+        const [x, y, scale] = screenFit.value;
+        const point = new Vector3();
+        const surface = visor.geometry.attributes.position;
+        const bounds = [];
+        for (let i = 0; i < surface.count; ++i) {
+            point.fromBufferAttribute(surface, i);
+            bounds.push(Math.hypot(point.x * scale + x, point.y * scale + y));
+        }
+        expect(Math.max(...bounds)).toBeCloseTo(0.228, 2);
+        eyes.position.x = 0.013;
+        eyes.position.y -= 0.016;
+        eyes.scale.y = 0.13;
+        visor.material.onBeforeRender();
+        expect(display.value[0]).toBeCloseTo(0.013);
+        expect(display.value[1]).toBeCloseTo(-0.017);
+        expect(display.value[2]).toBeCloseTo(0.13);
+
+        for (const { owner } of stations) {
+            const hair = scene.getObjectByName(owner.toLowerCase() + '_locks');
+            const { attributes, index } = hair.getObjectByProperty('isMesh', true).geometry;
+            const { ribbon, position, color, normal, uv } = attributes;
+            for (const attribute of [ribbon, color, normal, uv]) {
+                expect(attribute.count).toBe(position.count);
+                expect(attribute.array.every(Number.isFinite)).toBe(true);
+            }
+            let ribbonFaces = 0;
+            let invalid = 0;
+            for (let i = 0; i < index.count; i += 3) {
+                const points = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+                const edges = points.map(v => ribbon.getX(v));
+                if (edges.every(x => x === 0)) continue;
+                ribbonFaces++;
+                if (!edges.includes(1) || !edges.includes(-1) || edges.includes(0)) invalid++;
+            }
+            expect({ owner, invalid }).toEqual({ owner, invalid: 0 });
+            expect(ribbonFaces).toBeGreaterThan(500);
+            expect(position.count).toBeLessThan(16000);
+        }
+    }
+);

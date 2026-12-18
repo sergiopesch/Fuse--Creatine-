@@ -97,7 +97,7 @@ export function createExpression(id, joints) {
     const direction = new Vector3();
     // Mira's reference eyes are taller at rest. The upper lid should just
     // overlap the iris. Use the same aperture for gaze travel and closure.
-    const restingLid = id === 'mira' ? 0.095 : 0;
+    const restingLid = id === 'mira' ? 0.145 : 0;
     function look(t, turn, inspect, sip, glance, blink, floor) {
         // A brief look away and back. Travel time grows with the size
         // of the saccade. Return to centre before the next cycle.

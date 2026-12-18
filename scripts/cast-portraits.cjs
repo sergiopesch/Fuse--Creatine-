@@ -18,33 +18,65 @@ async function studio({ THREE, loadTeam }) {
     document.body.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(19, 1, 0.1, 5);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x534943);
+    // Warm key on grey paper. Keep the head silhouette distinct at
+    // the small sizes used for captions and station controls.
+    const paper = document.createElement('canvas');
+    paper.width = paper.height = 256;
+    const ctx = paper.getContext('2d');
+    const wash = ctx.createRadialGradient(82, 132, 12, 92, 132, 188);
+    wash.addColorStop(0, '#a58d7d');
+    wash.addColorStop(0.54, '#66544b');
+    wash.addColorStop(1, '#292227');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, 256, 256);
+    scene.background = new THREE.CanvasTexture(paper);
+    scene.background.colorSpace = THREE.SRGBColorSpace;
     function light(x, y, z, color, intensity) {
         const source = new THREE.DirectionalLight(color, intensity);
         source.position.set(x, y, z);
         scene.add(source);
     }
-    light(-2, 2.5, 2, 0xffeee1, 2.1);
-    light(2, 1.3, -2, 0xffd6b8, 4.4);
-    light(2, 1.5, 2, 0xf2f7ff, 0.65);
+    light(-2, 2.5, 2, 0xffeee1, 1.86);
+    light(2, 1.3, -2, 0xffdbba, 5.1);
+    light(2, 1.5, 2, 0xecf6ff, 0.84);
     scene.add(new THREE.HemisphereLight(0xfff4ee, 0x95765c, 1.94));
     const { scene: crew } = await loadTeam();
+    // Shoulder angle, counter-turn, tilt, brow, smile and relaxed lid.
     const turns = {
-        jules: 0.13,
-        nina: -0.09,
-        theo: -0.14,
-        ava: 0.08,
-        mira: -0.1,
-        max: 0.1,
-        pipette: -0.21,
+        jules: [0.46, -0.32, -0.05, 0.12, 0.55, 0.08],
+        nina: [-0.4, 0.29, 0.072, 0.21, 0.44, 0.035],
+        theo: [-0.5, 0.34, -0.036, 0.13, 0.37, 0.04],
+        ava: [0.38, -0.28, 0.064, 0.16, 0.57, 0.045],
+        mira: [-0.34, 0.26, -0.052, -0.05, 0.46, 0.14],
+        max: [0.32, -0.23, 0.037, -0.09, 0.32, 0.04],
+        pipette: [-0.29, 0.12, -0.09],
     };
     window.sit = id => {
         const robot = id === 'pipette';
         const actor = crew.getObjectByName(id);
+        const [yaw, turn, tilt, brow, smile, lid] = turns[id];
         actor.scale.setScalar(1);
-        actor.rotation.y = turns[id];
-        const centre = robot ? 0.822 : id === 'ava' ? 1.66 : 1.637;
-        camera.position.set(0, centre + 0.028, robot ? 2.18 : 1.13);
+        actor.rotation.y = yaw;
+        const head = actor.getObjectByName(id + '_head');
+        head.rotation.set(0, turn, tilt, 'YXZ');
+        if (!robot) {
+            const mesh = head
+                .getObjectsByProperty('isMesh', true)
+                .find(m => m.morphTargetInfluences);
+            mesh.morphTargetInfluences.splice(
+                0,
+                7,
+                0,
+                brow,
+                (-(yaw + turn) * (1 - lid)) / 0.37,
+                0.05,
+                smile,
+                0,
+                lid
+            );
+        }
+        const centre = robot ? 0.822 : id === 'ava' ? 1.654 : 1.626;
+        camera.position.set(0, centre + 0.028, robot ? 2.18 : 1.2);
         camera.lookAt(0, centre, 0);
         scene.add(actor);
         renderer.render(scene, camera);

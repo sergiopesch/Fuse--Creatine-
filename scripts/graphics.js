@@ -9,6 +9,11 @@ const { gzipSync } = require('node:zlib');
 const root = path.resolve(__dirname, '..');
 const outdir = path.join(root, 'js', 'generated');
 
+// Leave positions and morphs at 14 bits. The 412 px portraits have
+// five UV steps per texel. Seven-bit normals and tints leave room for
+// the sleeve inlays, station embroidery and rounded visor.
+const teamFlags = ['-cz', '-vt', '11', '-vn', '7', '-vc', '7'];
+
 // Preserve the joints that the lab animates and the named tablet materials.
 // The tablet shader reads position directly, so it needs floating-point positions.
 function packModels() {
@@ -19,7 +24,7 @@ function packModels() {
         for (const [name, flags] of [
             // Three.js supports KHR_meshopt_compression and its colour filter.
             // The standalone tablet loader reads EXT_meshopt_compression only.
-            ['lab/team', ['-cz']],
+            ['lab/team', teamFlags],
             ['models/fuse', ['-cc', '-vpf']],
         ]) {
             const source = path.join(root, 'assets', name);
@@ -92,3 +97,4 @@ function buildGraphics() {
 
 if (require.main === module) buildGraphics();
 module.exports = buildGraphics;
+module.exports.teamFlags = teamFlags;

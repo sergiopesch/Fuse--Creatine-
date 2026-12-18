@@ -154,3 +154,7 @@ def fit_garment(name, width, vertices):
         # Lock the throat above the collar and leave all joint pivots intact.
         keep = min(1, max(0, (1.494-v.z)/.055))
         v.xyz = tuple(v[k] + keep*change[k] for k in range(3))
+
+# High and low sleeve pattern rows for the station tape.
+BANDS = {'mira':(18,17), 'ava':(17,16), 'nina':(19,18),
+         'theo':(18,16), 'max':(17,16), 'jules':(19,17)}

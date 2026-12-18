@@ -11,7 +11,7 @@ function digest(files) {
         const data = readFileSync(join(__dirname, '..', file));
         hash.update(file)
             .update('\0')
-            .update(file.endsWith('.js') ? data.toString().replace(/\r\n/g, '\n') : data);
+            .update(/\.c?js$/.test(file) ? data.toString().replace(/\r\n/g, '\n') : data);
     }
     return hash.digest('hex');
 }
@@ -29,7 +29,10 @@ function castRevision() {
             'graphics/lab-performance.js',
             'graphics/lab-motion.js',
         ]),
-        headshots: digest([...crew, 'pipette'].map(id => 'assets/lab/headshots/' + id + '.webp')),
+        headshots: digest([
+            'scripts/cast-portraits.cjs',
+            ...[...crew, 'pipette'].map(id => 'assets/lab/headshots/' + id + '.webp'),
+        ]),
         room: digest([
             // A change to the opening pose or light can otherwise leave
             // the homepage and Data Saver at a different bench or hour.

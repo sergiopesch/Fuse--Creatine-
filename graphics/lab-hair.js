@@ -1,6 +1,112 @@
 import { Float32BufferAttribute, MathUtils } from 'three';
 import { angleDelta } from './lab-blocking.js';
 
+// A ribbon has two rails with constant, different blue coordinates. The
+// scalp, bun and bob have at least three. Trace those rails in either
+// index order so meshopt can reorder the triangles freely. Subdivide the
+// guides only once at load time, retaining one indexed draw per hairstyle.
+function refineLocks(geometry) {
+    const { color, position, uv, normal } = geometry.attributes;
+    const index = geometry.index;
+    const neighbours = Array.from({ length: position.count }, () => new Set());
+    for (let i = 0; i < index.count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+            const a = index.getX(i + j);
+            const b = index.getX(i + ((j + 1) % 3));
+            neighbours[a].add(b);
+            neighbours[b].add(a);
+        }
+    }
+    const seen = new Set();
+    const strips = [];
+    let extra = 0;
+    for (let start = 0; start < position.count; start++) {
+        if (seen.has(start)) continue;
+        const group = new Set([start]);
+        for (const i of group) {
+            seen.add(i);
+            for (const j of neighbours[i]) group.add(j);
+        }
+        if (group.size < 12 || group.size > 32 || group.size % 2) continue;
+        const corners = [...group].filter(i => neighbours[i].size === 2);
+        if (corners.length !== 2) continue;
+        function rail(first) {
+            const row = [first];
+            for (const i of row) {
+                for (const j of neighbours[i]) {
+                    if (color.getZ(i) === color.getZ(j) && !row.includes(j)) row.push(j);
+                }
+            }
+            return row;
+        }
+        const a = rail(corners[0]);
+        const b = rail(corners[1]).reverse();
+        if (a.length !== b.length || a.length * 2 !== group.size || a[0] === b[0]) continue;
+        if (!a.every((v, i) => neighbours[v].has(b[i]))) continue;
+        const steps = a.length >= 10 ? 3 : 2;
+        strips.push({ a, b, steps });
+        extra += 2 * (steps - 1) * (a.length - 1);
+    }
+
+    const count = position.count + extra;
+    const ribbon = new Float32BufferAttribute(new Float32Array(count * 2), 2);
+    const attributes = [position, normal, uv, color].map(source => {
+        const array = new Float32Array(count * source.itemSize);
+        for (let i = 0; i < source.count; ++i)
+            for (let k = 0; k < source.itemSize; k++)
+                array[i * source.itemSize + k] = source.getComponent(i, k);
+        return new Float32BufferAttribute(array, source.itemSize);
+    });
+
+    // Cubic interpolation on both edges preserves the ribbon twist.
+    // Keep the colour and UV linear so an embedded root cannot overshoot.
+    let next = position.count;
+    function between(rail, i, t) {
+        const id = next++;
+        for (const dst of attributes) {
+            const size = dst.itemSize;
+            const data = dst.array;
+            for (let d = 0; d < size; d++) {
+                const p = data[rail[Math.max(0, i - 1)] * size + d];
+                const a = data[rail[i] * size + d];
+                const b = data[rail[i + 1] * size + d];
+                const q = data[rail[Math.min(i + 2, rail.length - 1)] * size + d];
+                const bend = (1 - t) * (2 * a - p - b) + t * (2 * b - a - q);
+                data[id * size + d] =
+                    a + (b - a) * t + (dst === attributes[0] ? 0.5 * t * (1 - t) * bend : 0);
+            }
+        }
+        return id;
+    }
+    const triangles = [];
+    for (const { a, b, steps } of strips) {
+        let left = a[0],
+            right = b[0];
+        ribbon.setXY(left, -1, 1);
+        ribbon.setXY(right, 1, 1);
+        for (let i = 0; i < a.length - 1; i++) {
+            for (let k = 1; k <= steps; k++) {
+                const l = k === steps ? a[i + 1] : between(a, i, k / steps);
+                const r = k === steps ? b[i + 1] : between(b, i, k / steps);
+                ribbon.setXY(l, -1, 1);
+                ribbon.setXY(r, 1, 1);
+                triangles.push(left, right, r, r, l, left);
+                left = l;
+                right = r;
+            }
+        }
+    }
+    for (let i = 0; i < index.count; i += 3) {
+        const v = index.getX(i);
+        if (!ribbon.getY(v)) triangles.push(v, index.getX(i + 1), index.getX(i + 2));
+    }
+    ['position', 'normal', 'uv', 'color'].forEach((key, i) =>
+        geometry.setAttribute(key, attributes[i])
+    );
+    geometry.setAttribute('ribbon', ribbon);
+    geometry.setIndex(triangles);
+}
+
 // Palette.b runs across the lock, so the edge with the same blue value
 // at both ends runs from root to tip. Smooth the direction over adjacent
 // triangles once, after decoding. A derivative per fragment would create
@@ -131,18 +237,19 @@ export function lightHair(node) {
         if (material.name === 'Skin and hair') fitTips(node);
         return;
     }
+    refineLocks(geometry);
     combDirection(geometry);
     material.roughness = 0.83;
     material.customProgramCacheKey = () => 'fuse-hair';
     material.onBeforeCompile = shader => {
-        const flow = 'varying vec3 vComb;\n';
+        const flow = 'varying vec3 vComb; varying vec2 vRibbon;\n';
         shader.vertexShader =
             flow +
-            'attribute vec3 comb;\n' +
+            'attribute vec3 comb; attribute vec2 ribbon;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
-            vComb = normalMatrix * comb;`
+            vComb = normalMatrix * comb; vRibbon = ribbon;`
             );
         shader.fragmentShader =
             flow +
@@ -160,20 +267,30 @@ export function lightHair(node) {
                 diffuseColor.rgb /= .88 + 1.85*diffuseColor.r;
                 diffuseColor.rgb *= vec3(vColor.rg, .5 + .5*vColor.g);
 
-                float lock = (vColor.b - .477)*1.91;
+                // Interpolate across each ribbon at full precision, even at
+                // the narrow tips where the packed tint has only a few steps.
+                float lock = mix((vColor.b - .477)*1.91, .5+.5*vRibbon.x,vRibbon.y);
+                float silk = fwidth(lock);
+                float wisps = sin(33.*lock+2.8*vMapUv.y)+.43*sin(61.*lock);
+                float taper = abs(vRibbon.x) + (.12*wisps+.071)*(1.-smoothstep(.035,.18,silk));
+                if(taper>1.) discard;
                 // Fade fine fibres before they can flicker on a phone.
-                float footprint = fwidth(lock);
+                float footprint = silk;
                 float fibre = (1. - smoothstep(.017,.048,footprint))*
                     (.56*sin(81.*lock)+.44*sin(122.*lock+.8));
                 // A broader lock is still resolved when fine strands are
                 // too narrow to sample. Neither band survives minification.
                 float bundle = (1. - smoothstep(.054,.162,footprint))*sin(18.85*lock+.44);
+                // Two longer fibres are visible on narrow curls even
+                // after the high-frequency strand detail has filtered out.
+                float fold = (1.-smoothstep(.12,.32,footprint))*sin(11.*lock+vMapUv.y*4.);
+                float grouping = 1.+.26*fold+.14*bundle;
                 // Directional strands thin out into short, diffuse roots.
                 // Split the scalp transition along the comb before tinting it.
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
                 diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.83+.083*fibre));
-                diffuseColor.rgb *= 1. + (.36*fibre+.17*bundle)*(1. - .85*stubble);`
+                diffuseColor.rgb *= 1. + (.42*fibre+.24*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);`
                 )
                 .replace(
                     '#include <normal_fragment_begin>',
@@ -216,7 +333,8 @@ export function lightHair(node) {
                     outgoingLight -= (1.-stubble)*.48*
                         (reflectedLight.directSpecular+reflectedLight.indirectSpecular);
                     vec3 beam = directionalLights[0].color;
-                    outgoingLight += sheen * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
+                    outgoingLight *= mix(1.,grouping,vRibbon.y);
+                    outgoingLight += sheen * grouping * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
                         * (reflected+through+inner);
                 #endif
                 #include <opaque_fragment>`
