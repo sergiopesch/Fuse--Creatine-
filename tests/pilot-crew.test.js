@@ -3,13 +3,14 @@ const { buildSync } = require('esbuild');
 const { stations, createShift } = require('../graphics/pilot-run');
 const { cell, scale } = require('../graphics/pilot-scale');
 const studio = {};
-const { createCrew, Group, createRadio, lines, sampleTap } = runInNewContext(
+const { createCrew, Group, createRadio, lines, sampleTap, speechAt } = runInNewContext(
     buildSync({
         stdin: {
             contents: `export { Group } from 'three';
                 export { createCrew } from './graphics/pilot-crew.js';
                 export { sampleTap } from './graphics/pilot-transfer.js';
                 export { createRadio } from './graphics/pilot-audio.js';
+                export { speechAt } from './graphics/pilot-speech.js';
                 export { lines } from './graphics/pilot-lines.js';`,
             resolveDir: process.cwd(),
         },
@@ -260,3 +261,22 @@ test.each([true, false])(
         expect(actors.pipette.lips).toBeUndefined();
     }
 );
+
+test('speech interpolates jaw centres, anticipates lip shape and releases on silence', () => {
+    const state = {};
+    const line = { jaw: '0f0', lips: '7e7' };
+    speechAt(line, 0.02, state);
+    expect(state.vocal).toBe(0);
+    expect(state.lips).toBeCloseTo(0.32);
+    speechAt(line, 0.04, state);
+    expect(state.vocal).toBeCloseTo(0.5);
+    expect(state.lips).toBeCloseTo(0.82);
+    speechAt(line, 0.06, state);
+    expect(state.vocal).toBe(1);
+    speechAt(line, 0.13, state);
+    expect(state.vocal).toBe(0);
+    expect(state.lips).toBeUndefined();
+    speechAt({ jaw: '0f0' }, 0.04, state);
+    expect(state.vocal).toBeCloseTo(0.5);
+    expect(state.lips).toBeUndefined();
+});

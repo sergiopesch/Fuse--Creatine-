@@ -632,8 +632,11 @@ def coat(root, name, width, skin, trim):
                (1.602,0,-.019,.043*width,.045), (1.618,0,-.020,.026*width,.030)],
                skin, 24)
     neck_end = len(body.verts)
-    photo = bpy.data.images.load(str(DEST.parent/'portraits'/(name+'.webp')),check_existing=True)
+    # The neck colours use the original reference plate. The larger
+    # face atlas shares its UV layout, but carries different lighting.
+    photo = bpy.data.images.load(str(PORTRAITS/(name+'.webp')),check_existing=False)
     pixels = photo.pixels[:]
+    bpy.data.images.remove(photo)
     cx,top,span = {'jules':(226,286,61), 'mira':(225,305,37),
                    'ava':(218,305,49), 'nina':(224,290,46),
                    'theo':(223,307,54), 'max':(222,287,52)}[name]
@@ -1711,7 +1714,9 @@ def sculpt_face(root, name):
             # Fold the lateral projection into the cheek beyond the zygoma.
             # Unlike a planar projection this retains the texture's scale
             # along the jaw instead of smearing a single hair across it.
-            du = .008+depth*.068
+            # Taper the correction to zero across the bridge and philtrum.
+            # A constant offset mirrors a strip of nose texture down the centre.
+            du = (.008+depth*.068)*min(1,abs(x)/.037)
             u += du if side==0 else -du
             v += min(.045,max(0,(1.59-z)*.7))*depth
         else:
@@ -1758,7 +1763,7 @@ def sculpt_face(root, name):
                 v.x *= 1-(.052 if step==1 else .065)*weight
             uv = cheek + Vector((.023*cos(4*a+10*t), .022*sin(6*a-11*t)))
             if crown>.6:
-                uv = coords[10].lerp(coords[9],.55+.3*sin(a+t*5))
+                uv = coords[10].lerp(coords[9],.30+.11*sin(a+t*5))
             elif lower>.32 and name in ('theo','jules'):
                 uv = coords[172 if j<18 else 397]+Vector((.009*sin(6*a),.022*sin(6*a-11*t)))
             if step==1:

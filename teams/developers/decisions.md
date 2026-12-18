@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-18 | Separate the fitting plates from the close-up textures
+
+Keep the original landmarks and 412 px plates in the Blender authoring folder. Bake new AI-generated close-up detail onto that UV layout so animation channels, voice tracks and the two glasses remain aligned. The texture transfer increased by 782,628 bytes across six faces. Keep the finer geometry in the browser, preserve the packed pair budget and check both model formats. Evaluate the extra strand and atlas cost on hardware with limited texture memory. Use the existing stills for Data Saver.
+
 ## 2026-12-18 | Bind close-up detail to the existing crew
 
 Keep the seven face channels and the existing portrait files. The renderer samples the fitted mesh in head space after loading both the face and its guides, so reordering by the packer does not separate the attachments. Generate fine strands and lenses at load. The separate transparent draws cost memory and fill time in close views. Skip strand indices when the projected size fades to zero. Bake local occlusion into the coat and Pipette’s shell. The 10-bit UVs retain more than two steps per source texel and leave positions at 14 bits. Check both exports and the production download budget after further changes.

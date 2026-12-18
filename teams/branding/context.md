@@ -6,7 +6,7 @@
 
 ## Current State
 
-Keep the seven fictional characters consistent across the lab, notebook and illustrated views. Use the [station insignia and silhouette guide](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) when reviewing hair, collars and pocket details. Pipette has a rounded ivory shell, copper rim and a lime display. Judge the new brows and lashes during a blink, the two beard lengths during speech and the curved lenses in profile. The seven headshots use a warm edge light and individual expressions.
+Keep the seven fictional characters consistent across the lab, notebook and illustrated views. Use the [station insignia and silhouette guide](../../docs/lab-rendering.md#how-humanoit-fits-into-fuse) when reviewing hair, collars and pocket details. Pipette has a rounded ivory shell, copper rim and a lime display. Review the fictional cast at talking distance and in close-up. The iris should stay round during a blink, lashes should meet cleanly, and freckles should move with the cheeks. Check both beards during speech and both pairs of glasses in profile. The seven headshots use a warm edge light and individual expressions.
 
 Keep the opening frame free of prompts and signup buttons. The product, headline and red espresso wave lead the story. The lab chapter heading opens the simulation. Keep the header settings and footer signup reachable by keyboard. Use each fictional portrait as the identity reference for the 3D character, caption, notebook and lighter station views.
 

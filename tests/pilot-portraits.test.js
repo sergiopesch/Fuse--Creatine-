@@ -50,7 +50,7 @@ test('cast and published views belong to the same render (refresh with npm run l
     expect(castRevision()).toEqual(require('../graphics/cast-revision.json'));
 });
 
-// Each operator uses the original portrait as a surface texture.
+// Each operator uses a high-resolution atlas in the original portrait layout.
 // The notebook and speaker images are rendered from these faces.
 test('the Blender export keeps every portrait and expression channel attached', () => {
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
@@ -302,7 +302,10 @@ test.each(['glb', 'bin'])(
                 .getObjectByName(id + '_head')
                 .getObjectsByProperty('isMesh', true)
                 .find(part => part.geometry.attributes.socket);
-            const { socket } = face.geometry.attributes;
+            const { socket, eyeSide } = face.geometry.attributes;
+            expect(eyeSide.count).toBe(socket.count);
+            for (const attr of face.geometry.morphAttributes.position)
+                expect(attr.count).toBe(socket.count);
             const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
             face.material.onBeforeCompile(shader);
             const { irisPigment, dermis, lensShape, whiskers } = shader.uniforms;
@@ -317,6 +320,7 @@ test.each(['glb', 'bin'])(
                     if (socket.getZ(i) !== side || Math.abs(socket.getX(i)) > 0.6) continue;
                     // The five interior cornea rows must span the whole
                     // aperture. Lose one and the tear line moves off the lid.
+                    expect(eyeSide.getX(i)).toBe(side);
                     rows.add(Math.round(socket.getW(i) * 6));
                 }
                 expect({ id, side, rows }).toEqual({ id, side, rows: new Set([1, 2, 3, 4, 5]) });
@@ -552,6 +556,7 @@ test.each(['glb', 'bin'])(
                 expect(attr.array.every(Number.isFinite)).toBe(true);
             }
             const travel = new Float32Array(6);
+            const closing = new Set();
             const shift = new Vector3();
             const rotation = new Vector3();
             for (let i = 0; i < kind.count; i += 2) {
@@ -559,8 +564,10 @@ test.each(['glb', 'bin'])(
                 const a = shift.fromBufferAttribute(deltaA, i).length();
                 const b = rotation.fromBufferAttribute(deltaB, i).length();
                 travel[type] = Math.max(travel[type], a);
+                if (type === 3 && a > 0.0001) closing.add(Math.sign(shift.y));
                 if (type === 1) travel[0] = Math.max(travel[0], b);
             }
+            expect(closing).toEqual(new Set([-1, 1])); // Both lash lines.
             expect(travel[2]).toBeGreaterThan(0.001); // brow
             expect(travel[3]).toBeGreaterThan(0.003); // closing lashes
             expect(travel[4] > 0).toBe(id === 'nina');
@@ -593,3 +600,14 @@ test.each(['glb', 'bin'])(
         }
     }
 );
+
+test('the six detailed maps match the square layout of the original fitting plates', async () => {
+    const sharp = require('sharp');
+    for (const { owner } of stations) {
+        const file = owner.toLowerCase() + '.webp';
+        const plate = await sharp(join('graphics/blender/portraits', file)).metadata();
+        const map = await sharp(join('assets/lab/portraits', file)).metadata();
+        expect([plate.width, plate.height]).toEqual([412, 412]);
+        expect([map.width, map.height]).toEqual([plate.width * 4, plate.height * 4]);
+    }
+});

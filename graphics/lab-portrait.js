@@ -1,7 +1,84 @@
 import { shadePortrait, skinTile } from './lab-complexion.js';
-import { Float32BufferAttribute } from 'three';
+import { Float32BufferAttribute, Vector3 } from 'three';
 import { fitLenses } from './lab-groom.js';
 import { lightHair } from './lab-hair.js';
+
+// Round long edges of the jaw, cheeks and cranium in the decoded mesh.
+// Project the half-edge onto the two tangent planes (cubic PN edge).
+// A single midpoint is shared by adjacent triangles and all seven poses.
+// Keep the mobile eyelids, mouth opening and their closing seams intact.
+function refineContour(node, scale, ox, oy) {
+    const { geometry } = node;
+    const { position, normal } = geometry.attributes;
+    const count = position.count;
+    const split = new Map();
+    const pairs = [];
+    const offsets = [];
+    const a = new Vector3(),
+        b = new Vector3(),
+        edge = new Vector3();
+    function middle(i, j) {
+        const key = Math.min(i, j) * count + Math.max(i, j);
+        if (split.has(key)) return split.get(key);
+        const x = Math.abs(ox + 0.5 * scale * (position.getX(i) + position.getX(j)));
+        const y = oy + 0.5 * scale * (position.getY(i) + position.getY(j));
+        if (x < 0.061 && y > 0.019 && y < 0.161) return -1;
+        edge.subVectors(a.fromBufferAttribute(position, j), b.fromBufferAttribute(position, i));
+        const length = edge.length() * scale;
+        if (length < 0.006) return -1;
+        a.fromBufferAttribute(normal, i).normalize();
+        b.fromBufferAttribute(normal, j).normalize();
+        if (a.dot(b) < 0.32) return -1;
+        const offset = a
+            .multiplyScalar(-0.125 * edge.dot(a))
+            .addScaledVector(b, 0.125 * edge.dot(b));
+        offset.clampLength(0, Math.min(0.0018, 0.082 * length) / scale);
+        const mid = count + pairs.length;
+        split.set(key, mid);
+        pairs.push([i, j]);
+        offsets.push(offset.x, offset.y, offset.z);
+        return mid;
+    }
+    const index = geometry.index,
+        faces = [];
+    for (let k = 0; k < index.count; k += 3) {
+        const i = index.getX(k),
+            j = index.getX(k + 1),
+            l = index.getX(k + 2);
+        const p = middle(i, j),
+            q = middle(j, l),
+            r = middle(l, i);
+        if (p >= 0 && q >= 0 && r >= 0) faces.push(i, p, r, p, j, q, r, q, l, p, q, r);
+        else if (p >= 0 && q >= 0) faces.push(i, p, l, p, j, q, p, q, l);
+        else if (q >= 0 && r >= 0) faces.push(j, q, i, q, l, r, q, r, i);
+        else if (r >= 0 && p >= 0) faces.push(l, r, j, r, i, p, r, p, j);
+        else if (p >= 0) faces.push(i, p, l, p, j, l);
+        else if (q >= 0) faces.push(j, q, i, q, l, i);
+        else if (r >= 0) faces.push(l, r, j, r, i, j);
+        else faces.push(i, j, l);
+    }
+    function extend(attr) {
+        const size = attr.itemSize;
+        const values = new Float32Array((count + pairs.length) * size);
+        for (let i = 0; i < count; i++)
+            for (let k = 0; k < size; k++) values[i * size + k] = attr.getComponent(i, k);
+        for (let m = 0; m < pairs.length; m++) {
+            const [i, j] = pairs[m];
+            for (let k = 0; k < size; k++)
+                values[(count + m) * size + k] =
+                    0.5 * (values[i * size + k] + values[j * size + k]) +
+                    (attr === position ? offsets[m * 3 + k] : 0);
+        }
+        const result = new Float32BufferAttribute(values, size);
+        result.name = attr.name;
+        return result;
+    }
+    for (const [name, attr] of Object.entries(geometry.attributes))
+        geometry.setAttribute(name, extend(attr));
+    for (const [name, attrs] of Object.entries(geometry.morphAttributes))
+        geometry.morphAttributes[name] = attrs.map(extend);
+    geometry.setIndex(faces);
+}
 
 // Meshopt rounds each rest point and each morph offset separately. A closed
 // eyelid should land on one lash line. Reunite each column within two grid
@@ -76,15 +153,19 @@ function fitEyes(node) {
     }[id];
     const radius = 0.0068;
     const socket = new Float32Array(position.count * 4);
+    const side = new Float32Array(position.count);
     for (let i = 0; i < position.count; ++i) {
         // The GazeX deltas identify the corneas, excluding lids and glasses.
         const x = position.getX(i) * scale + ox;
+        side[i] = Math.sign(x);
         socket[4 * i] = (Math.abs(x) - pupil) / radius;
         socket[4 * i + 1] = (position.getY(i) * scale + oy - 0.122) / 0.0065;
         socket[4 * i + 2] = gaze.getX(i) ? Math.sign(x) : 0;
         socket[4 * i + 3] = lids[i];
     }
     geometry.setAttribute('socket', new Float32BufferAttribute(socket, 4));
+    geometry.setAttribute('eyeSide', new Float32BufferAttribute(side, 1));
+    refineContour(node, scale, ox, oy);
 }
 
 // Analytic reflections of the high windows and instrument rails. Use the
@@ -170,7 +251,12 @@ function lightVisor(node, eyes) {
             vec3 reflected = reflect(-normalize(vViewPosition),curved);
             vec3 window = studioLights(reflected,.011);
             float edge = 1.-saturate(dot(normal, normalize(vViewPosition)));
-            outgoingLight += window*(.107+.31*edge)+vec3(.067,.102,.153)*edge*edge;
+            // The inner face of the glass catches a weaker, shifted reflection.
+            vec3 inner = studioLights(reflected+panelX*.019-panelY*.013,.021);
+            vec3 rim = vec3(.067,.102,.153)*edge*edge;
+            outgoingLight += window*(.133+.29*edge) + inner*vec3(.027,.054,.047) + rim;
+            float arc = smoothstep(.019,.58,reflected.y)*(1.-smoothstep(.68,.95,reflected.y));
+            outgoingLight += vec3(.008,.016,.026)*arc;
             // Edge seal and a fine black matrix under the smoked glass.
             vec2 cell = panelUV*440.;
             float resolved = 1.-smoothstep(.23,.56,max(fwidth(cell.x),fwidth(cell.y)));
@@ -274,7 +360,8 @@ export function lightCrew(root) {
                         outgoingLight *= 1. + cotton*(.116*ripple-.105*abs(ripple));
                         // Keep the throat within the face's colour range. The
                         // side tendons emerge from the collar below each ear.
-                        vec3 shade = vec3(.87,.89,1.04)*(.88-.39*underJaw+.105*tendon);
+                        float throatGrain = texture2D(twillTile,pattern.xy*28.).r;
+                        vec3 shade = vec3(.836,.827,1.016)*(.83-.41*underJaw+.09*tendon+.091*throatGrain);
                         outgoingLight *= mix(vec3(1.),shade*(1.+.099*dye.y),throat);
                         // Stitches down the placket, plus a thin return shadow
                         // inside the edge of the breast pocket.
@@ -326,6 +413,9 @@ export function lightCrew(root) {
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
         material.onBeforeCompile = shader => {
+            shader.uniforms.headUnits = {
+                value: node.parent.name.endsWith('_head') ? 1000 * node.scale.x : 1000,
+            };
             shader.uniforms.facialRange = { value: [front, 1 / (front - back)] };
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);
         };

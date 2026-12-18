@@ -72,7 +72,11 @@ function fibreMaterial(pose, swing) {
                 // their own offsets. The fourth type shares the bob spring.
                 if (kind==1.) p += deltaA*pose[0] + deltaB*pose[4];
                 if (kind==2.) p += deltaA*pose[1];
-                if (kind==3.) p += deltaA*pose[6] + deltaB*pose[3];
+                if (kind==3.) {
+                    p += deltaA*pose[6] + deltaB*pose[3];
+                    // The tips roll down with the upper lid at contact.
+                    p.y -= max(0.,-deltaA.y)*pose[6]*.21*(1.-min(1.,abs(axis.w)/.00018));
+                }
                 if (kind==4.) p += cross(vec3(swing.y,swing.x,0.),deltaA);
                 vec4 eye = modelViewMatrix*vec4(p,1.);
                 vec3 tangent = normalize(mat3(modelViewMatrix)*axis.xyz);
@@ -93,7 +97,7 @@ function fibreMaterial(pose, swing) {
                     float glint = dot(tangent,normalize(view+L))+.095;
                     float key = clamp(.52+.55*dot(N,L),.04,1.);
                     colour += key*directionalLights[0].color*
-                        (.34*dye+.058*sqrt(dye)*exp(-37.*glint*glint));
+                        (.41*dye+.114*sqrt(dye)*exp(-53.*glint*glint));
                 #endif
                 ink = vec4(colour,coverage*fade);
                 gl_Position = projectionMatrix*eye;
@@ -164,14 +168,14 @@ export function groom(face, locks, guides, swing) {
     for (const rails of guides) {
         const edges = rails.map(([i, j]) => [cap.point(i), cap.point(j), cap.normal(i)]);
         const bob = id === 'nina' && edges.some(([p]) => p.y < 88);
-        const count = bob ? 17 : id === 'jules' || id === 'ava' ? 5 : 6;
+        const count = bob ? 21 : { jules: 5, ava: 7, mira: 12, max: 12, theo: 9, nina: 8 }[id];
         for (let h = 0; h < count; h++) {
-            const spread = jitter() * 0.99;
+            const spread = jitter() * 0.89;
             const phase = random() * PI * 2;
-            const lift = h === 0 ? 4 + random() * 7 : 0.65 + 3 * random();
+            const lift = h === 0 ? 3.5 + random() * 5 : 0.65 + 3.5 * random();
             const path = [];
             // Long guides already have three cubic samples per span.
-            const step = edges.length > 22 ? 2 : 1;
+            const step = edges.length > 22 && h !== 0 ? 2 : 1;
             const sweep = jitter(),
                 tail = random();
             for (let i = 0; i < edges.length + step - 1; i += step) {
@@ -191,7 +195,7 @@ export function groom(face, locks, guides, swing) {
                 }
                 path.push(p);
             }
-            fibre(path, (bob ? 0.18 : 0.125) + 0.21 * random(), tint(), id === 'nina' ? 4 : 0);
+            fibre(path, (bob ? 0.125 : 0.099) + 0.178 * random(), tint(), id === 'nina' ? 4 : 0);
         }
     }
 
@@ -210,12 +214,17 @@ export function groom(face, locks, guides, swing) {
         const a = line[i - 1],
             b = line[i];
         if (b.x - a.x < 0.02 || b.distanceTo(a) > 35) continue;
-        const count = Math.ceil(a.distanceTo(b) * 3.05);
+        const count = Math.ceil(a.distanceTo(b) * (id === 'jules' ? 2.62 : 3.68));
         for (let j = 0; j < count; j++) {
             const p = a.clone().lerp(b, (j + random()) / count);
             const length = 20 + 22 * random();
             const bend = jitter() * 3 + sin(p.x * 0.26) * 3;
-            const start = jitter() * 8 - 5 + 3 * sin(p.x * 0.14);
+            // Small temple groups have shallower roots and shorter baby hairs.
+            const temple = smoothstep(abs(p.x), 33, 70);
+            const tuft = sin(0.22 * p.x + 0.75 * sin(0.61 * p.x));
+            const start = jitter() * 5.2 - 0.7 + 3.2 * tuft - 4 * temple;
+            const fine = random() < 0.26;
+            const wisp = fine ? 3 + 4 * random() : 1;
             const normal = new Vector3(p.x * 1.42, 0, p.z).normalize();
             const path = [];
             const flow =
@@ -230,16 +239,21 @@ export function groom(face, locks, guides, swing) {
                           : p.x * 0.17 + 6;
             for (let k = 0; k <= 8; k++) {
                 const t = k / 8;
-                const u = length * t + start;
-                const sweep = flow * t + bend * sin(t * 3.4) + 3 * sin(t * 4 + p.x * 0.07);
-                const exposure = 7 + 4 * sin(PI * t) - 0.012 * u * u;
+                const u = length * t + start + (fine ? 4.7 * t : 0);
+                const sweep =
+                    3.5 * tuft * (1 - t) +
+                    flow * (0.24 + 0.76 * t) * t +
+                    wisp * sin(t * 4.6) * temple +
+                    bend * sin(t * 3.4) +
+                    3 * sin(t * 4 + p.x * 0.07);
+                const exposure = 2.3 + 2.7 * tuft + (fine ? 7 : 5) * sin(PI * t) - 0.01 * u * u;
                 const v = p.clone().addScaledVector(normal, exposure);
                 v.y += u;
                 v.x += normal.z * sweep;
                 v.z -= normal.x * sweep;
                 path.push(v);
             }
-            fibre(path, 0.115 + 0.23 * random(), tint(), 5);
+            fibre(path, (fine ? 0.078 : 0.11) + 0.148 * random(), tint(), 5);
         }
     }
     // Ava's gathered curls and Jules' broken waves have loose outer loops.
@@ -284,9 +298,12 @@ export function groom(face, locks, guides, swing) {
         attributes: { socket },
         index: triangles,
     } = face.geometry;
-    const lashes = [];
+    const lashes = [],
+        lower = [];
     for (let i = 0; i < socket.count; i++) {
-        if (socket.getW(i) > 0.999 && !socket.getZ(i)) lashes.push(i);
+        if (socket.getZ(i)) continue;
+        if (socket.getW(i) > 0.999) lashes.push(i);
+        else if (skull.shift(i, 6).y > 0.01) lower.push(i);
     }
     lashes.sort((a, b) => skull.point(a).x - skull.point(b).x);
     for (let j = 1; j < lashes.length; j++) {
@@ -312,7 +329,43 @@ export function groom(face, locks, guides, swing) {
                         p.z + length * u * (1 - 0.21 * u)
                     )
             );
-            fibre(path, 0.12 + 0.16 * random(), root.clone().multiplyScalar(0.36), 3, bend, gaze);
+            fibre(path, 0.112 + 0.12 * random(), root.clone().multiplyScalar(0.36), 3, bend, gaze);
+        }
+    }
+    // Lower lashes curl away from the tear line. Bind each root to its
+    // own pair of vertices, including the lower lid lift during a blink.
+    lower.sort((a, b) => skull.point(a).x - skull.point(b).x);
+    for (let j = 1; j < lower.length; j++) {
+        const a = lower[j - 1],
+            b = lower[j];
+        const start = skull.point(a),
+            end = skull.point(b);
+        if (start.x * end.x < 0 || start.distanceTo(end) > 10) continue;
+        for (let k = 0; k < 6; k++) {
+            const t = (k + random()) / 6;
+            const rootPoint = start.clone().lerp(end, t);
+            const fan = smoothstep(abs(rootPoint.x), 20, 39);
+            const length = (2.2 + random() * 2.2) * fan;
+            if (length < 0.8) continue;
+            rootPoint.y -= 0.42;
+            const lean = Math.sign(rootPoint.x) * (0.16 + 0.55 * fan) + 0.26 * jitter();
+            const path = [0, 0.36, 0.72, 1].map(
+                u =>
+                    new Vector3(
+                        rootPoint.x + lean * length * u,
+                        rootPoint.y - length * u * (0.42 + 0.47 * u),
+                        rootPoint.z + 0.17 + length * u * (0.93 - 0.21 * u)
+                    )
+            );
+            const offset = k => skull.shift(a, k).lerp(skull.shift(b, k), t);
+            fibre(
+                path,
+                0.078 + 0.055 * random(),
+                root.clone().multiplyScalar(0.54),
+                3,
+                offset(6),
+                offset(3)
+            );
         }
     }
     // Sample the actual cheek, lip and brow triangles by area. The same
@@ -392,7 +445,7 @@ export function groom(face, locks, guides, swing) {
             );
             const shade = tint();
             if (random() < 0.063) shade.lerp(new Color(0xb49a80), 0.48);
-            fibre(path, 0.125 + 0.19 * random(), shade, 1, shift(0), shift(4));
+            fibre(path, 0.105 + 0.148 * random(), shade, 1, shift(0), shift(4));
         }
     }
     const geometry = new BufferGeometry();

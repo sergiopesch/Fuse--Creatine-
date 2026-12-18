@@ -9,8 +9,8 @@ const { gzipSync } = require('node:zlib');
 const root = path.resolve(__dirname, '..');
 const outdir = path.join(root, 'js', 'generated');
 
-// Leave positions and morphs at 14 bits. The 412 px portraits have
-// over two UV steps per texel. Seven-bit normals and tints leave room for
+// Leave positions and morphs at 14 bits. The 1648 px face atlases
+// retain sub-texel UV accuracy (at most 0.81 px per axis). Seven-bit normals and tints leave room for
 // the sleeve inlays, station embroidery and rounded visor.
 const teamFlags = ['-cz', '-vt', '10', '-vn', '7', '-vc', '7'];
 

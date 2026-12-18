@@ -85,6 +85,7 @@ export function createExpression(id, joints) {
     const aim = eyeTrack(seed);
     const lids = eyeTrack(seed ^ 0xa45ce7);
     const interval = dwell + 1.65;
+    const inflection = eyeTrack(seed ^ 0x4f106);
     const eyeLine = new Vector3(0, 0.122, 0.094);
     let emphasis = 0,
         fixation = 0,
@@ -127,7 +128,11 @@ export function createExpression(id, joints) {
         microX = (aim(2 * k + 81) - 0.5) * 0.031 * decay;
         microY = (aim(2 * k + 82) - 0.5) * 0.024 * decay;
         const idle = away * (1 - Math.max(inspect, sip));
-        const u = 0.16 * turn + x * idle + microX;
+        // A small, rapidly decaying correction at the end of the
+        // saccade. No frame history is required for the archive.
+        const landing = Math.max(0, elapsed - travel);
+        const correction = 0.064 * Math.sin(58 * landing) * Math.exp(-21 * landing);
+        const u = 0.16 * turn + x * idle * (1 + correction) + microX;
         const v = y * idle + microY - 0.55 * inspect - 0.19 * sip - 0.055 * blink;
         const weight = eyeRange(u, v, blink) * (floor ? 1 : 1 - glance);
         face[2] = weight ? u * weight : 0;
@@ -177,10 +182,17 @@ export function createExpression(id, joints) {
             // Recorded lines supply an envelope. Preview and legacy data
             // retain short procedural vowels, closing on intervening stops.
             const vowel = 0.43 + 0.32 * sin(23 * t) + 0.16 * cos(36 * t) + 0.09 * sin(t * 13);
-            const open = vocal ?? replying * vowel * smoothstep(sin(8.9 * t), -1.05, -0.48);
+            const level = vocal ?? replying * vowel * smoothstep(sin(8.9 * t), -1.05, -0.48);
+            // A peak in the recording rarely needs full jaw extension.
+            // Each actor shares the same recording scale but a different
+            // excursion. Keep zero samples closed for stops and pauses.
+            const open = level * (1 - (0.21 - 0.09 * accent) * level);
             // Ease the 25 Hz sampled jaw over the next display frames. A
             // static view and the reversible archive read the sample directly.
-            face[0] = floor && !floor.snap ? MathUtils.damp(face[0], open, 41, floor.dt) : open;
+            face[0] =
+                floor && !floor.snap
+                    ? MathUtils.damp(face[0], open, open < face[0] ? 62 : 46, floor.dt)
+                    : open;
             if (face.length < 7) return;
             const articulation = clamp(face[0], 0, 1);
             // A small brow lift precedes the listening nod. Soften the
@@ -192,6 +204,10 @@ export function createExpression(id, joints) {
             // first. Humanoit's smile cue recruits the cheeks as well as
             // the mouth corners. Let the lids soften on that final smile.
             const direct = floor?.snap ? 0 : glance;
+            const animated = floor && !floor.snap;
+            const beat = animated ? (t / dwell) % 1 : 0;
+            const pulse = animated ? envelope(beat, 0.15, 0.25, 0.33, 0.68) : 0;
+            const lift = (0.064 + 0.096 * inflection(Math.floor(t / dwell))) * pulse;
             const greet = direct * replying * envelope(line, 0.04, 0.13, 0.18, 0.31);
             const ending = replying * envelope(line, 0.62, 0.78, 0.83, 0.97);
             const warmth = direct * ending * (1 + Math.min(0, reaction));
@@ -208,7 +224,12 @@ export function createExpression(id, joints) {
                     : stress;
             face[1] =
                 brow +
-                accent * (0.34 * emphasis + 0.21 * listening + 0.18 * response + 0.14 * greet) -
+                accent *
+                    (0.34 * emphasis +
+                        0.21 * listening +
+                        0.18 * response +
+                        0.14 * greet +
+                        lift * (emphasis + 0.48 * listening)) -
                 0.27 * inspect -
                 0.18 * sip +
                 0.16 * reaction;
@@ -239,7 +260,9 @@ export function createExpression(id, joints) {
                     ? 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3
                     : round * (0.52 + 0.31 * accent)
             );
-            face[6] = blink;
+            // A little lower-lid compression on stressed syllables.
+            // Full closure and reduced-motion poses stay exact.
+            face[6] = animated ? blink + (1 - blink) * emphasis * (0.032 + 0.031 * accent) : blink;
         },
         // Resolve eye contact from the animated sockets. The pupils
         // compensate for the actual neck rotation, including a nod or

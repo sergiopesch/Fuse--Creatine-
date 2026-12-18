@@ -1,3 +1,4 @@
+import { speechAt } from './pilot-speech.js';
 import { contact } from './pilot-run.js';
 import { movement } from './pilot-cycle.js';
 import { lines } from './pilot-lines.js';
@@ -20,16 +21,6 @@ export function advice(id, recipe) {
         default:
             return 'askMax';
     }
-}
-
-// Each hex sample spans 40 ms. Seven is neutral, zero spreads the lips
-// and fourteen rounds them. Blend around window centres for 60+ Hz views.
-function lipShape(track, frame) {
-    if (!track || frame < 0 || frame >= track.length) return undefined;
-    const i = Math.floor(frame - 0.5);
-    const a = parseInt(track[i] ?? '7', 16);
-    const b = parseInt(track[i + 1] ?? '7', 16);
-    return (a + (b - a) * (frame - 0.5 - i) - 7) / 7;
 }
 
 export function createRadio(state) {
@@ -91,9 +82,7 @@ export function createRadio(state) {
             // The head, hands and jaw share the same line clock, including
             // silent playback, interrupted replies and slow rendering.
             state.speechPhase = Math.min(1, Math.max(0, elapsed / line.duration));
-            const frame = 25 * elapsed;
-            state.vocal = parseInt(line.jaw[Math.floor(frame)] || '0', 16) / 15;
-            state.lips = lipShape(line.lips, frame);
+            speechAt(line, elapsed, state);
             if (now >= expiry && (channel.paused || now > expiry + 2000)) stop();
         }
         // No prediction is announced. Speak once on the observed split,

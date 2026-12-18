@@ -1,4 +1,4 @@
-"""Optional offline step when a fictional crew portrait changes.
+"""Optional offline step for the original 412 px fitting plates, before UV baking.
 
 Python 3.12, mediapipe==0.10.21. Blender reads the resulting measurements,
 so neither serving the site nor re-exporting the model runs inference.
@@ -43,7 +43,7 @@ if __name__ == '__main__':
     with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1,
                                          refine_landmarks=True) as detector:
         for name in CAST:
-            path = DIRECTORY.parents[1] / 'assets/lab/portraits' / (name + '.webp')
+            path = DIRECTORY / 'portraits' / (name + '.webp')
             image = cv2.imread(str(path))
             assert image.shape[:2] == (412, 412)
             result = detector.process(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))

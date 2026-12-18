@@ -11,11 +11,11 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } f
 // last column measures brow height, taper width, outer lift and eyelid
 // crease above the eye plane in each of the existing portraits.
 const portraits = {
-    mira: [[0.044, 0.024, 0.012, 0.53], [77, 30, 9, 12], 0, [23, 4.6, 3.1, 10.9]],
-    theo: [[0.071, 0.104, 0.146, 0.49], [77, 32, 5, 8], 0, [17, 4.0, 0.7, 9.1]],
-    ava: [[0.052, 0.026, 0.011, 0.52], [75, 33, 10, 13], 0, [24, 4.3, 4.1, 9.7]],
+    mira: [[0.044, 0.024, 0.012, 0.46], [77, 30, 9, 12], 0, [23, 4.6, 3.1, 10.9]],
+    theo: [[0.071, 0.104, 0.135, 0.435], [77, 32, 5, 8], 0, [17, 4.0, 0.7, 9.1]],
+    ava: [[0.052, 0.026, 0.011, 0.474], [75, 33, 10, 13], 0, [24, 4.3, 4.1, 9.7]],
     max: [[0.035, 0.018, 0.011, 0.51], [83, 29, 8, 11], 1, [22, 3.6, 2.1, 8.7]],
-    nina: [[0.064, 0.107, 0.088, 0.47], [79, 30, 7, 10], 2, [19, 3.6, 3.2, 9.4]],
+    nina: [[0.064, 0.107, 0.088, 0.425], [79, 30, 7, 10], 2, [19, 3.6, 3.2, 9.4]],
     jules: [[0.074, 0.045, 0.016, 0.48], [79, 32, 6, 10], 0, [17, 5.2, 2.9, 9.5]],
 };
 
@@ -24,11 +24,11 @@ const portraits = {
 // iris size cannot move a crease, eyebrow or lens.
 const eyes = {
     mira: [1.1, -0.028, 0.92, 35],
-    theo: [1.03, -0.016, 0.46, 28],
+    theo: [1.085, -0.035, 0.46, 28],
     ava: [1.056, -0.022, 0.87, 31],
     max: [1.1, -0.009, 0.64, 26],
-    nina: [1.04, -0.008, 0.72, 32],
-    jules: [1.06, -0.02, 0.61, 29],
+    nina: [1.079, -0.036, 0.72, 32],
+    jules: [1.12, -0.043, 0.61, 29],
 };
 
 // A small, tileable version of the Humanoit complexion stamp atlas.
@@ -87,13 +87,14 @@ export function shadePortrait(shader, id, tile) {
     shader.uniforms.dermis = { value: tile };
     shader.uniforms.whiskers = { value: id === 'theo' ? 0.7 : id === 'jules' ? 1 : 0 };
     const portrait =
-        'varying vec4 vSocket; varying vec3 headRight, headUp; varying float planeDepth; varying vec4 expression;\n';
+        'varying vec4 vSocket; varying vec2 vDisc; varying vec3 headRight, headUp; varying float planeDepth; varying vec4 expression;\n';
     shader.vertexShader =
         portrait +
-        'attribute vec4 socket; uniform vec2 facialRange;\n' +
-        shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+        'attribute vec4 socket; attribute float eyeSide; uniform vec2 facialRange; uniform float headUnits;\n' +
+        shader.vertexShader
+            .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
             vSocket = socket;
             // Hold the wrinkle field on the rest face while the mesh moves.
             expression = vec4(morphTargetInfluences[1],morphTargetInfluences[4],
@@ -101,7 +102,18 @@ export function shadePortrait(shader, id, tile) {
             headRight = normalize(modelViewMatrix[0].xyz);
             headUp = normalize(modelViewMatrix[1].xyz);
             planeDepth = (facialRange.x - position.z) * facialRange.y;`
-        );
+            )
+            .replace(
+                '#include <morphtarget_vertex>',
+                `#include <morphtarget_vertex>
+            // Follow the translating patch in head space. The eyelids
+            // occlude a disc of constant diameter as the aperture closes.
+            vec2 travel = vec2(morphTargetInfluences[2],morphTargetInfluences[3]);
+            vec2 shift = (transformed.xy-position.xy)*headUnits;
+            vec2 centre = vec2(4.38,2.92)*travel;
+            vDisc = vec2(eyeSide*socket.x,socket.y) +
+                (shift-centre)/vec2(6.8,6.5);`
+            );
     shader.fragmentShader =
         portrait +
         surface +
@@ -131,9 +143,9 @@ const surface = /* glsl */ `
 
     // A low-frequency collarette and darker radial clefts. Keep fine
     // fibres periodic across the angle seam and fade before undersampling.
-    vec3 stroma(vec2 q, float footprint) {
+    vec3 stroma(vec2 q, float footprint, float aperture) {
         float r = length(q);
-        float t = (r-irisPigment.w)/(1.-irisPigment.w);
+        float t = (r-aperture)/(1.-aperture);
         float relief = 1.03;
         if (footprint<.21) {
             float a = atan(q.y, q.x + .00001);
@@ -141,16 +153,18 @@ const surface = /* glsl */ `
             // Humanoit v1.1 iris-fibres.js, evaluated on the visible disc.
             float phase = eyeFit.w*a + .74*sin(7.*a+4.*t)+.37*cos(13.*a-3.*t);
             float cleft = smoothstep(.09,.76,sin(phase)) * (.25+.75*bell(collar/.21));
-            float bundles = .18*sin(phase*2.+t)+.16*sin(11.*a-2.*t);
+            float bundles = .22*sin(phase*2.+t)+.16*sin(11.*a-2.*t);
+            vec2 spokes = vec2(phase*1.91+sin(5.*t),phase*2.23+t);
+            bundles += .17*sin(spokes.x)*sin(spokes.y)*(1.-smoothstep(.025,.084,footprint));
             float detail = 1.-smoothstep(.045,.21,footprint);
             float furrows = sin(41.*t+.6*sin(5.*a))*smoothstep(.46,.77,t);
             relief += detail*(.34*bell(collar/.12)+bundles-.52*cleft+.12*furrows);
         }
-        vec3 pigment = irisPigment.rgb*mix(vec3(1.48,1.12,.78),vec3(1.),smoothstep(0.,.54,t));
+        vec3 pigment = irisPigment.rgb*mix(vec3(1.92,1.29,.71),vec3(1.),smoothstep(0.,.54,t));
         float limbus = smoothstep(.72,1.,r);
         float soft = min(.22,.042+.4*footprint);
-        float pupil = smoothstep(irisPigment.w-soft,irisPigment.w+soft,r);
-        return mix(vec3(.004,.0035,.0045), pigment*relief*(1.-.74*limbus),pupil);
+        float pupil = smoothstep(aperture-soft,aperture+soft,r);
+        return mix(vec3(.0024,.0019,.0027), pigment*relief*(1.-.74*limbus),pupil);
     }
 `;
 
@@ -158,37 +172,10 @@ const pigment = /* glsl */ `
     #include <map_fragment>
     // Recover fine pigment contrast from the next mip. Keep the residual
     // bounded around lashes, nostrils and other very dark edges.
-    float texel = max(length(dFdx(vMapUv)),length(dFdy(vMapUv)))*412.;
-    vec3 coarse = textureLod(map,vMapUv,1.34).rgb;
+    float texel = max(length(dFdx(vMapUv)),length(dFdy(vMapUv)))*1648.;
+    vec3 coarse = textureLod(map,vMapUv,1.16).rgb;
     vec3 contrast = clamp(diffuseColor.rgb-coarse,-.066,.066);
-    diffuseColor.rgb += .31*contrast*(1.-smoothstep(.48,1.7,texel));
-    // The reference photographs already contain eyewires. Reconstruct
-    // the narrow band beneath the raised 3D rim from adjacent pigment.
-    // These measurements are in the original 412 px portrait coordinates.
-    if (lensShape>0.) {
-        vec2 px = vMapUv*412.;
-        bool roundRim = lensShape<1.5;
-        vec2 centre = px.x<213.
-            ? (roundRim ? vec2(170.,139.) : vec2(166.,155.))
-            : (roundRim ? vec2(256.,133.) : vec2(256.,150.));
-        vec2 size = roundRim ? vec2(31.,28.) : vec2(32.,21.5);
-        vec2 uv = (px-centre)/size;
-        float ring = roundRim ? length(uv) : pow(dot(abs(uv)*uv,uv),1./3.);
-        float saddle = (roundRim?122.:141.)-.066*(px.x-213.);
-        float arms = (roundRim?125.:138.)-.066*(px.x-213.);
-        float bars = min(abs(px.y-saddle)+max(0.,abs(px.x-213.)-17.),
-                         abs(px.y-arms)+max(0.,69.-abs(px.x-213.)));
-        float rim = abs(ring-1.)*size.y;
-        float mask = (1.-smoothstep(2.1,5.4,min(bars,rim))) *
-                     (1.-smoothstep(86.,105.,abs(px.x-213.)));
-        if(mask>0.) {
-            vec2 gradient = bars<rim ? vec2(0.,1.) : uv;
-            vec2 shift = gradient*(5.4/412.);
-            vec3 bare = .5*(textureLod(map,vMapUv+shift,1.5).rgb +
-                             textureLod(map,vMapUv-shift,1.5).rgb);
-            diffuseColor.rgb = mix(diffuseColor.rgb,bare,mask);
-        }
-    }
+    diffuseColor.rgb += .24*contrast*(1.-smoothstep(.48,1.7,texel));
     vec2 face = vSocket.xy*vec2(6.8,6.5) + vec2(38.,0.);
     vec3 viewDir = normalize(vViewPosition);
     vec3 forward = cross(headRight,headUp);
@@ -209,8 +196,8 @@ const pigment = /* glsl */ `
     vec4 grain = texture2D(dermis,skinUV/35.7);
     float beard = whiskers*smoothstep(56.,83.,-face.y+49.*planeDepth)
         *smoothstep(.10,.26,planeDepth)*(1.-smoothstep(.34,.48,planeDepth));
-    vec3 tissue = .5 * (textureLod(map,vec2(.398,.517),4.).rgb +
-        textureLod(map,vec2(.660,.517),4.).rgb);
+    vec3 tissue = .5 * (textureLod(map,vec2(.398,.517),5.8).rgb +
+        textureLod(map,vec2(.660,.517),5.8).rgb);
     float pinna = smoothstep(6.25,8.3,vSocket.x)*temple;
     vec3 ear = mix(vec3(1.),vColor.rgb,.31*pinna);
     // Soften the baked amber key near the end of the photographed
@@ -219,14 +206,18 @@ const pigment = /* glsl */ `
         *smoothstep(46.,63.,face.x);
     flare *= smoothstep(-19.,7.,face.y);
     float jaw = smoothstep(64.,111.,-face.y)*smoothstep(.10,.29,planeDepth);
-    float fringe = smoothstep(34.,77.,face.y+.32*face.x);
+    float fringe = smoothstep(37.,79.,face.y+.32*face.x);
+    fringe *= .93+.21*grain.r;
     float roll = smoothstep(.24,.44,planeDepth);
+    // The forehead turns beneath the first ring of hair. Fade out
+    // projection errors at the hairline and retain pore-scale contrast.
+    temple = max(temple,.64*smoothstep(48.,81.,face.y+.22*face.x));
     vec3 sideColour = tissue*ear*mix(vec3(.99,.93,.90),vec3(.87,.78,.73),roll);
     diffuseColor.rgb = mix(diffuseColor.rgb,sideColour,max(temple,flare));
     // Follow the shadow where hair turns under at the forehead.
     diffuseColor.rgb *= 1.-.21*fringe*fringe-.21*jaw;
     diffuseColor.rgb *= 1.-.23*whiskers*jaw*(1.-roll);
-    diffuseColor.rgb = pow(max(diffuseColor.rgb,vec3(.0001)),vec3(.91,.89,.875));
+    diffuseColor.rgb = pow(max(diffuseColor.rgb,vec3(.0001)),vec3(.989,.967,.943));
 
     // In rest space these bands widen with speech and stay in register
     // with the smile. Exclude the separately tinted oral lining and teeth.
@@ -240,7 +231,7 @@ const pigment = /* glsl */ `
     // beside each groove. Fade detail once the lips occupy a few pixels.
     float trace = face.x*.49+.34*band*across+.12*sin(1.36*face.x)+.085*grain.r;
     float grooves = lip*(1.-smoothstep(.19,.48,fwidth(trace)))*sin(6.283*trace);
-    diffuseColor.rgb *= 1.+.084*grooves;
+    diffuseColor.rgb *= 1.+.04*grooves;
     float flush = bell((face.x-53.)/24.)*bell((face.y+37.)/19.)*(1.-temple);
     diffuseColor.rgb *= vec3(1.) + vec3(.07,-.039,-.024)*flush
         + vec3(.034,-.06,-.026)*lip - .24*seal;
@@ -256,8 +247,8 @@ const pigment = /* glsl */ `
     float pigment = skin*(1.-lip)*(.46+.54*flush);
     diffuseColor.rgb *= 1.+pigment*(vec3(.088,-.031,-.034)*(mottling.g-.5)
         - vec3(.113,.159,.138)*smoothstep(.21,.86,mottling.b));
-    diffuseColor.rgb *= 1.+skin*(.142*(grain.r-.5)+.059*(grain.a-.5)
-        +vec3(.055,-.041,-.036)*(grain.g-.5) - .14*grain.b
+    diffuseColor.rgb *= 1.+skin*(.066*(grain.r-.5)+.029*(grain.a-.5)
+        +vec3(.055,-.041,-.036)*(grain.g-.5) - .068*grain.b
         - beard*(.32+.47*(grain.a-.5)));
     // Humanoit browTint in the scan's neutral coordinates. A tapered
     // envelope strengthens the photographed hairs, leaving gaps near the
@@ -275,7 +266,7 @@ const pigment = /* glsl */ `
     float strands = (grain.a-.48)*closeDetail;
     if (strokes>0. && brow>.001) strands += .36*sin(6.283*stroke)*strokes;
     brow *= .46+.54*darkness;
-    diffuseColor.rgb *= 1.-brow*(.29+.60*strands);
+    diffuseColor.rgb *= 1.-brow*(.17+.48*strands);
     // Humanoit periocular.js. A narrow shadow marks the fixed fold
     // above the moving lid. It unrolls as the eye closes.
     float lidSpan = skin*bell((face.x-39.)/19.)*(1.-temple);
@@ -289,12 +280,21 @@ const pigment = /* glsl */ `
     float hollow = bell((face.y+14.+.006*(face.x-40.)*(face.x-40.))/2.5);
     diffuseColor.rgb += tissue*orbital*vec3(.124,.104,.097);
     diffuseColor.rgb *= 1.-.22*orbital*smile*hollow;
+    // A smile compresses the outer canthus into a small fan. A lip
+    // stretch pulls the nasolabial furrow from the alar base to the chin.
+    vec2 lateral = face-vec2(55.,-2.);
+    float fanout = lateral.y+.26*lateral.x+.23*grain.a;
+    float fanLines = bell(fanout/.68)+.68*bell((fanout+.31*lateral.x-1.)/.86);
+    float fanMask = smoothstep(1.,6.,lateral.x)*(1.-smoothstep(8.,20.,lateral.x));
+    float foldX = face.x-20.+.46*(face.y+51.)+.004*pow2(face.y+61.);
+    float fold = bell((face.y+70.)/22.)*bell(foldX/1.53);
+    diffuseColor.rgb *= 1.-skin*smile*closeDetail*(.24*fanMask*fanLines+.21*fold);
     // Two shallow compression creases above the lifting arch.
     float arch = face.y-39.+.003*(face.x-21.)*(face.x-21.);
     float folds = bell(arch/1.15)+.65*bell((arch-6.)/1.35);
     diffuseColor.rgb *= 1.-.21*skin*max(0.,expression.x)*folds*bell(face.x/44.)*closeDetail;
-    float cornea = smoothstep(.012,.51,abs(vSocket.z));
-    vec2 offset = vec2(sign(vSocket.z)*vSocket.x,vSocket.y-eyeFit.y)/eyeFit.x;
+    float cornea = smoothstep(.0,.64,abs(vSocket.z));
+    vec2 offset = (vDisc-vec2(0.,eyeFit.y))/eyeFit.x;
     float iris = 0.;
     float lid = vSocket.w;
     vec3 wetNormal = forward;
@@ -304,19 +304,37 @@ const pigment = /* glsl */ `
         vec3 cap;
         irisUV = throughCornea(offset, localView, cap);
         wetNormal = mat3(headRight,headUp,forward)*vec3(cap.xy,cap.z*.86);
-        float soft = min(.27,.062+.45*footprint);
+        float soft = min(.27,.038+.41*footprint);
         iris = cornea*(1.-smoothstep(.982-soft,.982+soft,length(irisUV)));
-        float contact = (.63+.37*smoothstep(.0,.29,lid))*(1.-.59*smoothstep(.57,1.,lid));
+        float contact = (.53+.47*smoothstep(.0,.24,lid))*(1.-.74*smoothstep(.47,1.,lid));
         contact *= .67+.33*corners;
-        vec3 globe = mix(diffuseColor.rgb,stroma(irisUV,footprint),.89*iris);
-        vec3 white = mix(vec3(.22,.119,.103),vec3(.266,.255,.242),corners);
-        globe = mix(globe,white,(1.-iris)*.89);
+        // Soft salmon near the canthi. Tiny vessels branch in from the
+        // corners. The moving limbus masks them on the centre of the globe.
+        float side = sign(vSocket.z);
+        float nasal = smoothstep(1.47,2.38,-vSocket.x);
+        float vessel = offset.y + .16*sin(offset.x*3.3+side)+.056*sin(11.*offset.x);
+        float capillary = bell((vessel+.22)/.032)+.56*bell((vessel-.21)/.022);
+        float vascular = (1.-smoothstep(.032,.117,footprint))*capillary*
+            smoothstep(1.25,2.34,abs(offset.x));
+        vec3 sclera = mix(vec3(.24,.099,.083),vec3(.255,.221,.207),corners);
+        sclera *= vec3(1.,1.-.28*vascular,1.-.21*vascular);
+        sclera *= 1.-.21*bell((length(irisUV)-1.)/.147);
+        sclera = mix(sclera,vec3(.235,.074,.058),nasal);
+        // Constrict under a brighter frontal key. The pigment bands move
+        // outwards with the pupil while the outer rim stays fixed.
+        float aperture = irisPigment.w;
+        #if NUM_DIR_LIGHTS > 0
+            float illuminance = dot(directionalLights[0].color,vec3(.21,.72,.07));
+            float alignment = dot(cross(headRight,headUp),directionalLights[0].direction);
+            aperture += .047-.081*smoothstep(.11,2.1,illuminance*alignment);
+        #endif
+        vec3 globe = mix(sclera,stroma(irisUV,footprint,aperture),iris);
         diffuseColor.rgb = mix(diffuseColor.rgb,globe*contact,cornea);
     }
     // The upper edge of each blink column closes on the same point as
     // its lower edge. Place lash coverage on that moving seam, including
     // the first strip of skin above it. Keep the tear duct clear.
-    float lashBand = smoothstep(.61,1.,lid)*lidSpan*smoothstep(18.,29.,face.x);
+    float lashBand = smoothstep(.70,1.,lid)*lidSpan*smoothstep(18.,29.,face.x);
     float strandPhase = .45*face.x+.31*face.y + .12*grain.a;
     float fan = (1.-smoothstep(.19,.49,fwidth(strandPhase)))*sin(6.283*strandPhase);
     float lashes = lashBand*eyeFit.z*(.79+.16*fan);
@@ -336,8 +354,13 @@ const finish = /* glsl */ `
 // stromal normal and reflect the room from the convex wet surface.
 const relief = /* glsl */ `
     #include <normal_fragment_maps>
-    vec2 pores = vec2(dFdx(grain.r),dFdy(grain.r));
-    normal.xy -= pores*.143*skin*closeDetail;
+    // Estimate small-scale relief from the facial scan. Clip the residual
+    // to keep pigment spots and whiskers from becoming raised bumps.
+    float ridges = clamp(dot(contrast,vec3(.25,.62,.13)),-.031,.031);
+    float heightField = ridges + .022*(grain.r-.5) + .006*grooves;
+    vec2 pores = vec2(dFdx(heightField),dFdy(heightField));
+    float fine = 1.-smoothstep(.085,.27,footprint);
+    normal.xy -= pores*skin*(1.-.69*brow)*fine*1.44;
     // The specular film breaks up over pores. A softer response around
     // the cheeks keeps the photographed light from becoming a hard patch.
     normal = normalize(normal);
@@ -361,13 +384,14 @@ const light = /* glsl */ `
         vec3 up = viewMatrix[1].xyz;
         vec3 acrossKey = normalize(cross(up,key)+vec3(.00001));
         vec2 panel = vec2(dot(ray,acrossKey),dot(ray,cross(key,acrossKey)));
-        float aa = clamp(.56*footprint,.015,.235);
+        float aa = clamp(.59*footprint,.021,.235);
         float facing = smoothstep(.42,.925,dot(ray,key));
         panel.y += .166;
-        vec2 box = abs(panel)-vec2(.122,.061);
+        vec2 box = abs(panel)-vec2(.104,.086);
         float glint = 1.-smoothstep(.024-aa,.067+aa,length(max(box,0.)));
+        glint *= .32+.68*smoothstep(.003,.017+aa,abs(panel.x-.028));
         float rail = bell((panel.x+.232)/(.023+aa))*bell(panel.y/.114);
-        float visibility = (1.-smoothstep(.24,.78,footprint))*corners*expression.z;
+        float visibility = (1.-smoothstep(.24,.78,footprint))*corners*sqrt(expression.z);
         visibility *= smoothstep(.0,.09,lid)*(1.-smoothstep(.849,1.,lid));
         float fresnel = .022+.978*pow(1.-saturate(dot(capNormal,viewDir)),5.);
         float sky = smoothstep(-.12,.55,dot(up,ray));
@@ -387,8 +411,8 @@ const light = /* glsl */ `
         vec2 source = vec2(dot(headRight,key),dot(headUp,key));
         float arc = smoothstep(.08,.51,-dot(irisUV,source))*bell((length(irisUV)-.68)/.213);
         float meniscus = bell((lid-.112)/(.062+aa*.24));
-        outgoingLight += visibility*(iris*(.84*arc*irisPigment.rgb+min(.18,fresnel)*wet)
-            + cornea*meniscus*vec3(.079,.105,.126)*(.78+edge));
+        outgoingLight += visibility*(iris*(.98*arc*irisPigment.rgb+min(.18,fresnel)*wet)
+            + cornea*meniscus*vec3(.135,.157,.186)*(.67+edge)*(.58+.39*sin(face.x*1.53)));
     }
     if (lensShape>0.) {
         // A soft shadow from the upper wire. Reflection lives on the
@@ -430,7 +454,16 @@ const light = /* glsl */ `
     outgoingLight = mix(outgoingLight,vec3(luma),.105*skin);
     outgoingLight *= 1.-.078*skin;
     float opening = smoothstep(.04,.87,expression.w)*(1.-smoothstep(.22,.88,abs(across)));
-    outgoingLight *= 1.-oral*(.76-.50*opening);
+    // Separate the incisors with fine, tapered contact shadows. The
+    // arches and oral lining use different tints on the same swatch.
+    float enamel = oral*smoothstep(.16,.33,vColor.g);
+    float tooth = face.x/8.6 + .023*rise;
+    float groove = abs(fract(tooth+.5)-.5);
+    float gap = 1.-smoothstep(.012,.058+min(.2,fwidth(tooth)),groove);
+    float edgeWear = bell((rise+1.4)/.71);
+    outgoingLight *= 1.-oral*(.73-.47*opening);
+    outgoingLight *= 1.-enamel*(.19+.37*edgeWear)*gap;
+    outgoingLight += vec3(.086,.079,.067)*enamel*opening*(1.-gap);
     #endif
     #include <opaque_fragment>
 `;

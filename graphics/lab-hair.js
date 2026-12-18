@@ -267,8 +267,8 @@ export function lightHair(node) {
                 // Carry the same tissue colour through sparse hair at
                 // the hairline and nape. Sample broad patches on the
                 // same portrait as the face, away from the glasses.
-                vec3 skin = .5*(textureLod(map,vec2(.398,.517),4.).rgb +
-                                textureLod(map,vec2(.660,.517),4.).rgb);
+                vec3 skin = .5*(textureLod(map,vec2(.398,.517),5.8).rgb +
+                                textureLod(map,vec2(.660,.517),5.8).rgb);
                 // Compress the warm rim already photographed in some swatches.
                 diffuseColor.rgb /= .92 + 2.14*diffuseColor.r;
                 diffuseColor.rgb *= vec3(vColor.rg, .5 + .5*vColor.g);
@@ -277,7 +277,10 @@ export function lightHair(node) {
                 // the narrow tips where the packed tint has only a few steps.
                 float lock = mix((vColor.b - .477)*1.91, .5+.5*vRibbon.x,vRibbon.y);
                 float silk = fwidth(lock);
-                float wisps = sin(33.*lock+2.8*vMapUv.y)+.43*sin(61.*lock);
+                // Vary strand phase along each lock so edge thinning and
+                // reflected light break up at different points on the curl.
+                float whorl = sin(14.*vMapUv.y+4.8*lock) + .52*sin(37.*vMapUv.y);
+                float wisps = sin(33.*lock+2.8*vMapUv.y+whorl)+.43*sin(61.*lock-.75*whorl);
                 float taper = abs(vRibbon.x) + (.17*wisps+.097)*(1.-smoothstep(.035,.18,silk));
                 if(taper>1.) discard;
                 // Fade fine fibres before they can flicker on a phone.
@@ -285,20 +288,20 @@ export function lightHair(node) {
                 if (stubble>.865+.063*wisps) discard;
                 float footprint = silk;
                 float fibre = (1. - smoothstep(.017,.048,footprint))*
-                    (.56*sin(81.*lock)+.44*sin(122.*lock+.8));
+                    (.56*sin(81.*lock+whorl)+.44*sin(122.*lock+.8-1.2*whorl));
                 // A broader lock is still resolved when fine strands are
                 // too narrow to sample. Neither band survives minification.
                 float bundle = (1. - smoothstep(.054,.162,footprint))*sin(18.85*lock+.44);
                 // Two longer fibres are visible on narrow curls even
                 // after the high-frequency strand detail has filtered out.
                 float fold = (1.-smoothstep(.12,.32,footprint))*sin(11.*lock+vMapUv.y*4.);
-                float grouping = 1.+.18*fold+.12*bundle;
+                float grouping = 1.+.22*fold+.18*bundle;
                 // Directional strands thin out into short, diffuse roots.
                 // Split the scalp transition along the comb before tinting it.
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
                 diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre));
-                diffuseColor.rgb *= 1. + (.42*fibre+.24*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);`
+                diffuseColor.rgb *= 1. + (.55*fibre+.29*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);`
                 )
                 .replace(
                     '#include <normal_fragment_begin>',
@@ -327,11 +330,11 @@ export function lightHair(node) {
                     float front = saturate(.5 + .5*phi);
                     float halfSlope = (slopes.x+slopes.y) *
                         inversesqrt(max(.08,2.*(1.+axial+width)));
-                    vec3 angles = (halfSlope + vec3(.078,-.039,-.117))
+                    vec3 angles = (halfSlope + vec3(.078,-.039,-.117)+.046*fibre+.023*bundle)
                         * vec3(6.8,9.31,3.68);
                     vec3 lobes = exp2(-.72135*angles*angles);
                     vec3 pigment = sqrt(diffuseColor.rgb);
-                    vec3 reflected = vec3(.062*lobes.x)*(.28+.72*front);
+                    vec3 reflected = vec3(.047*lobes.x)*(.28+.72*front);
                     vec3 through = pigment*.31*lobes.y*pow2(1.-front);
                     vec3 inner = pigment*.138*lobes.z*(.26+.74*front);
                     float sheen = span.x*saturate(.44 + .63*dot(normal,key))*(1. - .88*stubble);
