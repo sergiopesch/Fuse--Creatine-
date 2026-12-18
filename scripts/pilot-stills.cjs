@@ -26,7 +26,7 @@ async function encode(frame, { width, height, budget }) {
     throw new Error('Floor capture exceeded the asset budget');
 }
 
-async function render(page, verify) {
+async function mount(page) {
     await page.evaluate(async state => {
         // Use the full lighting pass even on a headless software renderer.
         const canvas = document.querySelector('canvas');
@@ -38,12 +38,31 @@ async function render(page, verify) {
         window.shift = state;
         window.room = await mountFloor(canvas, { state });
     }, createShift().state);
+}
 
+// The centre of the lower third in every phone answer is occupied by
+// a light lab coat. A missing skinned draw still passes the scene-wide
+// contrast check because the room and the head render independently.
+async function checkCoat(frame, name) {
+    const sample = await sharp(frame)
+        .resize(64, 120, { fit: 'fill' })
+        .extract({ left: 16, top: 76, width: 32, height: 44 })
+        .greyscale()
+        .raw()
+        .toBuffer();
+    if (sample.filter(value => value > 156).length < 0.24 * sample.length)
+        throw new Error('Missing lab coat in ' + name);
+}
+
+async function render(page, verify) {
     // Finish every view before replacing any of the checked-in artwork.
     const images = new Map();
     for (const view of views) {
         const { width, height, suffix } = view;
+        // Each orientation starts with a fresh camera and material cache.
+        if (suffix) await page.reload();
         await page.setViewportSize({ width, height });
+        await mount(page);
         const setups = [
             { id: null },
             ...stations.map(({ id }) => ({ id })),
@@ -71,6 +90,13 @@ async function render(page, verify) {
                 { station: id, owner }
             );
             const frame = await page.screenshot();
+            // An invalid sampler binding can skip the entire uniform
+            // draw while the background still passes the contrast check.
+            const error = await page.evaluate(() =>
+                document.querySelector('canvas').getContext('webgl2').getError()
+            );
+            if (error) throw new Error('WebGL error ' + error + ' capturing ' + name);
+            if (owner && suffix) await checkCoat(frame, name);
             if (!id && !suffix) {
                 // Legacy landing image and non-AVIF fallback must show this crew too.
                 const poster = await sharp(frame)

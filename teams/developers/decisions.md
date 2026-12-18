@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-18 | Match the forehead and the first row of hair
+
+Use the spare lower area of each face atlas for the roots. Both the skin and the locks read the same per-person curve in millimetres. This adds 135,384 bytes across six WebPs without changing request count, texture dimensions or the model pair. Fit the cheek, jaw and chin on the decoded mesh before binding the facial hair. The extra contour subdivision costs CPU time and vertices at load. Keep a single face program and test both the compressed and fallback geometry. The uniform shader needs the renderer’s skinning flag because the fragment stage lacks Three’s vertex skinning define.
+
 ## 2026-12-18 | Separate the fitting plates from the close-up textures
 
 Keep the original landmarks and 412 px plates in the Blender authoring folder. Bake new AI-generated close-up detail onto that UV layout so animation channels, voice tracks and the two glasses remain aligned. The texture transfer increased by 782,628 bytes across six faces. Keep the finer geometry in the browser, preserve the packed pair budget and check both model formats. Evaluate the extra strand and atlas cost on hardware with limited texture memory. Use the existing stills for Data Saver.

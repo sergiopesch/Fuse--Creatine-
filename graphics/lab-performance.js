@@ -88,6 +88,7 @@ export function createExpression(id, joints) {
     const inflection = eyeTrack(seed ^ 0x4f106);
     const eyeLine = new Vector3(0, 0.122, 0.094);
     let emphasis = 0,
+        cheek = 0,
         fixation = 0,
         microX = 0,
         microY = 0,
@@ -208,6 +209,15 @@ export function createExpression(id, joints) {
             const beat = animated ? (t / dwell) % 1 : 0;
             const pulse = animated ? envelope(beat, 0.15, 0.25, 0.33, 0.68) : 0;
             const lift = (0.064 + 0.096 * inflection(Math.floor(t / dwell))) * pulse;
+            // Eyes return to the listener just before a reply. A brief
+            // downward refixation at a phrase boundary gives way to
+            // renewed eye contact before the closing smile.
+            const pause = animated
+                ? direct *
+                  replying *
+                  (1 - articulation) *
+                  envelope(line, 0.39 + tilt, 0.43 + tilt, 0.47 + tilt, 0.52 + tilt)
+                : 0;
             const greet = direct * replying * envelope(line, 0.04, 0.13, 0.18, 0.31);
             const ending = replying * envelope(line, 0.62, 0.78, 0.83, 0.97);
             const warmth = direct * ending * (1 + Math.min(0, reaction));
@@ -215,6 +225,7 @@ export function createExpression(id, joints) {
             blink += (1 - blink) * accent * (0.083 * response + 0.064 * warmth);
             look(t, turn, inspect, sip, glance, blink, floor);
 
+            microY -= 0.039 * pause * scan;
             // Carry stressed vowels into the eyebrows with a longer
             // release than the jaw. Lift the cheeks as the line ends.
             const stress = replying * smoothstep(articulation, 0.12, 0.73);
@@ -222,13 +233,22 @@ export function createExpression(id, joints) {
                 floor && !floor.snap
                     ? MathUtils.damp(emphasis, stress, stress > emphasis ? 14 : 8, floor.dt)
                     : stress;
+            // The cheek takes longer to release than the lips. Delay
+            // this secondary response to a voiced smile, never a stop
+            // consonant or a scrub of the recorded trial.
+            const intent = Math.max(0, replying * (0.55 * warmth + 0.45 * stress)) * (1 - sip);
+            cheek =
+                animated && reaction > -0.75
+                    ? MathUtils.damp(cheek, intent, intent > cheek ? 11 : 5.4, floor.dt)
+                    : 0;
             face[1] =
                 brow +
                 accent *
                     (0.34 * emphasis +
                         0.21 * listening +
                         0.18 * response +
-                        0.14 * greet +
+                        0.24 * greet -
+                        0.086 * pause +
                         lift * (emphasis + 0.48 * listening)) -
                 0.27 * inspect -
                 0.18 * sip +
@@ -241,7 +261,7 @@ export function createExpression(id, joints) {
             const spread = Math.max(0, -(lips ?? 0));
             const expression =
                 (smile +
-                    accent * (0.16 * response + 0.11 * ending + 0.07 * warmth) +
+                    accent * (0.16 * response + 0.11 * ending + 0.12 * warmth + 0.2 * cheek) +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *
@@ -262,7 +282,9 @@ export function createExpression(id, joints) {
             );
             // A little lower-lid compression on stressed syllables.
             // Full closure and reduced-motion poses stay exact.
-            face[6] = animated ? blink + (1 - blink) * emphasis * (0.032 + 0.031 * accent) : blink;
+            face[6] = animated
+                ? blink + (1 - blink) * (emphasis * (0.032 + 0.031 * accent) + 0.077 * cheek)
+                : blink;
         },
         // Resolve eye contact from the animated sockets. The pupils
         // compensate for the actual neck rotation, including a nod or

@@ -42,11 +42,12 @@ function frame(mesh) {
 
 // Screen-facing strips taper at the tips. Once a fibre is narrower than
 // a pixel, trade coverage for width to avoid sparkling during a dolly.
-function fibreMaterial(pose, swing) {
+function fibreMaterial(pose, swing, lead) {
     const material = new ShaderMaterial({
         uniforms: {
             ...UniformsUtils.clone(UniformsLib.lights),
             pose: { value: pose },
+            lidLead: { value: lead },
             swing: { value: swing },
             pixel: { value: 0 },
         },
@@ -55,7 +56,7 @@ function fibreMaterial(pose, swing) {
         depthWrite: false,
         side: DoubleSide,
         vertexShader: `
-            uniform float pose[7], pixel;
+            uniform float pose[7], pixel, lidLead;
             uniform vec4 swing;
             attribute vec4 axis;
             attribute vec3 dye, deltaA, deltaB;
@@ -73,9 +74,10 @@ function fibreMaterial(pose, swing) {
                 if (kind==1.) p += deltaA*pose[0] + deltaB*pose[4];
                 if (kind==2.) p += deltaA*pose[1];
                 if (kind==3.) {
-                    p += deltaA*pose[6] + deltaB*pose[3];
+                    float lid = pose[6]+lidLead*sign(p.x)*pose[6]*(1.-pose[6]);
+                    p += deltaA*lid + deltaB*pose[3];
                     // The tips roll down with the upper lid at contact.
-                    p.y -= max(0.,-deltaA.y)*pose[6]*.21*(1.-min(1.,abs(axis.w)/.00018));
+                    p.y -= max(0.,-deltaA.y)*lid*.21*(1.-min(1.,abs(axis.w)/.00018));
                 }
                 if (kind==4.) p += cross(vec3(swing.y,swing.x,0.),deltaA);
                 vec4 eye = modelViewMatrix*vec4(p,1.);
@@ -222,7 +224,7 @@ export function groom(face, locks, guides, swing) {
             // Small temple groups have shallower roots and shorter baby hairs.
             const temple = smoothstep(abs(p.x), 33, 70);
             const tuft = sin(0.22 * p.x + 0.75 * sin(0.61 * p.x));
-            const start = jitter() * 5.2 - 0.7 + 3.2 * tuft - 4 * temple;
+            const start = jitter() * 3.7 - 2.3 + 1.98 * tuft - 1.9 * temple;
             const fine = random() < 0.26;
             const wisp = fine ? 3 + 4 * random() : 1;
             const normal = new Vector3(p.x * 1.42, 0, p.z).normalize();
@@ -242,18 +244,18 @@ export function groom(face, locks, guides, swing) {
                 const u = length * t + start + (fine ? 4.7 * t : 0);
                 const sweep =
                     3.5 * tuft * (1 - t) +
-                    flow * (0.24 + 0.76 * t) * t +
+                    flow * (0.44 + 0.56 * t) * t +
                     wisp * sin(t * 4.6) * temple +
                     bend * sin(t * 3.4) +
                     3 * sin(t * 4 + p.x * 0.07);
-                const exposure = 2.3 + 2.7 * tuft + (fine ? 7 : 5) * sin(PI * t) - 0.01 * u * u;
+                const exposure = -1.2 + 1.8 * tuft + (fine ? 7 : 6) * sin(PI * t) - 0.01 * u * u;
                 const v = p.clone().addScaledVector(normal, exposure);
                 v.y += u;
                 v.x += normal.z * sweep;
                 v.z -= normal.x * sweep;
                 path.push(v);
             }
-            fibre(path, (fine ? 0.078 : 0.11) + 0.148 * random(), tint(), 5);
+            fibre(path, (fine ? 0.062 : 0.096) + 0.122 * random(), tint(), 5);
         }
     }
     // Ava's gathered curls and Jules' broken waves have loose outer loops.
@@ -448,6 +450,34 @@ export function groom(face, locks, guides, swing) {
             fibre(path, 0.105 + 0.148 * random(), shade, 1, shift(0), shift(4));
         }
     }
+    // Comb a short layer over the temple, rooted on the forehead
+    // triangles. The part turns toward the ear in a shallow S.
+    for (const side of [-1, 1]) {
+        const seeds = [];
+        for (let i = 0; i < socket.count; i++) {
+            if (socket.getX(i) < 3.5 || socket.getY(i) < 2) continue;
+            const p = skull.point(i);
+            if (p.x * side > 62 && p.x * side < 84 && p.y < 186 && p.z > 43 && p.z < 75)
+                seeds.push(i);
+        }
+        for (let j = 0; j < 56 && seeds.length; j++) {
+            const i = seeds[Math.floor(random() * seeds.length)];
+            const start = skull.point(i);
+            const normal = skull.normal(i);
+            const length = 8 + 16 * random();
+            const arc = 1.4 + random() * curl * 3;
+            start.y += jitter() * 2.5;
+            start.z += jitter() * 1.7;
+            const path = [0, 0.16, 0.34, 0.56, 0.81, 1].map(t => {
+                const v = start.clone().addScaledVector(normal, -0.4 + arc * sin(PI * t));
+                v.x += side * length * t * (0.38 - 0.22 * t);
+                v.y -= length * t;
+                v.z -= length * t * (0.32 + 0.27 * t);
+                return v;
+            });
+            fibre(path, 0.093 + 0.095 * random(), tint(), 5);
+        }
+    }
     const geometry = new BufferGeometry();
     for (const [key, array, size] of [
         ['position', points, 3],
@@ -472,7 +502,7 @@ export function groom(face, locks, guides, swing) {
         geometry.setAttribute(key, attr);
     }
     geometry.setIndex(index);
-    const material = fibreMaterial(face.morphTargetInfluences, swing);
+    const material = fibreMaterial(face.morphTargetInfluences, swing, face.material.lidLead);
     const mesh = new Mesh(geometry, material);
     mesh.name = id + '_fibres';
     mesh.raycast = () => {};

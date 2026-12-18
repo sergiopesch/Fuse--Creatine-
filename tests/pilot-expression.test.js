@@ -162,3 +162,29 @@ test.each(crew)('%s responds to voiced emphasis and retains the recorded lip sha
     say(0);
     expect(face[1]).toBeCloseTo(rest);
 });
+
+test.each(crew)('%s refocuses during a speech pause and releases the cheeks after the jaw', id => {
+    const { expression, face } = performer(id);
+    const target = expression.eyePosition(new Vector3());
+    target.z += 1.1;
+    const floor = { dt: 1 / 60, lips: 0 };
+    function reply(line, voice) {
+        floor.line = line;
+        expression.speak(0, 1, voice, 0, 0, 0, 0, 0, 1, 0, floor);
+        expression.attend(target, 1, 1);
+        return face.slice();
+    }
+    const neutral = reply(0.31, 0);
+    const scan = Math.min(...[0.38, 0.42, 0.46, 0.5, 0.54].map(t => reply(t, 0)[3]));
+    expect(scan).toBeLessThan(-0.014);
+    expect(scan).toBeGreaterThan(-0.041);
+    expect(reply(0.61, 0)[3]).toBeCloseTo(neutral[3]);
+    for (let step = 0; step < 16; step++) reply(0.33, 1);
+    let release;
+    for (let step = 0; step < 7; step++) release = reply(0.34, 0);
+    expect(release[0]).toBeLessThan(0.002);
+    expect(release[4]).toBeGreaterThan(neutral[4] + 0.012);
+    floor.snap = true;
+    expect(reply(0.46, 0)[3]).toBe(0);
+    expect(reply(0.46, 0)[4]).toBeLessThan(release[4]);
+});

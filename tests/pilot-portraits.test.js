@@ -295,6 +295,7 @@ test.each(['glb', 'bin'])(
         const scene = await cast(ext === 'bin');
         const tiles = new Set();
         const irises = new Set();
+        const hairlines = new Set();
         const programs = new Set();
         for (const { owner } of stations) {
             const id = owner.toLowerCase();
@@ -309,6 +310,38 @@ test.each(['glb', 'bin'])(
             const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
             face.material.onBeforeCompile(shader);
             const { irisPigment, dermis, lensShape, whiskers } = shader.uniforms;
+            const head = scene.getObjectByName(id + '_head');
+            const locks = head
+                .getObjectsByProperty('isMesh', true)
+                .find(part => part.geometry.attributes.ribbon);
+            const hair = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+            locks.material.onBeforeCompile(hair);
+            // The root strip is projected from a shared rest frame. A compressed
+            // face and its hair can have different origins and unit scales.
+            const { hairlineY, lidLead } = shader.uniforms;
+            expect(hairlineY.value).toHaveLength(17);
+            expect(hair.uniforms.hairlineY.value).toEqual(hairlineY.value);
+            hairlines.add(hairlineY.value.join(','));
+            for (const [part, material] of [
+                [face, shader],
+                [locks, hair],
+            ]) {
+                const [x, y, z, mm] = material.uniforms.hairFrame.value;
+                const sample = new Vector3().fromBufferAttribute(
+                    part.geometry.attributes.position,
+                    0
+                );
+                const expected = head
+                    .worldToLocal(part.localToWorld(sample.clone()))
+                    .multiplyScalar(1000);
+                expected.y -= 122;
+                const projected = sample.multiplyScalar(mm).add(new Vector3(x, y, z));
+                expect(projected.distanceTo(expected)).toBeLessThan(0.001);
+            }
+            const fibres = head.getObjectByName(id + '_fibres');
+            expect(fibres.material.uniforms.lidLead.value).toBe(lidLead.value);
+            expect(Math.abs(lidLead.value)).toBeGreaterThan(0);
+            expect(Math.abs(lidLead.value)).toBeLessThan(0.16);
             programs.add(face.material.customProgramCacheKey());
             tiles.add(dermis.value);
             irises.add(irisPigment.value.join(','));
@@ -327,6 +360,7 @@ test.each(['glb', 'bin'])(
             }
         }
         expect(irises.size).toBe(stations.length);
+        expect(hairlines.size).toBe(stations.length);
         expect(programs.size).toBe(1);
         expect(tiles.size).toBe(1);
         const [tile] = tiles;
@@ -418,6 +452,15 @@ test('all five uniform panels share one skin and follow the exported joints', as
         const drape = fitUniform(model, id, spine, joints);
         const skin = part('coat');
         expect(skin.isSkinnedMesh).toBe(true);
+        // The renderer reuses this material's last uniform table when
+        // alternating between a coat and an unskinned hand.
+        const samplers = [true, false].map(skinning => {
+            const shader = { skinning, uniforms: {}, vertexShader: '', fragmentShader: '' };
+            skin.material.onBeforeCompile(shader);
+            return shader.uniforms.twillTile.value;
+        });
+        expect(samplers[0].isTexture).toBe(true);
+        expect(samplers[1]).toBe(samplers[0]);
         const { position, skinWeight } = skin.geometry.attributes;
         expect(position.count).toBe(count);
         const v = new Vector3();

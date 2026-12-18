@@ -1,3 +1,4 @@
+import { fitRoots } from './lab-roots.js';
 import { Float32BufferAttribute, MathUtils } from 'three';
 import { groom } from './lab-groom.js';
 import { angleDelta } from './lab-blocking.js';
@@ -157,6 +158,16 @@ function fitTips(node) {
     const bob = name === 'nina_locks';
     const curls = name === 'mira_hair' || name === 'ava_hair';
     const flex = new Float32Array(position.count * 4);
+    // On the two bearded heads this accessory contains only the
+    // sideburn cores. Seat them beneath the new temple fibres.
+    if (name === 'theo_hair' || name === 'jules_hair') {
+        const scale = packed ? node.scale.x : 1;
+        for (let i = 0; i < position.count; i++) {
+            const x = position.getX(i);
+            const side = Math.sign(x * scale + node.position.x);
+            position.setX(i, x - (side * 0.007) / scale);
+        }
+    }
     if (bob || curls) {
         const scale = packed ? node.scale.x : 1;
         const anchor = bob ? 0.144 : 0.18;
@@ -248,6 +259,7 @@ export function lightHair(node) {
     material.roughness = 0.83;
     material.customProgramCacheKey = () => 'fuse-hair';
     material.onBeforeCompile = shader => {
+        fitRoots(shader, node);
         const flow = 'varying vec3 vComb; varying vec2 vRibbon;\n';
         shader.vertexShader =
             flow +
@@ -263,6 +275,8 @@ export function lightHair(node) {
                 .replace(
                     '#include <color_fragment>',
                     `// Preserve the warm spill correction on the forehead.
+                float h = rootHeight();
+                float band = rootBand(h);
                 float stubble = smoothstep(.29,.97,1. - vColor.r/max(.1,vColor.g));
                 // Carry the same tissue colour through sparse hair at
                 // the hairline and nape. Sample broad patches on the
@@ -285,7 +299,13 @@ export function lightHair(node) {
                 if(taper>1.) discard;
                 // Fade fine fibres before they can flicker on a phone.
                 // Feather the roots into the actual forehead below the cap.
+                float sideRoots = smoothstep(40.,67.,abs(scalp.x))*smoothstep(9.,46.,scalp.z)
+                    *smoothstep(7.,35.,scalp.y);
+                stubble *= 1.-.79*sideRoots;
                 if (stubble>.865+.063*wisps) discard;
+                // Let sparse baby hairs reveal the skin between bundles.
+                // Retain the side-swept locks outside the forehead.
+                if (h < -1.+wisps && band>.31 && scalp.z<104. && vRibbon.y>.5) discard;
                 float footprint = silk;
                 float fibre = (1. - smoothstep(.017,.048,footprint))*
                     (.56*sin(81.*lock+whorl)+.44*sin(122.*lock+.8-1.2*whorl));
@@ -301,7 +321,9 @@ export function lightHair(node) {
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
                 diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre));
-                diffuseColor.rgb *= 1. + (.55*fibre+.29*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);`
+                diffuseColor.rgb *= 1. + (.55*fibre+.29*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);
+                vec3 rootColour = texture2D(map,rootUV(h)).rgb;
+                diffuseColor.rgb = mix(diffuseColor.rgb,rootColour,band*(.98-.12*vRibbon.y));`
                 )
                 .replace(
                     '#include <normal_fragment_begin>',
@@ -350,6 +372,7 @@ export function lightHair(node) {
                     outgoingLight += sheen * grouping * (1.+.42*fibre+.23*bundle) * (beam/(beam+1.))
                         * (reflected+through+inner);
                 #endif
+                outgoingLight *= 1.-.43*sideRoots*(1.-smoothstep(6.,25.,h));
                 #include <opaque_fragment>`
                 );
     };

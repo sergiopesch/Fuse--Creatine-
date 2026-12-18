@@ -472,8 +472,11 @@ export function createScientist(model, room, id, index) {
             const tray = Math.max(inspect, delivering * (1 - focus));
             const aim = lerp(turn, toward, glance);
             lids.position.x = 0.015 * Math.tanh(1.45 * aim) * still * (1 - tray);
-            lids.position.y = displayHeight + 0.011 * focus - 0.016 * tray;
-            lids.scale.y = (1 - 0.87 * blink) * (1 - 0.16 * tray + 0.07 * listen);
+            const confirm = floor?.snap ? 0 : listen * envelope(line, 0.32, 0.42, 0.48, 0.65);
+            const pulse = floor?.snap ? 0 : 0.09 * (vocal ?? 0);
+            lids.position.y = displayHeight + 0.011 * focus - 0.016 * tray + 0.004 * confirm;
+            lids.scale.y =
+                (1 - 0.87 * blink) * (1 - 0.16 * tray + 0.07 * listen - 0.21 * confirm + pulse);
         }
         const shoulderTurn = floor ? toward - clamp(toward * 0.36, -0.48, 0.48) : 0.58 * toward;
         const previousYawRoot = model.rotation.y;
