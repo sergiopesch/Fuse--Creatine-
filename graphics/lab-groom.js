@@ -3,6 +3,7 @@
 // light and fallback models share the same fit without shipping a hair mesh.
 import {
     BufferGeometry,
+    InstancedBufferGeometry,
     DoubleSide,
     Float32BufferAttribute,
     Int16BufferAttribute,
@@ -61,6 +62,7 @@ function fibreMaterial(pose, swing, lead) {
             attribute vec4 axis;
             attribute vec3 dye, deltaA, deltaB;
             attribute float kind;
+            attribute vec2 family;
             varying vec4 ink;
             varying float side;
             #if NUM_DIR_LIGHTS > 0
@@ -80,6 +82,20 @@ function fibreMaterial(pose, swing, lead) {
                     p.y -= max(0.,-deltaA.y)*lid*.21*(1.-min(1.,abs(axis.w)/.00018));
                 }
                 if (kind==4.) p += cross(vec3(swing.y,swing.x,0.),deltaA);
+                // At portrait distances, split each guide into a small
+                // family. Keep the original root on the lid through blinks.
+                float sibling = float(gl_InstanceID);
+                float phase = family.y*6.283+2.4*sibling;
+                float t = family.x;
+                float spread = kind==3. ? .00029*t : kind==2. ? .00068 :
+                    kind==1. ? .00139 : kind>=5. ? .00105 : .00266;
+                float twist = phase + sin(phase*3.)*t*(kind==0. || kind==4. ? 5. : 1.5);
+                vec3 drift = vec3(sin(twist),cos(phase*4.+2.*t),cos(twist));
+                if (sibling>0.) p += drift*spread*(.49+.48*t);
+                if (kind==6.) {
+                    vec2 turn = mix(swing.xy,swing.zw,deltaB.x);
+                    p += cross(vec3(turn.y,turn.x,0.),deltaA);
+                }
                 vec4 eye = modelViewMatrix*vec4(p,1.);
                 vec3 tangent = normalize(mat3(modelViewMatrix)*axis.xyz);
                 vec3 view = normalize(-eye.xyz);
@@ -89,7 +105,11 @@ function fibreMaterial(pose, swing, lead) {
                 float scale = length(modelViewMatrix[0].xyz);
                 float radius = abs(axis.w)*scale;
                 float halfPixel = max(.000001,-eye.z*pixel);
+                float proximity = halfPixel/scale;
+                float layer = 1.-smoothstep(.00014,.00029,proximity);
+                radius *= sibling>0. ? .53 : 1.-.22*layer;
                 float coverage = min(.84,.45*radius/halfPixel);
+                if (sibling>0.) coverage *= layer*(kind==3. ? .43 : .85);
                 eye.xyz += width*side*max(2.1*halfPixel,radius);
                 float fade = 1.-smoothstep(.00057,.0017,halfPixel/scale);
                 vec3 colour = dye*.54;
@@ -101,7 +121,7 @@ function fibreMaterial(pose, swing, lead) {
                     colour += key*directionalLights[0].color*
                         (.41*dye+.114*sqrt(dye)*exp(-53.*glint*glint));
                 #endif
-                ink = vec4(colour,coverage*fade);
+                ink = vec4(colour*(1.+.26*sin(phase)),coverage*fade);
                 gl_Position = projectionMatrix*eye;
             }`,
         fragmentShader: `
@@ -134,12 +154,14 @@ export function groom(face, locks, guides, swing) {
         axis = [],
         dye = [],
         kind = [],
+        family = [],
         deltaA = [],
         deltaB = [],
         index = [];
     const zero = new Vector3();
     function fibre(path, radius, pigment, type = 0, a = zero, b = zero) {
         const tangent = new Vector3();
+        const seed = (points.length * 0.381966) % 1;
         for (let k = 0; k < path.length; k++) {
             const i = points.length / 3;
             const p = path[k];
@@ -155,7 +177,14 @@ export function groom(face, locks, guides, swing) {
                 axis.push(tangent.x, tangent.y, tangent.z, sign * r);
                 dye.push(pigment.r * colour, pigment.g * colour, pigment.b * colour);
                 kind.push(type);
+                family.push(Math.round(255 * t), Math.round(255 * seed));
                 const bend = type === 4 ? MathUtils.smoothstep(144 - p.y, 0, 180) * 0.001 : 0;
+                if (type === 6) {
+                    const leverage = 0.001 * smoothstep(187 - p.y, 0, 122);
+                    deltaA.push(p.x * leverage, (p.y - 187) * leverage, (p.z + 14) * leverage);
+                    deltaB.push(Number(id === 'ava'), 0, 0);
+                    continue;
+                }
                 if (type === 4) deltaA.push(p.x * bend, p.y * bend, (p.z + 14) * bend);
                 else deltaA.push(a.x * 0.001, a.y * 0.001, a.z * 0.001);
                 deltaB.push(b.x * 0.001, b.y * 0.001, b.z * 0.001);
@@ -347,10 +376,10 @@ export function groom(face, locks, guides, swing) {
             const t = (k + random()) / 6;
             const rootPoint = start.clone().lerp(end, t);
             const fan = smoothstep(abs(rootPoint.x), 20, 39);
-            const length = (2.2 + random() * 2.2) * fan;
+            const length = (1.63 + random() * 2.37) * fan;
             if (length < 0.8) continue;
             rootPoint.y -= 0.42;
-            const lean = Math.sign(rootPoint.x) * (0.16 + 0.55 * fan) + 0.26 * jitter();
+            const lean = Math.sign(rootPoint.x) * (0.16 + 0.55 * fan) + 0.47 * jitter();
             const path = [0, 0.36, 0.72, 1].map(
                 u =>
                     new Vector3(
@@ -362,7 +391,7 @@ export function groom(face, locks, guides, swing) {
             const offset = k => skull.shift(a, k).lerp(skull.shift(b, k), t);
             fibre(
                 path,
-                0.078 + 0.055 * random(),
+                0.053 + 0.048 * random(),
                 root.clone().multiplyScalar(0.54),
                 3,
                 offset(6),
@@ -478,7 +507,36 @@ export function groom(face, locks, guides, swing) {
             fibre(path, 0.093 + 0.095 * random(), tint(), 5);
         }
     }
-    const geometry = new BufferGeometry();
+    // Loose coils fan out from embedded roots. Follow the cut in
+    // blender/team.py, adding variation in pitch, length and radius.
+    if (id === 'ava' || id === 'mira') {
+        const coil = id === 'ava';
+        for (const side of [-1, 1]) {
+            for (let j = 0; j < (coil ? 3 : 2); j++) {
+                for (let h = 0; h < (coil ? 9 : 12); h++) {
+                    const count = coil ? 33 : 22;
+                    const length = (coil ? 94 : 119) + 12 * j + 11 * side + 11 * jitter();
+                    const pitch = (coil ? 20 - 1.2 * j : 8.2 - j) + 0.71 * side + 0.66 * jitter();
+                    const phase = 2.12 * j + side * 0.64 + 0.23 * jitter();
+                    const path = [];
+                    const width = 1.7 * jitter();
+                    for (let k = 0; k <= count; k++) {
+                        const t = k / count;
+                        const a = phase + pitch * t * (1.17 - 0.17 * t);
+                        const reach = 1 - (1 - Math.min(1, t * 2.9)) ** 2;
+                        const r = (coil ? 6.9 : 5.8) * (0.69 + 0.31 * t) + width;
+                        const x = 53 + r * sin(a) + 39 * reach + 2.1 * j - 13 * t * t;
+                        const z = 24 + 30 * reach + r * Math.cos(a) + 4 * j * reach;
+                        path.push(new Vector3(side * x, 200 - t * length, z));
+                    }
+                    fibre(path, 0.087 + 0.115 * random(), tint(), 6);
+                }
+            }
+        }
+    }
+    const geometry = new InstancedBufferGeometry();
+    geometry.instanceCount = 1;
+    geometry.setAttribute('family', new Uint8BufferAttribute(family, 2, true));
     for (const [key, array, size] of [
         ['position', points, 3],
         ['axis', axis, 4],
@@ -507,11 +565,14 @@ export function groom(face, locks, guides, swing) {
     mesh.name = id + '_fibres';
     mesh.raycast = () => {};
     const count = index.length;
+    const modelAxis = new Vector3();
     material.onBeforeRender = (renderer, scene, camera) => {
         const pixel =
             1 / (renderer.getContext().drawingBufferHeight * camera.projectionMatrix.elements[5]);
         material.uniforms.pixel.value = pixel;
         const depth = -mesh.modelViewMatrix.elements[14];
+        const scale = modelAxis.setFromMatrixColumn(mesh.modelViewMatrix, 0).length();
+        geometry.instanceCount = depth * pixel < 0.00029 * scale ? 3 : 1;
         geometry.setDrawRange(0, depth * pixel > 0.0018 ? 0 : count);
     };
     return mesh;

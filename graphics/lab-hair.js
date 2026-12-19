@@ -1,5 +1,5 @@
 import { fitRoots } from './lab-roots.js';
-import { Float32BufferAttribute, MathUtils } from 'three';
+import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { groom } from './lab-groom.js';
 import { angleDelta } from './lab-blocking.js';
 
@@ -114,6 +114,63 @@ function refineLocks(geometry) {
     return guides;
 }
 
+// Give every curve its own slice of the pigment swatch. Measure in
+// head space so a short curl and a long lock have the same fibre scale.
+function fitSwatch(node, guides) {
+    const { geometry, material } = node;
+    const { position, ribbon } = geometry.attributes;
+    const mm = /_(head|locks)$/.test(node.parent.name) ? 1000 * node.scale.x : 1000;
+    const swatch = new Float32BufferAttribute(new Float32Array(position.count * 2), 2);
+    const previous = new Vector3(),
+        centre = new Vector3(),
+        right = new Vector3();
+    // Stagger the ends of Nina's layers. The interior mass turns up
+    // before the outer locks, so it doesn't leave a straight cut line.
+    if (material.name === 'nina hair') {
+        const offset = mm === 1000 ? new Vector3() : node.position.clone().multiplyScalar(1000);
+        for (let i = 0; i < position.count; i++) {
+            if (ribbon.getY(i)) continue;
+            const p = centre.fromBufferAttribute(position, i).multiplyScalar(mm).add(offset);
+            const tip = 1 - MathUtils.smoothstep(p.y, -4, 63);
+            position.setY(i, position.getY(i) + (tip * (13 + 4 * Math.sin(0.067 * p.z))) / mm);
+        }
+        // Move a whole end together. Extend the inner rail farther
+        // on alternating locks, retaining the order of adjacent rows.
+        guides.forEach((rows, k) => {
+            const sweep = 7 * Math.sin(5.1 * k);
+            for (const [a, b] of rows) {
+                centre.fromBufferAttribute(position, a).multiplyScalar(mm).add(offset);
+                right.fromBufferAttribute(position, b).multiplyScalar(mm).add(offset);
+                const tip = 1 - MathUtils.smoothstep((centre.y + right.y) / 2, -4, 73);
+                if (!tip) continue;
+                for (const i of [a, b]) {
+                    const slant = (i === a ? 1 : -1) * 2.1 * Math.cos(k);
+                    position.setY(i, position.getY(i) + (tip * (sweep + slant)) / mm);
+                    position.setX(
+                        i,
+                        position.getX(i) + (tip * (0.43 * sweep - 0.03 * centre.x)) / mm
+                    );
+                }
+            }
+        });
+    }
+    guides.forEach((rows, i) => {
+        const start = 0.16 + 0.68 * ((0.618034 * i) % 1);
+        let length = (i * 0.41421) % 1;
+        for (const [a, b] of rows) {
+            centre.fromBufferAttribute(position, a);
+            right.fromBufferAttribute(position, b);
+            const span = Math.min(0.158, (centre.distanceTo(right) * mm) / 164);
+            centre.lerp(right, 0.5);
+            if (a !== rows[0][0]) length += (centre.distanceTo(previous) * mm) / 94;
+            swatch.setXY(a, start - span, length);
+            swatch.setXY(b, start + span, length);
+            previous.copy(centre);
+        }
+    });
+    geometry.setAttribute('swatch', swatch);
+}
+
 // Palette.b runs across the lock, so the edge with the same blue value
 // at both ends runs from root to tip. Smooth the direction over adjacent
 // triangles once, after decoding. A derivative per fragment would create
@@ -145,8 +202,8 @@ function combDirection(geometry) {
     geometry.setAttribute('comb', new Float32BufferAttribute(axes, 3));
 }
 
-// The bob is part of Nina's textured hair. The curls on Mira and Ava
-// share a batched material with rigid earrings, sideburns and glasses.
+// Nina's bob bends with the textured locks. The free tendrils on
+// Mira and Ava use the same spring in the fibre material.
 // Give each corner a rest-space lever arm, so bending never writes back
 // into the mesh or changes how many calls draw the crew.
 const motion = new WeakMap();
@@ -157,7 +214,7 @@ function fitTips(node) {
     const name = packed ? node.parent.name : node.name;
     const bob = name === 'nina_locks';
     const curls = name === 'mira_hair' || name === 'ava_hair';
-    const flex = new Float32Array(position.count * 4);
+
     // On the two bearded heads this accessory contains only the
     // sideburn cores. Seat them beneath the new temple fibres.
     if (name === 'theo_hair' || name === 'jules_hair') {
@@ -168,24 +225,34 @@ function fitTips(node) {
             position.setX(i, x - (side * 0.007) / scale);
         }
     }
-    if (bob || curls) {
+    if (curls) {
+        // Keep the studs. Replace the exported four-sided wires with
+        // tapered strands that follow the same spring as the cut.
         const scale = packed ? node.scale.x : 1;
-        const anchor = bob ? 0.144 : 0.18;
-        for (let i = 0; i < position.count; i++) {
-            // Coordinates relative to the head pivot. The ear studs sit
-            // behind the tendrils, the glasses on a separate mesh.
-            const x = position.getX(i) * scale + node.position.x;
-            const y = position.getY(i) * scale + node.position.y;
-            const z = position.getZ(i) * scale + node.position.z;
-            if (curls && z < 0.035) continue;
-            const weight = MathUtils.smoothstep(anchor - y, 0, bob ? 0.18 : 0.125) / scale;
-            flex[i * 4] = x * weight;
-            flex[i * 4 + 1] = (y - anchor) * weight;
-            flex[i * 4 + 2] = (z + 0.014) * weight;
-            flex[i * 4 + 3] = Number(name === 'ava_hair');
+        const triangles = geometry.index;
+        const studs = [];
+        for (let i = 0; i < triangles.count; i += 3) {
+            const a = triangles.getX(i);
+            if (position.getZ(a) * scale + node.position.z < 0.035)
+                studs.push(a, triangles.getX(i + 1), triangles.getX(i + 2));
         }
+        geometry.setIndex(studs);
     }
-    geometry.setAttribute('flex', new Float32BufferAttribute(flex, 4));
+    if (!bob) return;
+    const flex = new Float32Array(position.count * 3);
+    const scale = packed ? node.scale.x : 1;
+    const anchor = 0.144;
+    for (let i = 0; i < position.count; i++) {
+        // Coordinates relative to the head pivot.
+        const x = position.getX(i) * scale + node.position.x;
+        const y = position.getY(i) * scale + node.position.y;
+        const z = position.getZ(i) * scale + node.position.z;
+        const weight = MathUtils.smoothstep(anchor - y, 0, 0.18) / scale;
+        flex[i * 3] = x * weight;
+        flex[i * 3 + 1] = (y - anchor) * weight;
+        flex[i * 3 + 2] = (z + 0.014) * weight;
+    }
+    geometry.setAttribute('flex', new Float32BufferAttribute(flex, 3));
     if (motion.has(material)) return;
     const swings = new Float32Array(4);
     motion.set(material, swings);
@@ -196,11 +263,11 @@ function fitTips(node) {
         prepare.call(material, shader, renderer);
         shader.uniforms.hairSwing = { value: swings };
         shader.vertexShader =
-            'attribute vec4 flex; uniform vec4 hairSwing;\n' +
+            'attribute vec3 flex; uniform vec4 hairSwing;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
-                vec2 bend = mix(hairSwing.xy,hairSwing.zw,flex.w);
+                vec2 bend = hairSwing.xy;
                 transformed += cross(vec3(bend.y,bend.x,0.), flex.xyz);`
             );
     };
@@ -232,7 +299,7 @@ function lag(frequency) {
 
 export function createHairMotion(head, id) {
     if (!['nina', 'mira', 'ava'].includes(id)) return;
-    const part = head.getObjectByName(id + (id === 'nina' ? '_locks' : '_hair'));
+    const part = head.getObjectByName(id + '_locks');
     const swings = motion.get(part?.material ?? part?.children[0]?.material);
     if (!swings) return;
     const i = id === 'ava' ? 2 : 0;
@@ -255,19 +322,20 @@ export function lightHair(node) {
         return;
     }
     const guides = refineLocks(geometry);
+    fitSwatch(node, guides);
     combDirection(geometry);
     material.roughness = 0.83;
     material.customProgramCacheKey = () => 'fuse-hair';
     material.onBeforeCompile = shader => {
         fitRoots(shader, node);
-        const flow = 'varying vec3 vComb; varying vec2 vRibbon;\n';
+        const flow = 'varying vec3 vComb; varying vec2 vRibbon, vSwatch;\n';
         shader.vertexShader =
             flow +
-            'attribute vec3 comb; attribute vec2 ribbon;\n' +
+            'attribute vec3 comb; attribute vec2 ribbon, swatch;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
-            vComb = normalMatrix * comb; vRibbon = ribbon;`
+            vComb = normalMatrix * comb; vRibbon = ribbon; vSwatch = swatch;`
             );
         shader.fragmentShader =
             flow +
@@ -291,11 +359,38 @@ export function lightHair(node) {
                 // the narrow tips where the packed tint has only a few steps.
                 float lock = mix((vColor.b - .477)*1.91, .5+.5*vRibbon.x,vRibbon.y);
                 float silk = fwidth(lock);
+                // Cylindrical undercoat with a separate crown projection.
+                // A mirrored repeat preserves colour at the swatch borders.
+                vec2 arc = vec2(atan(scalp.x,scalp.z+11.)*1.27324, -.011*scalp.y+.004*scalp.z);
+                arc.x += .044*sin(.045*scalp.y+.018*scalp.z)+.002*scalp.y;
+                vec2 crown = .011*scalp.xz;
+                float pole = 1.-smoothstep(19.,51.,length(scalp.xz));
+                vec2 fibreUV = mix(arc,vSwatch,vRibbon.y);
+                vec2 tileUV = abs(mod(fibreUV,2.)-1.);
+                vec2 crownUV = abs(mod(crown,2.)-1.);
+                vec3 ink = texture2D(map,(vec2(1226.,1162.)+396.*tileUV)/1648.).rgb;
+                vec3 top = texture2D(map,(vec2(1226.,1162.)+396.*crownUV)/1648.).rgb;
+                ink = mix(ink,top,pole*(1.-vRibbon.y));
+                ink /= .76+1.25*ink.r;
+                float fibreLight = sqrt(max(0.,ink.g));
+                float edgeCut = smoothstep(.0,.21,fibreLight);
+                float falloff = smoothstep(7.,30.,h)*(1.-pole);
+                diffuseColor.rgb = mix(diffuseColor.rgb,ink, .70+.17*falloff);
                 // Vary strand phase along each lock so edge thinning and
                 // reflected light break up at different points on the curl.
                 float whorl = sin(14.*vMapUv.y+4.8*lock) + .52*sin(37.*vMapUv.y);
                 float wisps = sin(33.*lock+2.8*vMapUv.y+whorl)+.43*sin(61.*lock-.75*whorl);
-                float taper = abs(vRibbon.x) + (.17*wisps+.097)*(1.-smoothstep(.035,.18,silk));
+                float taper = abs(vRibbon.x) + (.18*wisps+.162-.134*edgeCut)*(1.-smoothstep(.035,.18,silk));
+                // Feather the last row of the temple and the bob.
+                float fringe = smoothstep(69.,91.,abs(scalp.x))*
+                    (1.-smoothstep(-27.,22.,scalp.y))*smoothstep(-14.,25.,scalp.z);
+                taper += fringe*(.086+.18*wisps);
+                // Fray the underlying bob as well as its outer ribbons.
+                float hem = scalp.y+107.+9.*sin(.086*scalp.z+.043*scalp.x);
+                float tuft = sin(92.*fibreUV.x+.63*sin(28.*fibreUV.x));
+                if (hem < -6.+6.*tuft-16.*vRibbon.y+6.*wisps) discard;
+                float tips = (1.-smoothstep(-117.,-76.,scalp.y))*vRibbon.y;
+                taper += tips*(.34+.28*wisps-.15*edgeCut);
                 if(taper>1.) discard;
                 // Fade fine fibres before they can flicker on a phone.
                 // Feather the roots into the actual forehead below the cap.
@@ -315,13 +410,13 @@ export function lightHair(node) {
                 // Two longer fibres are visible on narrow curls even
                 // after the high-frequency strand detail has filtered out.
                 float fold = (1.-smoothstep(.12,.32,footprint))*sin(11.*lock+vMapUv.y*4.);
-                float grouping = 1.+.22*fold+.18*bundle;
+                float grouping = .89+.16*fold+.11*bundle+.93*fibreLight;
                 // Directional strands thin out into short, diffuse roots.
                 // Split the scalp transition along the comb before tinting it.
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
                 diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre));
-                diffuseColor.rgb *= 1. + (.55*fibre+.29*bundle+.12*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);
+                diffuseColor.rgb *= 1. + (.29*fibre+.16*bundle+.08*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);
                 vec3 rootColour = texture2D(map,rootUV(h)).rgb;
                 diffuseColor.rgb = mix(diffuseColor.rgb,rootColour,band*(.98-.12*vRibbon.y));`
                 )
@@ -356,9 +451,9 @@ export function lightHair(node) {
                         * vec3(6.8,9.31,3.68);
                     vec3 lobes = exp2(-.72135*angles*angles);
                     vec3 pigment = sqrt(diffuseColor.rgb);
-                    vec3 reflected = vec3(.047*lobes.x)*(.28+.72*front);
+                    vec3 reflected = vec3((.012+.136*fibreLight)*lobes.x)*(.28+.72*front);
                     vec3 through = pigment*.31*lobes.y*pow2(1.-front);
-                    vec3 inner = pigment*.138*lobes.z*(.26+.74*front);
+                    vec3 inner = pigment*.097*lobes.z*(.26+.74*front);
                     float sheen = span.x*saturate(.44 + .63*dot(normal,key))*(1. - .88*stubble);
                     // Give grazing cards the same dark body as the lock beneath
                     // them. Reduce the isotropic film before adding the
@@ -377,6 +472,8 @@ export function lightHair(node) {
                 );
     };
     if (material.name === 'nina hair') fitTips(node);
+    if (material.name === 'ava hair' || material.name === 'mira hair')
+        motion.set(material, new Float32Array(4));
     const head = node.parent.name.endsWith('_locks') ? node.parent.parent : node.parent;
     const face = head.getObjectsByProperty('isMesh', true).find(n => n.morphTargetInfluences);
     return () => head.add(groom(face, node, guides, motion.get(material) ?? new Float32Array(4)));

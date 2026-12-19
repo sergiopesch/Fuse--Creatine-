@@ -89,6 +89,7 @@ export function createExpression(id, joints) {
     const eyeLine = new Vector3(0, 0.122, 0.094);
     let emphasis = 0,
         cheek = 0,
+        squint = 0,
         fixation = 0,
         microX = 0,
         microY = 0,
@@ -241,6 +242,14 @@ export function createExpression(id, joints) {
                 animated && reaction > -0.75
                     ? MathUtils.damp(cheek, intent, intent > cheek ? 11 : 5.4, floor.dt)
                     : 0;
+            // The lower lid follows the cheek with a second delay.
+            // Release the brow as the listener settles into the smile.
+            // Clear both on a seek, a sip or a negative response.
+            const settle = Math.max(cheek, 0.53 * response, 0.76 * warmth);
+            squint =
+                animated && reaction > -0.75 && !sip
+                    ? MathUtils.damp(squint, settle, settle > squint ? 14 + 3 * scan : 6, floor.dt)
+                    : 0;
             face[1] =
                 brow +
                 accent *
@@ -248,6 +257,7 @@ export function createExpression(id, joints) {
                         0.21 * listening +
                         0.18 * response +
                         0.24 * greet -
+                        0.14 * squint -
                         0.086 * pause +
                         lift * (emphasis + 0.48 * listening)) -
                 0.27 * inspect -
@@ -261,7 +271,12 @@ export function createExpression(id, joints) {
             const spread = Math.max(0, -(lips ?? 0));
             const expression =
                 (smile +
-                    accent * (0.16 * response + 0.11 * ending + 0.12 * warmth + 0.2 * cheek) +
+                    accent *
+                        (0.16 * response +
+                            0.11 * ending +
+                            0.12 * warmth +
+                            0.2 * cheek +
+                            0.084 * squint) +
                     0.22 * glance -
                     0.19 * inspect +
                     0.37 * reaction) *
@@ -283,7 +298,9 @@ export function createExpression(id, joints) {
             // A little lower-lid compression on stressed syllables.
             // Full closure and reduced-motion poses stay exact.
             face[6] = animated
-                ? blink + (1 - blink) * (emphasis * (0.032 + 0.031 * accent) + 0.077 * cheek)
+                ? blink +
+                  (1 - blink) *
+                      (emphasis * (0.032 + 0.031 * accent) + 0.051 * cheek + 0.119 * squint)
                 : blink;
         },
         // Resolve eye contact from the animated sockets. The pupils

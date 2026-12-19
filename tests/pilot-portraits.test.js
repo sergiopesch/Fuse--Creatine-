@@ -205,17 +205,19 @@ test.each(['glb', 'bin'])(
         for (const id of ['nina', 'ava', 'mira']) {
             const head = scene.getObjectByName(id + '_head');
             const bob = id === 'nina';
-            const part = head.getObjectByName(id + (bob ? '_locks' : '_hair'));
+            const part = head.getObjectByName(id + (bob ? '_locks' : '_fibres'));
             const mesh = part.isMesh ? part : part.children[0];
-            const { position, flex } = mesh.geometry.attributes;
+            const { position, kind, deltaA, flex } = mesh.geometry.attributes;
+            const lever = bob ? flex : deltaA;
             const vertex = new Vector3();
             let roots = 0,
                 tips = 0,
                 detached = 0;
             for (let i = 0; i < position.count; i++) {
-                const moves = vertex.fromBufferAttribute(flex, i).lengthSq() > 0;
+                if (!bob && kind.getX(i) !== 6) continue;
+                const moves = vertex.fromBufferAttribute(lever, i).lengthSq() > 0;
                 vertex.fromBufferAttribute(position, i).multiply(mesh.scale).add(mesh.position);
-                if (vertex.y >= (bob ? 0.144 : 0.18) || (!bob && vertex.z < 0.035)) {
+                if (vertex.y >= (bob ? 0.144 : 0.187)) {
                     roots++;
                     if (moves) detached++;
                 } else if (moves) tips++;
@@ -231,7 +233,22 @@ test.each(['glb', 'bin'])(
             };
             mesh.material.onBeforeCompile(shader);
             const channel = id === 'ava' ? 2 : 0;
-            const angles = shader.uniforms.hairSwing.value;
+            const angles = bob
+                ? shader.uniforms.hairSwing.value
+                : mesh.material.uniforms.swing.value;
+            if (!bob) {
+                // The ear studs remain fixed in both exports.
+                const studs = head
+                    .getObjectByName(id + '_hair')
+                    .getObjectByProperty('isMesh', true);
+                const geo = studs.geometry;
+                expect(geo.index.count).toBeGreaterThan(0);
+                const depth = Array.from(
+                    geo.index.array,
+                    i => geo.attributes.position.getZ(i) * studs.scale.x + studs.position.z
+                );
+                expect(Math.max(...depth)).toBeLessThan(0.035);
+            }
             const sway = createHairMotion(head, id);
             const other = 2 - channel;
             const neighbour = angles[other];
@@ -305,6 +322,16 @@ test.each(['glb', 'bin'])(
                 .find(part => part.geometry.attributes.socket);
             const { socket, eyeSide } = face.geometry.attributes;
             expect(eyeSide.count).toBe(socket.count);
+            const { stretch } = face.geometry.attributes;
+            expect(stretch.count).toBe(socket.count);
+            expect(stretch.array.every(x => Number.isFinite(x) && Math.abs(x) <= 1)).toBe(true);
+            for (let k = 0; k < 3; k++) {
+                const values = Array.from({ length: stretch.count }, (_, i) =>
+                    stretch.getComponent(i, k)
+                );
+                expect(Math.min(...values)).toBeLessThan(-0.02);
+                expect(Math.max(...values)).toBeGreaterThan(0.02);
+            }
             for (const attr of face.geometry.morphAttributes.position)
                 expect(attr.count).toBe(socket.count);
             const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
@@ -535,6 +562,7 @@ test.each(['glb', 'bin'])(
         const visor = scene.getObjectByName('pipette_visor').getObjectByProperty('isMesh', true);
         const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
         visor.material.onBeforeCompile(shader);
+        expect(eyes.visible).toBe(false);
         const { display, screenFit } = shader.uniforms;
         const [x, y, scale] = screenFit.value;
         const point = new Vector3();
@@ -556,11 +584,12 @@ test.each(['glb', 'bin'])(
         for (const { owner } of stations) {
             const hair = scene.getObjectByName(owner.toLowerCase() + '_locks');
             const { attributes, index } = hair.getObjectByProperty('isMesh', true).geometry;
-            const { ribbon, position, color, normal, uv } = attributes;
-            for (const attribute of [ribbon, color, normal, uv]) {
+            const { ribbon, position, color, normal, uv, swatch } = attributes;
+            for (const attribute of [ribbon, color, normal, uv, swatch]) {
                 expect(attribute.count).toBe(position.count);
                 expect(attribute.array.every(Number.isFinite)).toBe(true);
             }
+            expect(swatch.array.some(x => x > 0)).toBe(true);
             let ribbonFaces = 0;
             let invalid = 0;
             for (let i = 0; i < index.count; i += 3) {
@@ -598,7 +627,7 @@ test.each(['glb', 'bin'])(
                 expect(attr.count).toBe(position.count);
                 expect(attr.array.every(Number.isFinite)).toBe(true);
             }
-            const travel = new Float32Array(6);
+            const travel = new Float32Array(7);
             const closing = new Set();
             const shift = new Vector3();
             const rotation = new Vector3();
@@ -618,10 +647,14 @@ test.each(['glb', 'bin'])(
             expect(travel[1] > 0.004).toBe(bearded);
             expect(travel[0] > 0.002).toBe(bearded);
             // Crossing the cutoff in either direction must restore the same geometry.
-            for (const depth of [1, 20, 1]) {
+            expect(travel[6] > 0).toBe(['ava', 'mira'].includes(id));
+            expect(geometry.isInstancedBufferGeometry).toBe(true);
+            expect(geometry.attributes.family.normalized).toBe(true);
+            for (const depth of [0.5, 1, 20, 0.5]) {
                 fibres.modelViewMatrix.makeTranslation(0, 0, -depth);
                 material.onBeforeRender(renderer, scene, camera);
-                expect(geometry.drawRange.count).toBe(depth === 1 ? geometry.index.count : 0);
+                expect(geometry.drawRange.count).toBe(depth <= 1 ? geometry.index.count : 0);
+                expect(geometry.instanceCount).toBe(depth < 1 ? 3 : 1);
             }
             const lens = head.getObjectByName(id + '_lenses');
             expect(!!lens).toBe(id === 'nina' || id === 'max');
@@ -653,4 +686,37 @@ test('the six detailed maps match the square layout of the original fitting plat
         expect([plate.width, plate.height]).toEqual([412, 412]);
         expect([map.width, map.height]).toEqual([plate.width * 4, plate.height * 4]);
     }
+});
+
+test('each portrait carries a centred pupil and distinct iris and hair detail', async () => {
+    const sharp = require('sharp');
+    const irises = new Set();
+    const swatches = new Set();
+    for (const { owner } of stations) {
+        const pixels = await sharp(join('assets/lab/portraits', owner.toLowerCase() + '.webp'))
+            .removeAlpha()
+            .raw()
+            .toBuffer();
+        // Probe in stored pixel coordinates, before the GPU converts to linear RGB.
+        function samples(x, y, width) {
+            const values = [];
+            for (let row = y; row < y + width; row += 3) {
+                for (let col = x; col < x + width; col += 3) {
+                    values.push(pixels[3 * (row * 1648 + col)]);
+                }
+            }
+            return values;
+        }
+        const pupil = samples(145, 1233, 30);
+        const iris = samples(216, 1233, 30);
+        const hair = samples(1224, 1160, 400);
+        expect(Math.max(...pupil)).toBeLessThan(12);
+        for (const island of [iris, hair]) {
+            expect(Math.max(...island) - Math.min(...island)).toBeGreaterThan(25);
+        }
+        irises.add(iris.join(','));
+        swatches.add(hair.slice(0, 120).join(','));
+    }
+    expect(irises.size).toBe(stations.length);
+    expect(swatches.size).toBe(stations.length);
 });

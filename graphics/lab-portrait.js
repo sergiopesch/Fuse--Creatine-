@@ -219,7 +219,40 @@ function fitEyes(node) {
             delta.setXYZ(i, delta.getX(i) * pull, delta.getY(i) * pull, delta.getZ(i) * pull);
         }
     }
+    fitTension(geometry);
     node.material.lidLead = 0.185 * bias;
+}
+
+// Measure relative extension of the edges around each vertex for
+// jaw, brow and smile. Average by rest length to ignore short edges at
+// seams. Reuse these three coefficients for every frame of speech.
+function fitTension(geometry) {
+    const rest = geometry.attributes.position;
+    const poses = [0, 1, 4].map(i => geometry.morphAttributes.position[i]);
+    const strain = new Float32Array(3 * rest.count);
+    const lengths = new Float32Array(rest.count);
+    const edge = new Vector3(),
+        delta = new Vector3(),
+        point = new Vector3();
+    const index = geometry.index;
+    for (let i = 0; i < index.count; i++) {
+        const a = index.getX(i),
+            b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+        edge.fromBufferAttribute(rest, a).sub(point.fromBufferAttribute(rest, b));
+        const length = edge.length();
+        lengths[a] += length;
+        lengths[b] += length;
+        for (let k = 0; k < 3; k++) {
+            delta.fromBufferAttribute(poses[k], a).sub(point.fromBufferAttribute(poses[k], b));
+            const extension = delta.add(edge).length() - length;
+            strain[3 * a + k] += extension;
+            strain[3 * b + k] += extension;
+        }
+    }
+    for (let i = 0; i < strain.length; i++) {
+        strain[i] = Math.tanh((6 * strain[i]) / Math.max(1e-7, lengths[Math.floor(i / 3)]));
+    }
+    geometry.setAttribute('stretch', new Float32BufferAttribute(strain, 3));
 }
 
 // Analytic reflections of the high windows and instrument rails. Use the
@@ -270,6 +303,9 @@ function lightVisor(node, eyes) {
     const packed = node.parent.name === 'pipette_visor';
     const display = new Float32Array(3);
     const origin = eyes.position.y;
+    // The exported lights still drive the pose. Draw their emitters
+    // beneath the curved glass instead of floating above the surface.
+    eyes.visible = false;
     material.roughness = 0.23;
     material.customProgramCacheKey = () => 'fuse-visor';
     material.onBeforeRender = () => {
@@ -315,6 +351,21 @@ function lightVisor(node, eyes) {
             vec2 cell = panelUV*440.;
             float resolved = 1.-smoothstep(.23,.56,max(fwidth(cell.x),fwidth(cell.y)));
             halo *= 1.+.145*resolved*(cos(cell.x*6.283)+cos(cell.y*6.283));
+            // Offset the RGB fringe of the inner seal from the face
+            // reflection. Resolve individual emitters only at close range.
+            vec2 diode = fract(cell+.5)-.5;
+            float lattice = 1.-smoothstep(.27,.48,length(diode));
+            halo *= 1.+.29*resolved*(lattice-.44);
+            vec3 prism = studioLights(reflected+panelX*.026,.014);
+            outgoingLight += vec3(prism.r,window.g,inner.b)*(.013+.11*edge);
+            float opening = max(.09,display.z);
+            vec2 diodePos = vec2(d.x-.078,d.y/opening);
+            float lamp = length(vec2(diodePos.x,max(0.,diodePos.y-.022)))-.0158;
+            float softness = max(.00048,.56*fwidth(lamp));
+            float led = 1.-smoothstep(-softness,softness,lamp);
+            float phosphor = 1.-resolved*(.38-.38*lattice);
+            outgoingLight += vec3(.79,1.82,.166)*led*phosphor;
+            outgoingLight += vec3(.11,.31,.033)*exp(-pow2(max(0.,lamp)/.0045));
             float gasket = length(pow(abs(panelUV/vec2(.229,.163)),vec2(1.57)));
             outgoingLight *= 1.-.69*smoothstep(.907,.976,gasket);
             outgoingLight += vec3(.055,.158,.009)*halo;
@@ -425,8 +476,10 @@ export function lightCrew(root) {
                     vec4 throatGrain = texture2D(twillTile,neckUV*27.);
                     float crease = exp(-pow2((y-1.489+.003*sin(74.*pattern.x))/.0014));
                     float textureGain = dot(throatGrain-.5,vec4(.16,.13,-.12,.054));
-                    vec3 shade = vec3(.86,.77,.99)*(.68-.39*underJaw+.112*tendon-.086*crease);
-                    vec3 neckColour = outgoingLight*shade*(1.+textureGain);
+                    vec3 shade = vec3(1.06,1.02,1.04)*(.89-.34*underJaw+.112*tendon-.086*crease);
+                    float lateral = smoothstep(.022,.061,sideX);
+                    vec3 reflected = vec3(.067,.036,.025)*lateral*(1.-.48*underJaw);
+                    vec3 neckColour = (outgoingLight*shade+reflected)*(1.+textureGain);
                     float value = dot(neckColour,vec3(.24,.68,.08));
                     outgoingLight = mix(outgoingLight,mix(neckColour,vec3(value),.19),throat);
                     // Stitches down the placket, plus a thin return shadow

@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-18 | Keep close-up pigment and motion on the existing rig
+
+Store six generated iris and hair sample pairs on the existing face atlases. They add 368,078 bytes across six maps at the same resolution. Precompute local extension on the decoded jaw, brow and smile poses, then blend by live expression weights. Use extra fibre instances only where the camera can resolve them. This costs vertex memory and close-range fill time. Check both model encodings, spring motion, emitter placement and the transition between one and three instances. Preserve the voice tracks and the seven existing pose channels.
+
 ## 2026-12-18 | Match the forehead and the first row of hair
 
 Use the spare lower area of each face atlas for the roots. Both the skin and the locks read the same per-person curve in millimetres. This adds 135,384 bytes across six WebPs without changing request count, texture dimensions or the model pair. Fit the cheek, jaw and chin on the decoded mesh before binding the facial hair. The extra contour subdivision costs CPU time and vertices at load. Keep a single face program and test both the compressed and fallback geometry. The uniform shader needs the renderer’s skinning flag because the fragment stage lacks Three’s vertex skinning define.
