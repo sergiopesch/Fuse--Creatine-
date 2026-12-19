@@ -453,6 +453,7 @@ export function createCrew(team, samplePosition) {
             cue.phase = actor.line;
             cue.speaker = actor.voice > 0 || address ? id : null;
             cue.vocal = address ? state.vocal : undefined;
+            actor.articulation = address ? state.articulation : undefined;
             actor.lips = address ? state.lips : undefined;
             cue.batch.batchId = 'B-' + state.run;
             cue.title = (active || jobs[target]).toUpperCase();

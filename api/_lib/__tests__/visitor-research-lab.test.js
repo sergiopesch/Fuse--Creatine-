@@ -279,6 +279,25 @@ test('each comparison isolates one setting until a fresh block repeats the middl
     }
 });
 
+test('both halves of every recorded exchange end at the speaker handoff', () => {
+    const { simulateVisitorStep } = require('../research-lab-state');
+    let step;
+    for (let tick = 0; tick <= 42; tick++) {
+        step = simulateVisitorStep(step);
+        expect(step.recording.id).toBe(tick);
+        const { phones } = step.recording;
+        expect(phones).toMatch(/^(?:[abefhjkrstux][1-9]\d*)+$/);
+        const ends = [];
+        let frames = 0;
+        for (const length of phones.match(/\d+/g)) {
+            frames += Number(length);
+            ends.push(frames);
+        }
+        expect(ends).toContain(425);
+        expect(frames).toBe(850);
+    }
+});
+
 test('an optional recording follows both speakers and falls silent for stale or missing lines', async () => {
     const opening = await atStep(0);
     const text = opening.conversations[0].lines.map(line => line.text).join('|');

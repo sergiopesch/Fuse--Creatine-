@@ -76,6 +76,16 @@ export function reactionTo(cue) {
 
 export function createExpression(id, joints) {
     const face = shapes(joints.head);
+    const tongue = joints.head.userData?.tongue;
+    // Preferred side of articulation and jaw travel for this speaker.
+    const [bias, excursion] = {
+        mira: [0.67, 0.91],
+        ava: [-0.47, 0.98],
+        max: [-0.73, 0.85],
+        nina: [0.62, 0.94],
+        theo: [-0.56, 1.03],
+        jules: [0.78, 1.07],
+    }[id] ?? [0, 1];
     const left = shapes(joints.forearmL),
         right = shapes(joints.forearmR);
     const { dwell, scan, brow, smile, accent, tilt } = character[id] ?? character.theo;
@@ -179,7 +189,20 @@ export function createExpression(id, joints) {
             const handoff = member ? envelope(phase, 0.468, 0.477, 0.48, 0.496) : 0;
             return Math.max(resting, follow, handoff);
         },
-        speak(t, replying, vocal, listening, blink, turn, inspect, sip, glance, reaction, floor) {
+        speak(
+            t,
+            replying,
+            vocal,
+            listening,
+            blink,
+            turn,
+            inspect,
+            sip,
+            glance,
+            reaction,
+            floor,
+            phones = floor?.articulation
+        ) {
             if (!face) return;
             // Recorded lines supply an envelope. Preview and legacy data
             // retain short procedural vowels, closing on intervening stops.
@@ -188,13 +211,38 @@ export function createExpression(id, joints) {
             // A peak in the recording rarely needs full jaw extension.
             // Each actor shares the same recording scale but a different
             // excursion. Keep zero samples closed for stops and pauses.
-            const open = level * (1 - (0.21 - 0.09 * accent) * level);
+            let open = level * (1 - (0.21 - 0.09 * accent) * level);
+            const {
+                b = 0,
+                f = 0,
+                t: ridge = 0,
+                h = 0,
+                s = 0,
+                j = 0,
+                u = 0,
+                r = 0,
+                a = 0,
+                e = 0,
+            } = phones ?? {};
+            const hiss = Math.max(s, j);
+            if (phones) {
+                // Peaks of unvoiced frication can be louder than vowels.
+                // Constrain the aperture before smoothing the jaw.
+                const voiced = Math.max(a, e, u);
+                const width = Math.min(1, 0.12 * voiced + 0.86 * open + 0.107 * a);
+                const teeth = Math.max(0.78 * hiss, 0.64 * f, 0.59 * h, 0.33 * ridge, 0.31 * u);
+                open =
+                    (width * (1 - teeth) + 0.129 * hiss + 0.165 * f + 0.22 * h + 0.085 * ridge) *
+                    excursion;
+                open = clamp(open, 0, 1);
+            }
             // Ease the 25 Hz sampled jaw over the next display frames. A
             // static view and the reversible archive read the sample directly.
             face[0] =
                 floor && !floor.snap
                     ? MathUtils.damp(face[0], open, open < face[0] ? 62 : 46, floor.dt)
                     : open;
+            face[0] *= (1 - b) * (1 - sip);
             if (face.length < 7) return;
             const articulation = clamp(face[0], 0, 1);
             // A small brow lift precedes the listening nod. Soften the
@@ -267,8 +315,13 @@ export function createExpression(id, joints) {
             // Following Charbaby's control_composition.py, an independent
             // closure (drinking, blinking) always wins over a weaker cue.
             const lips = floor?.lips;
-            const round = Math.max(0, lips ?? 0);
-            const spread = Math.max(0, -(lips ?? 0));
+            const round = phones
+                ? Math.max(0.86 * u, 0.63 * j, 0.44 * r, 0.53 * (lips ?? 0)) *
+                  (1 - 0.87 * Math.max(e, s, f))
+                : Math.max(0, lips ?? 0);
+            const spread = phones
+                ? Math.max(0.79 * e, 0.52 * s, -0.6 * (lips ?? 0)) * (1 - round)
+                : Math.max(0, -(lips ?? 0));
             const expression =
                 (smile +
                     accent *
@@ -291,10 +344,31 @@ export function createExpression(id, joints) {
             );
             face[5] = Math.max(
                 sip,
-                lips === undefined
+                lips === undefined && !phones
                     ? 0.61 * articulation * Math.max(0, sin(11 * t)) ** 3
                     : round * (0.52 + 0.31 * accent)
             );
+            if (face.length >= 13) {
+                const speaking = 1 - sip;
+                const bite = f * (1 - b) * speaking;
+                face[8] = bite;
+                face[9] =
+                    Math.max(0.62 * e, 0.76 * hiss, 0.92 * f, 0.33 * a, 0.16 * articulation) *
+                    (1 - b) *
+                    speaking;
+                face[10] = bias * (articulation + 0.26 * ridge - 0.32 * u) * speaking;
+                face[11] = b * speaking;
+                face[12] =
+                    articulation *
+                    Math.max(u, 0.64 * j, 0.39 * r) *
+                    (1 - Math.max(f, b, e, s)) *
+                    speaking;
+                face[5] *= 1 - 0.76 * Math.max(b, bite);
+                if (tongue) {
+                    tongue[0] = Math.max(0.93 * ridge, 0.6 * h, 0.24 * s) * (1 - b) * speaking;
+                    tongue[1] = h * (1 - b) * speaking;
+                }
+            }
             // A little lower-lid compression on stressed syllables.
             // Full closure and reduced-motion poses stay exact.
             face[6] = animated
@@ -302,6 +376,12 @@ export function createExpression(id, joints) {
                   (1 - blink) *
                       (emphasis * (0.032 + 0.031 * accent) + 0.051 * cheek + 0.119 * squint)
                 : blink;
+            // A separate lower-lid and cheek lift. Taper it off as
+            // the blink takes control of the closing seam.
+            if (face.length >= 13) {
+                face[7] =
+                    (1 - face[6]) * clamp(0.63 * face[4] + 0.38 * squint + 0.09 * emphasis, 0, 1);
+            }
         },
         // Resolve eye contact from the animated sockets. The pupils
         // compensate for the actual neck rotation, including a nod or

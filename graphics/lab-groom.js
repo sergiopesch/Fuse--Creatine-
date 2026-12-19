@@ -57,10 +57,10 @@ function fibreMaterial(pose, swing, lead) {
         depthWrite: false,
         side: DoubleSide,
         vertexShader: `
-            uniform float pose[7], pixel, lidLead;
+            uniform float pose[13], pixel, lidLead;
             uniform vec4 swing;
             attribute vec4 axis;
-            attribute vec3 dye, deltaA, deltaB;
+            attribute vec3 dye, deltaA, deltaB, deltaC;
             attribute float kind;
             attribute vec2 family;
             varying vec4 ink;
@@ -73,13 +73,20 @@ function fibreMaterial(pose, swing, lead) {
                 vec3 p = position;
                 // The beard follows jaw and cheek motion. Brows and lashes have
                 // their own offsets. The fourth type shares the bob spring.
-                if (kind==1.) p += deltaA*pose[0] + deltaB*pose[4];
+                if (kind==1.) {
+                    p += deltaA*pose[0] + deltaB*pose[4] + deltaC*pose[9];
+                    float upper = exp(-pow((abs(p.y-.047))/.012,2.));
+                    p.x-=pose[12]*.46*p.x*upper*exp(-pow(abs(p.x)/.037,2.));
+                    p.x+=.0021*pose[10]*(1.-smoothstep(.023,.052,p.y));
+                }
                 if (kind==2.) p += deltaA*pose[1];
                 if (kind==3.) {
                     float lid = pose[6]+lidLead*sign(p.x)*pose[6]*(1.-pose[6]);
-                    p += deltaA*lid + deltaB*pose[3];
+                    p += deltaA*lid + deltaB*pose[3]+deltaC*pose[7];
                     // The tips roll down with the upper lid at contact.
-                    p.y -= max(0.,-deltaA.y)*lid*.21*(1.-min(1.,abs(axis.w)/.00018));
+                    float fold = smoothstep(0.,.006,-deltaA.y)*lid*family.x;
+                    p.y -= .0051*fold;
+                    p.z += .00076*fold*(1.-family.x);
                 }
                 if (kind==4.) p += cross(vec3(swing.y,swing.x,0.),deltaA);
                 // At portrait distances, split each guide into a small
@@ -157,9 +164,10 @@ export function groom(face, locks, guides, swing) {
         family = [],
         deltaA = [],
         deltaB = [],
+        deltaC = [],
         index = [];
     const zero = new Vector3();
-    function fibre(path, radius, pigment, type = 0, a = zero, b = zero) {
+    function fibre(path, radius, pigment, type = 0, a = zero, b = zero, c = zero) {
         const tangent = new Vector3();
         const seed = (points.length * 0.381966) % 1;
         for (let k = 0; k < path.length; k++) {
@@ -177,6 +185,7 @@ export function groom(face, locks, guides, swing) {
                 axis.push(tangent.x, tangent.y, tangent.z, sign * r);
                 dye.push(pigment.r * colour, pigment.g * colour, pigment.b * colour);
                 kind.push(type);
+                deltaC.push(c.x * 0.001, c.y * 0.001, c.z * 0.001);
                 family.push(Math.round(255 * t), Math.round(255 * seed));
                 const bend = type === 4 ? MathUtils.smoothstep(144 - p.y, 0, 180) * 0.001 : 0;
                 if (type === 6) {
@@ -360,7 +369,15 @@ export function groom(face, locks, guides, swing) {
                         p.z + length * u * (1 - 0.21 * u)
                     )
             );
-            fibre(path, 0.112 + 0.12 * random(), root.clone().multiplyScalar(0.36), 3, bend, gaze);
+            fibre(
+                path,
+                0.112 + 0.12 * random(),
+                root.clone().multiplyScalar(0.36),
+                3,
+                bend,
+                gaze,
+                skull.shift(a, 7).lerp(skull.shift(b, 7), t)
+            );
         }
     }
     // Lower lashes curl away from the tear line. Bind each root to its
@@ -395,7 +412,8 @@ export function groom(face, locks, guides, swing) {
                 root.clone().multiplyScalar(0.54),
                 3,
                 offset(6),
-                offset(3)
+                offset(3),
+                offset(7)
             );
         }
     }
@@ -476,7 +494,7 @@ export function groom(face, locks, guides, swing) {
             );
             const shade = tint();
             if (random() < 0.063) shade.lerp(new Color(0xb49a80), 0.48);
-            fibre(path, 0.105 + 0.148 * random(), shade, 1, shift(0), shift(4));
+            fibre(path, 0.105 + 0.148 * random(), shade, 1, shift(0), shift(4), shift(9));
         }
     }
     // Comb a short layer over the temple, rooted on the forehead
@@ -534,6 +552,41 @@ export function groom(face, locks, guides, swing) {
             }
         }
     }
+    // Interpolate between the lowest scalp vertices behind each ear.
+    // Short, tapered growth continues past the hairline. Leave room
+    // for all of the longer guides in the 16-bit vertex buffer.
+    const edge = [];
+    for (let i = 0; i < ribbon.count; i++) {
+        if (ribbon.getY(i) || color.getX(i) >= 0.05 * color.getY(i)) continue;
+        const p = cap.point(i);
+        if (p.z < -22 && p.y < 98) edge.push(p);
+    }
+    edge.sort((a, b) => a.x - b.x);
+    const budget = Math.min(570, Math.floor((65200 - points.length / 3) / 10));
+    for (let i = 0; i < budget && edge.length >= 2; i++) {
+        const u = ((i + random()) * (edge.length - 1)) / budget;
+        const j = Math.floor(u);
+        const p = edge[j].clone().lerp(edge[j + 1], u - j);
+        const phase = random() * 2 * PI;
+        const length = 15 + random() * 16;
+        const sweep = 2 * jitter() + 2.3 * sin(0.16 * p.x) - p.x * 0.09;
+        const start = 13 + random() * 8;
+        const lift = 1 + random() * 3;
+        const path = [];
+        for (let k = 0; k <= 4; k++) {
+            const t = k * 0.25;
+            const y = start - length * t;
+            const wave = curl * (sin(6 * t + phase) + 0.61 * sin(11 * t + phase));
+            path.push(
+                new Vector3(
+                    p.x + t * sweep + wave,
+                    p.y + y,
+                    p.z - 0.48 * y - lift * sin(t * PI) + wave * 0.72
+                )
+            );
+        }
+        fibre(path, 0.076 + 0.104 * random(), tint());
+    }
     const geometry = new InstancedBufferGeometry();
     geometry.instanceCount = 1;
     geometry.setAttribute('family', new Uint8BufferAttribute(family, 2, true));
@@ -544,13 +597,14 @@ export function groom(face, locks, guides, swing) {
         ['kind', kind, 1],
         ['deltaA', deltaA, 3],
         ['deltaB', deltaB, 3],
+        ['deltaC', deltaC, 3],
     ]) {
         // Hair motion is measured in fractions of a metre. Normalized
         // signed shorts preserve 31 micron precision across both exports.
         const attr =
             key === 'kind'
                 ? new Uint8BufferAttribute(array, size)
-                : key === 'deltaA' || key === 'deltaB'
+                : key.startsWith('delta')
                   ? new Int16BufferAttribute(
                         array.map(x => Math.round(x * 32767)),
                         size,

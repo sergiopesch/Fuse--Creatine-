@@ -428,6 +428,31 @@ test.each(['glb', 'bin'])(
                     failures.push({ owner, weights: mesh.morphTargetInfluences.slice(), triangle });
             }
             const pose = mesh.morphTargetInfluences;
+            expect(mesh.morphTargetDictionary).toMatchObject({
+                CheekRaise: 7,
+                LipBite: 8,
+                LipLift: 9,
+                JawShift: 10,
+                LipPress: 11,
+                LipFunnel: 12,
+            });
+            // Upper and lower lips tuck together or approach the
+            // incisors, even with a partial smile and a lateral jaw.
+            for (const [jaw, smile, round, cheek, bite, lift, slide, press, funnel = 0] of [
+                [0, 0.27, 0.11, 0.2, 0, 0, 0, 1],
+                [0.24, 0.24, 0.04, 0.16, 1, 0.92, -0.19, 0],
+                [0.84, 0.35, 0, 0.34, 0, 0.62, 0.65, 0],
+                [0.39, 0.08, 0.72, 0.09, 0, 0.24, -0.34, 0, 0.39],
+                [0.78, 0.07, 0.8, 0.08, 0, 0.12, 0.39, 0, 0.78],
+                [0.04, 0.93, 0, 0.76, 0, 0.11, 0, 0],
+            ]) {
+                pose[Jaw] = jaw;
+                pose[Smile] = smile;
+                pose[Purse] = round;
+                pose.splice(7, 6, cheek, bite, lift, slide, press, funnel);
+                check();
+            }
+            pose.fill(0);
             for (pose[Jaw] of [0, 0.5, 1]) {
                 for (pose[Smile] of [-1, 0, 1]) {
                     for (pose[Purse] of [0, 0.5, 1]) check();
@@ -576,10 +601,12 @@ test.each(['glb', 'bin'])(
         eyes.position.x = 0.013;
         eyes.position.y -= 0.016;
         eyes.scale.y = 0.13;
+        eyes.userData.vocal = 0.71;
         visor.material.onBeforeRender();
         expect(display.value[0]).toBeCloseTo(0.013);
         expect(display.value[1]).toBeCloseTo(-0.017);
         expect(display.value[2]).toBeCloseTo(0.13);
+        expect(display.value[3]).toBeCloseTo(0.71);
 
         for (const { owner } of stations) {
             const hair = scene.getObjectByName(owner.toLowerCase() + '_locks');
@@ -619,7 +646,23 @@ test.each(['glb', 'bin'])(
                 .getObjectsByProperty('isMesh', true)
                 .find(n => n.morphTargetInfluences);
             const fibres = head.getObjectByName(id + '_fibres');
+            const details = head.getObjectByName(id + '_dentition');
+            const { oral, rim0 } = details.geometry.attributes;
+            const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+            details.material.onBeforeCompile(shader);
+            expect(shader.uniforms.oralPose.value).toBe(face.morphTargetInfluences);
+            expect(shader.uniforms.tonguePose.value).toBe(head.userData.tongue);
+            const parts = new Set();
+            for (let i = 0; i < oral.count; i++) parts.add(oral.getX(i));
+            expect(parts).toEqual(new Set([1, 2, 3, 4, 5]));
+            expect(rim0.array.some(x => x < -0.003)).toBe(true);
+            expect(rim0.array.some(x => x > 0.0001)).toBe(true);
+            for (const attr of Object.values(details.geometry.attributes)) {
+                expect(attr.count).toBe(oral.count);
+                expect(attr.array.every(Number.isFinite)).toBe(true);
+            }
             const { geometry, material } = fibres;
+            expect(geometry.attributes.deltaC.array.some(x => x !== 0)).toBe(true);
             const { position, kind, deltaA, deltaB } = geometry.attributes;
             expect(position.count).toBeLessThan(65535);
             expect(material.uniforms.pose.value).toBe(face.morphTargetInfluences);

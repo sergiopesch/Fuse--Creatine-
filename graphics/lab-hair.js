@@ -124,6 +124,35 @@ function fitSwatch(node, guides) {
     const previous = new Vector3(),
         centre = new Vector3(),
         right = new Vector3();
+    // Carry the cap, the guide curves and their roots over the base
+    // of the skull as a unit. Fit to the neck in the neutral head frame.
+    const [fall, depth, sweep] = {
+        mira: [9, 10, 0.7],
+        ava: [13, 11, -0.31],
+        nina: [1, 3, 0.14],
+        jules: [4, 12, 0.36],
+        max: [16, 11, -0.45],
+        theo: [15, 11, 0.57],
+    }[material.name.split(' ')[0]];
+    const origin = mm === 1000 ? new Vector3() : node.position.clone().multiplyScalar(1000);
+    const { smoothstep } = MathUtils;
+    for (let i = 0; i < position.count; i++) {
+        const p = centre.fromBufferAttribute(position, i).multiplyScalar(mm).add(origin);
+        const rear =
+            (1 - smoothstep(p.z, -39, -2)) *
+            (1 - smoothstep(p.y, 46, 115)) *
+            (1 - smoothstep(Math.abs(p.x), 49, 77));
+        if (!rear) continue;
+        const wave = Math.sin(0.142 * p.x + sweep) + 0.54 * Math.sin(0.32 * p.x - 0.042 * p.y);
+        const edge = smoothstep(Math.abs(p.x), 21, 46);
+        const spread = 0.174 * p.x + 2 * sweep + wave;
+        position.setXYZ(
+            i,
+            position.getX(i) + (spread * rear) / mm,
+            position.getY(i) - ((fall + 2.24 * wave + 8 * edge) * rear) / mm,
+            position.getZ(i) - ((depth + 1.45 * wave + 4.5 * edge) * rear) / mm
+        );
+    }
     // Stagger the ends of Nina's layers. The interior mass turns up
     // before the outer locks, so it doesn't leave a straight cut line.
     if (material.name === 'nina hair') {
@@ -239,20 +268,6 @@ function fitTips(node) {
         geometry.setIndex(studs);
     }
     if (!bob) return;
-    const flex = new Float32Array(position.count * 3);
-    const scale = packed ? node.scale.x : 1;
-    const anchor = 0.144;
-    for (let i = 0; i < position.count; i++) {
-        // Coordinates relative to the head pivot.
-        const x = position.getX(i) * scale + node.position.x;
-        const y = position.getY(i) * scale + node.position.y;
-        const z = position.getZ(i) * scale + node.position.z;
-        const weight = MathUtils.smoothstep(anchor - y, 0, 0.18) / scale;
-        flex[i * 3] = x * weight;
-        flex[i * 3 + 1] = (y - anchor) * weight;
-        flex[i * 3 + 2] = (z + 0.014) * weight;
-    }
-    geometry.setAttribute('flex', new Float32BufferAttribute(flex, 3));
     if (motion.has(material)) return;
     const swings = new Float32Array(4);
     motion.set(material, swings);
@@ -271,6 +286,30 @@ function fitTips(node) {
                 transformed += cross(vec3(bend.y,bend.x,0.), flex.xyz);`
             );
     };
+}
+
+// The bob is anchored at the temples. Weight each final vertex by
+// its own height after subdivision. Interpolating two bend weights
+// across that boundary lets the inserted midpoints drift off the scalp.
+export function bindHairBend(node) {
+    const { geometry, material } = node;
+    if (material.name !== 'nina hair') return;
+    const { position } = geometry.attributes;
+    const packed = node.parent.name.endsWith('_locks');
+    const flex = new Float32Array(position.count * 3);
+    const scale = packed ? node.scale.x : 1;
+    const anchor = 0.144;
+    for (let i = 0; i < position.count; i++) {
+        // Coordinates relative to the head pivot.
+        const x = position.getX(i) * scale + node.position.x;
+        const y = position.getY(i) * scale + node.position.y;
+        const z = position.getZ(i) * scale + node.position.z;
+        const weight = MathUtils.smoothstep(anchor - y, 0, 0.18) / scale;
+        flex[i * 3] = x * weight;
+        flex[i * 3 + 1] = (y - anchor) * weight;
+        flex[i * 3 + 2] = (z + 0.014) * weight;
+    }
+    geometry.setAttribute('flex', new Float32BufferAttribute(flex, 3));
 }
 
 // Exact response of a critically damped spring following a root that
@@ -363,12 +402,21 @@ export function lightHair(node) {
                 // A mirrored repeat preserves colour at the swatch borders.
                 vec2 arc = vec2(atan(scalp.x,scalp.z+11.)*1.27324, -.011*scalp.y+.004*scalp.z);
                 arc.x += .044*sin(.045*scalp.y+.018*scalp.z)+.002*scalp.y;
+                float back = 1.-smoothstep(-54.,-16.,scalp.z);
+                float nape = (1.-smoothstep(-32.,9.,scalp.z))*(1.-smoothstep(-55.,10.,scalp.y));
+                float growth=scalp.x-.115*scalp.y+1.74*sin(.076*scalp.y+.049*scalp.x)
+                    +.55*sin(.25*scalp.x+.092*scalp.y);
+                // Cross the cylindrical seam with a continuous projection
+                // flowing from the crown towards the nape.
+                vec2 rearUV = vec2(.018*growth+.3,-.011*scalp.y+.002*scalp.x);
                 vec2 crown = .011*scalp.xz;
                 float pole = 1.-smoothstep(19.,51.,length(scalp.xz));
                 vec2 fibreUV = mix(arc,vSwatch,vRibbon.y);
                 vec2 tileUV = abs(mod(fibreUV,2.)-1.);
                 vec2 crownUV = abs(mod(crown,2.)-1.);
                 vec3 ink = texture2D(map,(vec2(1226.,1162.)+396.*tileUV)/1648.).rgb;
+                vec3 rearInk = texture2D(map,(vec2(1226.,1162.)+396.*abs(mod(rearUV,2.)-1.))/1648.).rgb;
+                ink=mix(ink,rearInk,back*(1.-vRibbon.y));
                 vec3 top = texture2D(map,(vec2(1226.,1162.)+396.*crownUV)/1648.).rgb;
                 ink = mix(ink,top,pole*(1.-vRibbon.y));
                 ink /= .76+1.25*ink.r;
@@ -397,6 +445,9 @@ export function lightHair(node) {
                 float sideRoots = smoothstep(40.,67.,abs(scalp.x))*smoothstep(9.,46.,scalp.z)
                     *smoothstep(7.,35.,scalp.y);
                 stubble *= 1.-.79*sideRoots;
+                float trailing = (sin(4.13*growth)+.61*sin(2.24*growth))*
+                    (1.-smoothstep(.28,1.1,fwidth(growth)));
+                stubble=mix(stubble,smoothstep(.49,1.09,stubble+.14*trailing),nape);
                 if (stubble>.865+.063*wisps) discard;
                 // Let sparse baby hairs reveal the skin between bundles.
                 // Retain the side-swept locks outside the forehead.
@@ -415,8 +466,9 @@ export function lightHair(node) {
                 // Split the scalp transition along the comb before tinting it.
                 float roots = stubble*(1.-stubble);
                 stubble = saturate(stubble+roots*(.78*fibre+.45*bundle));
-                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre));
+                diffuseColor.rgb = mix(diffuseColor.rgb,skin,stubble*(.58+.093*fibre-.36*nape));
                 diffuseColor.rgb *= 1. + (.29*fibre+.16*bundle+.08*wisps*(1.-smoothstep(.04,.10,footprint)))*(1. - .85*stubble);
+                diffuseColor.rgb *= 1.+nape*(.17*trailing+.083*sin(.7*growth));
                 vec3 rootColour = texture2D(map,rootUV(h)).rgb;
                 diffuseColor.rgb = mix(diffuseColor.rgb,rootColour,band*(.98-.12*vRibbon.y));`
                 )

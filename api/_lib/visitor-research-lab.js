@@ -357,7 +357,8 @@ function activeExperiment(tick) {
     return {
         currentExperiment,
         batchResults,
-        recording: voice?.text === script ? { id: tick, jaw: voice.jaw } : null,
+        recording:
+            voice?.text === script ? { id: tick, jaw: voice.jaw, phones: voice.phones } : null,
     };
 }
 

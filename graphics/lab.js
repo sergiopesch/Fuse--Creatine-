@@ -1,4 +1,5 @@
 import { useCompactLighting, createBackdrop } from './lab-lighting.js';
+import { speechAt } from './pilot-speech.js';
 import { createWalk } from './lab-walk.js';
 import * as THREE from 'three';
 import { loadBlock, loadTeam } from './models.js';
@@ -366,15 +367,9 @@ export async function mountLab(canvas, labels, onLoss) {
         if (cue) {
             const phase = cue.phase;
             frameCue.phase = phase;
-            if (cue.jaw) {
-                // The voice envelope is sampled at 25 Hz. Read it on the same
-                // clock as the shot, even on mute and when frames are dropped.
-                const pos = Math.min(cue.jaw.length - 1, phase * cue.duration * 25);
-                const i = Math.floor(pos);
-                frameCue.vocal =
-                    lerp(parseInt(cue.jaw[i], 16), parseInt(cue.jaw[i + 1] || '0', 16), pos - i) /
-                    15;
-            }
+            // Archive exchanges have two voices on one MP3. Read the
+            // articulation on the same clock when scrubbing or on mute.
+            if (cue.jaw) speechAt(cue, phase * cue.duration, frameCue);
             frameCue.speaker = phase < 0.5 ? cue.from : cue.to;
             frameCue.listener = phase < 0.5 ? cue.to : cue.from;
             time = (cue.tick + (motion.matches ? 0 : phase)) * cue.duration;

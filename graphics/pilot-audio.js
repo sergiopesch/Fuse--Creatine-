@@ -38,6 +38,7 @@ export function createRadio(state) {
         channel.pause();
         state.vocal = undefined;
         state.lips = undefined;
+        state.articulation = undefined;
         state.speechPhase = 0;
         state.call = null;
         state.talking = null;

@@ -2,7 +2,7 @@
 
 Run from the project root with the same offline environment as lab-voices.py:
 python3 scripts/pilot-voices.py /path/to/kokoro-model-directory
-To derive only the lip tracks from the existing recordings with numpy and ffmpeg:
+To derive only the lip tracks from the existing recordings with numpy, pocketsphinx==5.0.4 and ffmpeg:
 python3 scripts/pilot-voices.py --lips-only
 No voice model or synthesiser is shipped to visitors.
 """
@@ -122,6 +122,7 @@ def render(studio, speaker, text, dest):
 
 
 def main():
+    from voice_alignment import phones
     output = Path('assets/lab/pilot-voices')
     target = Path('graphics/pilot-lines.js')
     if sys.argv[1:] == ['--lips-only']:
@@ -150,6 +151,7 @@ def main():
         ])
         if speaker != 'pipette':
             entries.append(f"        lips: '{lips(dest, speaker, jaw)}',")
+            entries.append(f"        phones: '{phones(dest, text)}',")
         entries.append('    },')
     target.write_text('\n'.join(entries + ['};', '']), encoding='utf-8')
 

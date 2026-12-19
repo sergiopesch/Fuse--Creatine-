@@ -151,6 +151,7 @@ async function shoot(width) {
                 if (face?.length >= 7) {
                     face[2] = face[3] = 0;
                     face[6] = 1;
+                    if (face.length > 7) face[7] = 0;
                 }
             });
         // Frame from the rig's actual eye line. span is the vertical field

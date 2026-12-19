@@ -1,5 +1,11 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-19 | Fit the mouth after decoding and align the recorded speech offline
+
+Keep the existing mesh pair and recordings. Fit six extra poses from the decoded vertices so both exports share the same lip contacts. Give each speaker a single extra draw for the upper and lower teeth, tongue and rolled eyelid margins. This uses more geometry and morph memory at load time. The source mesh must preserve the three dental landmarks. Check both decoders and the 16-bit fibre limit on every cast rebuild.
+
+Use PocketSphinx in the offline voice generator. The browser reads only the timed gestures, jaw and vowel tracks. Drive the speaker and the captions from one clock. Verify contact during playback, silent replies, interrupted lines and a seek. Keep Pipette’s voice response on the display.
+
 ## 2026-12-18 | Keep close-up pigment and motion on the existing rig
 
 Store six generated iris and hair sample pairs on the existing face atlases. They add 368,078 bytes across six maps at the same resolution. Precompute local extension on the decoded jaw, brow and smile poses, then blend by live expression weights. Use extra fibre instances only where the camera can resolve them. This costs vertex memory and close-range fill time. Check both model encodings, spring motion, emitter placement and the transition between one and three instances. Preserve the voice tracks and the seven existing pose channels.

@@ -74,6 +74,7 @@ async function studio({ THREE, loadTeam }) {
                 0,
                 lid
             );
+            mesh.morphTargetInfluences[7] = 0.63 * smile * (1 - lid);
         }
         const centre = robot ? 0.822 : id === 'ava' ? 1.654 : 1.626;
         camera.position.set(0, centre + 0.028, robot ? 2.18 : 1.2);

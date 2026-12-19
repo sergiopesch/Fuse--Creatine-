@@ -9,6 +9,7 @@ function sample(track, frame, neutral) {
 }
 
 export function speechAt(line, seconds, state) {
+    state.articulation = articulate(line, seconds);
     const centre = seconds * 25 - 0.5;
     state.vocal = sample(line.jaw, centre, '0') / 15;
     // The lips anticipate the vowel slightly before the jaw reaches
@@ -18,4 +19,42 @@ export function speechAt(line, seconds, state) {
         track && seconds >= 0 && seconds * 25 < track.length
             ? (sample(track, centre + 0.32, '7') - 7) / 7
             : undefined;
+}
+
+// The lead time for a rounded vowel is longer than the release of a
+// stop. Evaluate adjacent gestures at the audio clock so seeking and
+// silent playback produce the same contacts as live sound.
+const timelines = new WeakMap();
+function articulate(line, seconds) {
+    if (!line.phones || seconds < 0 || seconds >= line.duration) return;
+    let events = timelines.get(line);
+    if (!events) {
+        let time = 0;
+        events = Array.from(line.phones.matchAll(/([a-z])(\d+)/g), ([, shape, length]) => {
+            const start = time;
+            time += Number(length) * 0.01;
+            return { shape, start, end: time };
+        });
+        timelines.set(line, events);
+    }
+    const mix = {};
+    for (const { shape, start, end } of events) {
+        if (start > seconds + 0.11) break;
+        if (end < seconds - 0.09 || shape === 'x' || shape === 'k') continue;
+        // Close before the plosive burst. The following vowel can
+        // already shape the cheeks while the lips are in contact.
+        const stop = shape === 'b';
+        const inTime = shape === 'u' ? 0.108 : stop ? 0.055 : 0.064;
+        const outTime = stop ? 0.038 : 0.073;
+        const t = Math.max(
+            0,
+            Math.min(
+                1,
+                1 + (seconds - start) / inTime,
+                1 + (end - seconds - (stop ? 0.018 : 0)) / outTime
+            )
+        );
+        mix[shape] = Math.max(mix[shape] ?? 0, t * t * (3 - 2 * t));
+    }
+    return mix;
 }

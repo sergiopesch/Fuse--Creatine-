@@ -1,6 +1,6 @@
 """Render the fictional team's English dialogue at build-authoring time.
 
-Requires kokoro-onnx 0.6.1, numpy, ffmpeg and the Kokoro 1.0 English model and
+Requires kokoro-onnx 0.6.1, numpy, ffmpeg, pocketsphinx 5.0.4 and the Kokoro 1.0 English model and
 voice pack. Run from the repo root with the model directory as argument 1.
 No text-to-speech service or model is needed to build or visit the website.
 """
@@ -80,7 +80,9 @@ def record(tick, pair):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(RATE),'-ac','1',
                     '-i','pipe:','-c:a','libmp3lame','-b:a','64k',str(OUTPUT/f'{tick}.mp3')],
                    input=samples.tobytes(),check=True)
-    return dict(text='|'.join(l['text'] for l in pair),jaw=jaw)
+    from voice_alignment import dialogue
+    text = '|'.join(line['text'] for line in pair)
+    return dict(text=text, jaw=jaw, phones=dialogue(OUTPUT/f'{tick}.mp3', text))
 
 
 if __name__ == '__main__':

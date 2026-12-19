@@ -7,6 +7,7 @@ export const lines = {
         duration: 2.688,
         jaw: '15a45dffedabec6379aeffcbb86210000016dfeeeeeca8236bcc8264995311000000',
         lips: '77776457bdc99898876337ddcbb877777775ba5103bdb97776446776147567777777',
+        phones: 's12k8e11t12s7a7t6s12e11r13u52e13k12h3a3k11r6e7a5t11e20t14x12',
     },
     grainDone: {
         speaker: 'jules',
@@ -15,6 +16,7 @@ export const lines = {
         duration: 2.304,
         jaw: '0038deb549effec952247316befffddb8218bcb9769dec831015851000',
         lips: '779c93037cc976679988777100003899987aa899426ceeea8778777777',
+        phones: 'h11r9e9k10r7a19b11s14t11e14t6a32t7e12a20r10s17x10',
     },
     blend: {
         speaker: 'nina',
@@ -23,6 +25,7 @@ export const lines = {
         duration: 2.091,
         jaw: '019baa8565228beeffeda64269cbcadeb769dcbccba9984200000',
         lips: '776756987777635adeeec8777889dc98779cca98525aa95577777',
+        phones: 'h10a10k12s11j13u12t15s9t10a5b13t5r3s11r9a7t5e9k23x16',
     },
     blendDone: {
         speaker: 'nina',
@@ -31,6 +34,7 @@ export const lines = {
         duration: 2.325,
         jaw: '16deba97568dccba995102addfeda69849dcabddc857cb87aa963100000',
         lips: '778acc877777788887777610147aa8adba876557879cb64410026777777',
+        phones: 'x4t10a10s10t10r17t12h14e17u12h6a5b8t5e10t14s7r8e6t6e27x13',
     },
     press: {
         speaker: 'theo',
@@ -39,6 +43,7 @@ export const lines = {
         duration: 2.005,
         jaw: '2aeec738b94aa538cdbbcbedc96accbba8adeca730010000000',
         lips: '779cca77778aa877779bdcaaba876443368cedcb77777777777',
+        phones: 'u13a10j18h6a5b15a16t5r9b14e9t17r11a14b21x16',
     },
     pressDone: {
         speaker: 'theo',
@@ -47,6 +52,7 @@ export const lines = {
         duration: 2.645,
         jaw: '2cedefdba33cddcccb510029dddcbdcb97348cbcddb7388235dd933787630000000',
         lips: '79dedca8778cb7667777777bcccbabba977778adedb8798779dc876310267777777',
+        phones: 'u14a3t8s11k7u7e15r7x34e3f8a13k17a18s12h5a4k13a9f12e25x18',
     },
     heat: {
         speaker: 'ava',
@@ -55,6 +61,7 @@ export const lines = {
         duration: 1.835,
         jaw: '26efffffec611000002ad75bb9375239bca6aa76554200',
         lips: '77998cc8788777777776466679843779bdeb5356667777',
+        phones: 'k9a3b5e3k11a12b33a7f5k6a9t4h3a4b9r6u10b6e14t15x8',
     },
     heatDone: {
         speaker: 'ava',
@@ -63,6 +70,7 @@ export const lines = {
         duration: 2.069,
         jaw: '9c4378ed85c7599986741000019efc8db89bcdfffec976643100',
         lips: '7667779cd97777777777777777cdeca942310046249678777777',
+        phones: 'a9t13e6b9r5a3j15r19x24u15f6r7t9a3e12u5b5e10r11a8x12',
     },
     stir: {
         speaker: 'mira',
@@ -71,6 +79,7 @@ export const lines = {
         duration: 1.749,
         jaw: '16bdddfedc959bb64beeaa5669ddc878a98511164100',
         lips: '778973104bc9acb8899877779cdb7467777777776777',
+        phones: 't10a14b6e3k10f5r4a3b6f8r11s7t8k6a7t17a17k11t16x5',
     },
     stirDone: {
         speaker: 'mira',
@@ -79,6 +88,7 @@ export const lines = {
         duration: 2.197,
         jaw: '03bc428defebac9448aba98746cffec7246737cc55bcded94142100',
         lips: '7744675148467667646864689dccb87777777531367889bcb887777',
+        phones: 'f9e6f7t5e9t8s8e7k11a3t16s12b13a13k10s7t8e9k6a5t8u16k17x6',
     },
     assay: {
         speaker: 'max',
@@ -87,6 +97,7 @@ export const lines = {
         duration: 2.176,
         jaw: '02aeffc35dffffe89d9efc831148bddb435dd930000000000000000',
         lips: '7776553545beedcb88bc97777775799777778987777777777777777',
+        phones: 'j18e9k8e4k11u9a3t3s7t10e8f11t8e5t6h4a4k12a14b16x47',
     },
     pass: {
         speaker: 'max',
@@ -95,6 +106,7 @@ export const lines = {
         duration: 3.584,
         jaw: '004dffb43ceffffedca996552000015de76c899dbd924bcc45aa9888aa98beddb842ba98513652000000000000',
         lips: '779bbca76449dda625cea467777778a977877777777646778bca9ca9bceea328dc878777777777777777777777',
+        phones: 'b13u13h10e6t7r12e17t9j16x16t7e7t6s7t8e7s7t7h4e5s9u14a3t5a7t4a4r15e10t9b8e11t11j22x41',
     },
     miss: {
         speaker: 'max',
@@ -103,6 +115,7 @@ export const lines = {
         duration: 3.115,
         jaw: '03b514dffc4be925deca7bddba995100002abeffe84968ed9dc974699737876430000000000000',
         lips: '753678cccdba977647a87888867aa777777755adb9779cb87764365225788aca87777777777777',
+        phones: 'e13t5b6r7u9k6a9b8e3t19a21b15x17t10u7b6a6j12r9e4s12a5t9u14h6u25x47',
     },
     slow: {
         speaker: 'max',
@@ -111,6 +124,7 @@ export const lines = {
         duration: 3.179,
         jaw: '015deadcc99eebbbdeedfecba9875531000029eb34dffd7289710285cc99bcb86530000000000000',
         lips: '78cb87767830136558deb7314ba46777777778778ac977778a97776669bcba89cb87777777777777',
+        phones: 'x7r8e6s11a4t7u10s10e3t8r12e17t10j15x11h8a4s9k7u6e9r4t10u7k9t10u11t8a13k17x46',
     },
     both: {
         speaker: 'max',
@@ -119,6 +133,7 @@ export const lines = {
         duration: 3.52,
         jaw: '02cffed312bffc62147cffd64851487300003cb9a4baefffd87aeffb36bba97445367cba8665200000000000',
         lips: '7895367777bbcb97777799aa73577777777799767776358469ddddda767cb77778777898779a877777777777',
+        phones: 'b13e6s11t6b7u12h10t12a12r4k7a7t7s18x11t7e5t3s7j10e12t6j5u14a3t8h7e6k10a7t6a5t10a21b14x42',
     },
     askJules: {
         speaker: 'jules',
@@ -127,6 +142,7 @@ export const lines = {
         duration: 3.285,
         jaw: '149eeefd7213ccdeeeeabee844772000000004cffda636dfefeddca724bb9947c401576cc8442100000',
         lips: '775236788778bba8520279998877777777777beeeda879cb55ba6998657a8776367752148aaa8777777',
+        phones: 's11e8h4a10t3f14a17t16a17s13t10x23h8u13s7k11r8e16t8s7k7a3t5s10t5e6k7t7a3k10e7h5r19x9',
     },
     askNina: {
         speaker: 'nina',
@@ -135,6 +151,7 @@ export const lines = {
         duration: 3.349,
         jaw: '2b66ccc976ad71168bcc977aefdbaa86ab64abac836bebbccc8115b614c8356bcbb63cdcaaaaa8730000',
         lips: '5379a833679bd877621246764223445653355ba3268cdddc646779cc7623776578998998766666777777',
+        phones: 'e8f8a12s10t5a8b6t11u13s13u21t11h4e4r3k8a4t4b3e7t7r10a21b13a7k11a5t5s9e4t7h4a5b6t5e14t26x12',
     },
     askTheo: {
         speaker: 'theo',
@@ -143,6 +160,7 @@ export const lines = {
         duration: 3.563,
         jaw: '7b68aedc72016dccca8754cec679b898ddccbcc749835bec639bb9410004ceffc747728ca88eeea66864100000',
         lips: '8877777515778a8777775585125667778bcccca88b879cb7774102677778bdc712677799777787469987777777',
+        phones: 'a8t11a15t5b12r4e11s18b8e8k5s5e4t3k12a14r3t3r6f9r5k12a8f11e33t6a4r11e8j15h5a3s14e6t16r14x20',
     },
     askAva: {
         speaker: 'ava',
@@ -151,6 +169,7 @@ export const lines = {
         duration: 2.965,
         jaw: '2dea9cbd722965adb734cccca537a8411000000002cc2146dffffebaddbbcdb228b97532000',
         lips: '751266655776677777753578777778677777777776105779deeeeec9877764578dddb877777',
+        phones: 'a13j13e7k8h4a4k9a11f9e12t3h4a3k12a11b11x33e9t4k11u5t22s8a4s8a13b9a14r17x4',
     },
     askMira: {
         speaker: 'mira',
@@ -159,6 +178,7 @@ export const lines = {
         duration: 2.453,
         jaw: '1478eeeeedec7dded9833ba8b636c9438ba983396ab975279836ccb9876200',
         lips: '7777788976cc977cd9777877777acb8620267776524677787779b976667777',
+        phones: 's11t6r16e4k10b3r5e3k10s10f5r4e4j12k9a6f10e12a8b6a5k7e4t7s4t3h4a4s8k6u5e19r9x5',
     },
     askMax: {
         speaker: 'max',
@@ -167,6 +187,7 @@ export const lines = {
         duration: 3.915,
         jaw: '16ee85dffe75cedefc69514aeeca51129ddc7ceecbcdb6224adc8426a94100000002bd9adcb4117ddca721000000000000',
         lips: '78778ac8533545bc636aa77899998777887777bdec6137779a9ada77777777777777632665457789aaba87777777777777',
+        phones: 'x2h4a4s8k5u5e9r3k8a4t5b4r5e5k5a5b12a18r5t10a3t8s7t4e5t16e11f7k8t6a4b15s22x26a14j12e8k7b7u20h21x34',
     },
     askJulesFine: {
         speaker: 'jules',
@@ -175,6 +196,7 @@ export const lines = {
         duration: 3.413,
         jaw: '18eeb348efececa87beeddc7327ccca5311100000015cfffd76b63983447eeca699abba7235cd620000000',
         lips: '78667789a987665137689646778aaa987777777777747baa977778dd9879cdec8778aba7778aaa87777777',
+        phones: 'h7e5s8k12a11t4e7s11f5e7r9e6f16a28t36u8a16j14f7r8k12t8a3b11s9e3t8h4a4k13a16b15x9',
     },
     askJulesCoarse: {
         speaker: 'jules',
@@ -183,6 +205,7 @@ export const lines = {
         duration: 3.413,
         jaw: '29eecabeffea8dc649eddda7533200002ab67cffebcbaaefb3278842788446bec4257435769b8300154100',
         lips: '7312556bcba988aa9dc842225887777778abadda877778bdb8799878cdc9899987762479deb51477777777',
+        phones: 'h5e12s7t8a9r4j9r6k10r8e19t10s9x11k6a5f8t11e6s20r12f8a6s8f7r4h5a4k11a12f9e9t7a3r14e12j23x3',
     },
     askNinaShort: {
         speaker: 'nina',
@@ -191,6 +214,7 @@ export const lines = {
         duration: 3.051,
         jaw: '02a9648cba99bddc5116ddccbaba74117bc524c922a66aebabcbbb55acccddcccb89a87410000',
         lips: '777897754678bdeec8788775447a87778623762477558bccdda86579dedbbcdc8512677777777',
+        phones: 'h9a9t4s6a3j19a13r4t3b10t4e15t28a12t5k9e4f5h5a5t7r10a5b9e3t5e5t7a5t16a7k20r16x17',
     },
     askNinaLong: {
         speaker: 'nina',
@@ -199,6 +223,7 @@ export const lines = {
         duration: 3.413,
         jaw: '02aa736aeefffdcced99edcbaaaa75102aeb54668cd95b7abaaab953a838842665a9367acbbbaa99610000',
         lips: '778898889a99bdeeeedb976558cc8677667a977620135346788877761264347777777779deca624aa77777',
+        phones: 'h9a10t5s6a7t15a7k15b4t6e15t37e9t4s12e13f6e4t6r14t8s8h4e22k7s6t6r3a4t14a27b13x14',
     },
     askTheoLoose: {
         speaker: 'theo',
@@ -207,6 +232,7 @@ export const lines = {
         duration: 2.816,
         jaw: '57deeeefedca751002aeedb943acbba944bdda87bca88cda59b8335dc85213652000000',
         lips: '778acba999977777779bb98789dc8776778cc8765678bba99dec879b879988777777777',
+        phones: 't7u15t6u16s17a13t7h3a3s10k7u8e12r4k7a4t7j15e9t16e4t6a3t9k10t6a5b16s14x22',
     },
     askTheoNext: {
         speaker: 'theo',
@@ -215,6 +241,7 @@ export const lines = {
         duration: 3.477,
         jaw: '2ce94455cffeb68a528dbb98cba71000002cfe977cddcaab513bb87accda6bdbcd8237877dddb9753100000',
         lips: '8b877753001368bb878987778998777777765a876200002677798777753579dedb87777779accaa87777777',
+        phones: 't8e7t6s6e19s8h4a5b11r4e6j12r19x22a5t9s13e26f7h6a5s13e7t16r5u13e5t6s19u11t9r10x25',
     },
     askAvaCool: {
         speaker: 'ava',
@@ -223,6 +250,7 @@ export const lines = {
         duration: 3.093,
         jaw: '2cea626ed54ca7224dfd97655200000018d8675aed54beefea55984cddd844a869efea77653000',
         lips: '74467778755567779deeda87777777777b977776677779dec8677762001468a87789767ceb8777',
+        phones: 'h6e6s8k9a8b6e5s10k8u10t13r17x27t3e5t5s6j9e8k10a6b9a8j8s6t6e13s8b5e3k13a18t20x6',
     },
     askAvaHot: {
         speaker: 'ava',
@@ -231,6 +259,7 @@ export const lines = {
         duration: 3.136,
         jaw: '7da66beffdec448b7103a779a874100000002becaa7cffefeec835a77aaa5128437deea36533000',
         lips: '7777777874566678877536779bda77777777893267647bb8777555446666777778b821378877777',
+        phones: 'a7k15a13t3r10k11a8b6k7u4t3k7e6t13b9x24u6e5t4s9t4e6t8k9a8f6t6e4j13e7k7h5a3f9t5e11f6r19x7',
     },
     askMiraStill: {
         speaker: 'mira',
@@ -239,6 +268,7 @@ export const lines = {
         duration: 3.072,
         jaw: '2dfffeb9978eeedcbbbaa68479cba9a9610000016dc57a5899cc789cb88a4389844ccba975200',
         lips: '50267877777788976cb5467779a9745aa77777775bda87510122465346788787778b976667777',
+        phones: 't13u11s14t7r17e3k10h3e5s10t9a20b11x28u6a6j13h3e18j14e5s10a3f5h4a3s10k6u5e18r10x6',
     },
     askMiraFast: {
         speaker: 'mira',
@@ -247,6 +277,7 @@ export const lines = {
         duration: 2.816,
         jaw: '2aaa97deefe9876dddcaa8520145ccdddd97985bddcba9aabbbcb723422998611497200',
         lips: '777778bdeec8779cba9bdeb87778a8446446777667876bcdc8423367887877777776677',
+        phones: 'a7s11t6r6a3k12s11u8r8t37r6a9t8e6s15t6r15e4k9a3t6h3a3t7e7k9s5b7a20j20x4',
     },
     splitEarly: {
         speaker: 'mira',
@@ -255,6 +286,7 @@ export const lines = {
         duration: 2.816,
         jaw: '6c848efd69d936cdc98dddcbbb951000002cffda6236956bbc61349757dcb9526997200',
         lips: '5269ab9aa88996684678bb8412677777777599986677777534467798789adea66777777',
+        phones: 'e10t3b6r7u6k6a8b8e5t18a22b13x30b6a14k11s9j12e9k7f7r4k9t5a5b16s19x6',
     },
     splitLate: {
         speaker: 'mira',
@@ -263,6 +295,7 @@ export const lines = {
         duration: 2.069,
         jaw: '2aeeea43adddcbb9874ab449da79627688bbbbbbccb974265200',
         lips: '8657843568888998778b888777777777777767a7422325777777',
+        phones: 'h6e8r6e4t3k9u25s12u6e4r3b8a8s11t4h4a4t10a14b9t3e5b7a9t20x4',
     },
     sampleReady: {
         speaker: 'pipette',
@@ -278,5 +311,6 @@ export const lines = {
         duration: 2.923,
         jaw: '003dfddedbdffe938842000016eea4945cea56dfdddca56833aabdcccb9822542100000000',
         lips: '778b977777646a97bc8777777cca97777adc96347ababcd868dedb87777776598877777777',
+        phones: 'f12r5e5j11s9a10b12a3t40e7t5s5k8a4b16e10r12e3t3u9e3h7a3t13a16s8t4u13a4t13x18',
     },
 };

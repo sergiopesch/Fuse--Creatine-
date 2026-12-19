@@ -458,7 +458,8 @@ export function createScientist(model, room, id, index) {
             sip,
             glance,
             floor?.reaction ?? (inPair ? reactionTo(cue) : 0),
-            floor
+            floor,
+            speaker ? cue?.articulation : undefined
         );
         const pivot = clamp(turn * (robot ? 0.26 : 0.64), -1.52, 1.52) * orient;
         // A selected operator can turn away from the back wall to answer.
@@ -473,7 +474,8 @@ export function createScientist(model, room, id, index) {
             const aim = lerp(turn, toward, glance);
             lids.position.x = 0.015 * Math.tanh(1.45 * aim) * still * (1 - tray);
             const confirm = floor?.snap ? 0 : listen * envelope(line, 0.32, 0.42, 0.48, 0.65);
-            const pulse = floor?.snap ? 0 : 0.09 * (vocal ?? 0);
+            lids.userData.vocal = floor?.snap ? 0 : (vocal ?? 0);
+            const pulse = 0.09 * lids.userData.vocal;
             lids.position.y = displayHeight + 0.011 * focus - 0.016 * tray + 0.004 * confirm;
             lids.scale.y =
                 (1 - 0.87 * blink) * (1 - 0.16 * tray + 0.07 * listen - 0.21 * confirm + pulse);

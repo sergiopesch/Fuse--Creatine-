@@ -252,6 +252,8 @@ test.each([true, false])(
         expect(caption.classList.toggle).toHaveBeenLastCalledWith('p-handoff', true);
         seek(260); // "three"
         expect(actors.jules.lips).toBeLessThan(-0.5);
+        expect(actors.jules.articulation).toBeDefined();
+        expect(actors.nina.articulation).toBeUndefined();
         expect(actors.nina.lips).toBeUndefined();
         seek(1800); // "yours"
         expect(actors.jules.lips).toBeGreaterThan(0.5);
@@ -259,6 +261,7 @@ test.each([true, false])(
         seek(260);
         expect(actors.jules.lips).toBeUndefined();
         expect(actors.pipette.lips).toBeUndefined();
+        expect(actors.jules.articulation).toBeUndefined();
     }
 );
 
@@ -279,4 +282,34 @@ test('speech interpolates jaw centres, anticipates lip shape and releases on sil
     speechAt({ jaw: '0f0' }, 0.04, state);
     expect(state.vocal).toBeCloseTo(0.5);
     expect(state.lips).toBeUndefined();
+});
+
+test('the recorded gestures fit each human line and seek to the same lip contacts', () => {
+    const state = {};
+    let stops = 0;
+    for (const line of Object.values(lines)) {
+        if (line.speaker === 'pipette') {
+            expect(line.phones).toBeUndefined();
+            continue;
+        }
+        expect(line.phones).toMatch(/^(?:[abefhjkrstux][1-9]\d*)+$/);
+        let frame = 0;
+        for (const [, shape, duration] of line.phones.matchAll(/([a-z])(\d+)/g)) {
+            const middle = (frame + Number(duration) / 2) / 100;
+            if (shape === 'b' && Number(duration) >= 4) {
+                speechAt(line, middle, state);
+                expect(state.articulation.b).toBeCloseTo(1);
+                const first = state.articulation;
+                speechAt(line, 0, state);
+                speechAt(line, middle, state);
+                expect(state.articulation).toEqual(first);
+                stops++;
+            }
+            frame += Number(duration);
+        }
+        expect(Math.abs(frame / 100 - line.duration)).toBeLessThan(0.021);
+        speechAt(line, line.duration, state);
+        expect(state.articulation).toBeUndefined();
+    }
+    expect(stops).toBeGreaterThan(20);
 });

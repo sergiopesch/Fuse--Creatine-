@@ -1,8 +1,9 @@
+import { fitArticulation } from './lab-articulation.js';
 import { fitRoots } from './lab-roots.js';
 import { shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
 import { fitLenses } from './lab-groom.js';
-import { lightHair } from './lab-hair.js';
+import { bindHairBend, lightHair } from './lab-hair.js';
 
 // Malar projection, jaw taper, chin projection and left/right fullness
 // in millimetres. Shape the soft tissue around the original landmarks,
@@ -45,7 +46,7 @@ function shapeCheeks(node, id, scale, ox, oy) {
 // Project the half-edge onto the two tangent planes (cubic PN edge).
 // A single midpoint is shared by adjacent triangles and all seven poses.
 // Keep the mobile eyelids, mouth opening and their closing seams intact.
-function refineContour(node, scale, ox, oy, fine) {
+function refineContour(node, scale, ox, oy, fine, cap = false) {
     const { geometry } = node;
     const { position, normal } = geometry.attributes;
     const count = position.count;
@@ -60,7 +61,11 @@ function refineContour(node, scale, ox, oy, fine) {
         if (split.has(key)) return split.get(key);
         const x = Math.abs(ox + 0.5 * scale * (position.getX(i) + position.getX(j)));
         const y = oy + 0.5 * scale * (position.getY(i) + position.getY(j));
-        if (x < 0.061 && y > 0.019 && y < 0.161) return -1;
+        if (cap) {
+            // Smooth the scalp and bun without subdividing a second
+            // time along the already cubic edges of the loose locks.
+            if (geometry.attributes.ribbon.getY(i) || y < 0.076) return -1;
+        } else if (x < 0.061 && y > 0.019 && y < 0.161) return -1;
         edge.subVectors(a.fromBufferAttribute(position, j), b.fromBufferAttribute(position, i));
         const length = edge.length() * scale;
         if (fine && y > 0.055 && x < 0.069) return -1;
@@ -301,7 +306,7 @@ function clearCoat(material) {
 function lightVisor(node, eyes) {
     const material = node.material;
     const packed = node.parent.name === 'pipette_visor';
-    const display = new Float32Array(3);
+    const display = new Float32Array(4);
     const origin = eyes.position.y;
     // The exported lights still drive the pose. Draw their emitters
     // beneath the curved glass instead of floating above the surface.
@@ -312,6 +317,7 @@ function lightVisor(node, eyes) {
         display[0] = eyes.position.x;
         display[1] = eyes.position.y - origin - 0.001;
         display[2] = eyes.scale.y;
+        display[3] = eyes.userData.vocal ?? 0;
     };
     material.onBeforeCompile = shader => {
         shader.uniforms.display = { value: display };
@@ -326,7 +332,7 @@ function lightVisor(node, eyes) {
             );
         shader.fragmentShader =
             studio +
-            'varying vec2 panelUV; varying vec3 panelX,panelY; uniform vec3 display;\n' +
+            'varying vec2 panelUV; varying vec3 panelX,panelY; uniform vec4 display;\n' +
             shader.fragmentShader.replace(
                 '#include <opaque_fragment>',
                 `
@@ -373,8 +379,9 @@ function lightVisor(node, eyes) {
             vec2 p = panelUV - .55*display.xy;
             float lift = smoothstep(-.013,.01,display.y);
             float width = .022+.009*lift+.004*(1.-display.z);
-            float smile = length(vec2(max(0.,abs(p.x)-width),
-                p.y+.051-(3.+11.*lift+3.*(1.-display.z))*pow2(clamp(p.x,-width,width))));
+            float centre = p.y+.051-(3.+11.*lift+3.*(1.-display.z))*pow2(clamp(p.x,-width,width));
+            float aperture = display.w*.011*(1.-smoothstep(0.,width,abs(p.x)));
+            float smile = length(vec2(max(0.,abs(p.x)-width),abs(centre+.4*aperture)-aperture));
             // The LEDs reflect off the underside of the visor as they move.
             vec2 ghost = panelUV-display.xy+vec2(.002,.012);
             float spill = length(vec2(abs(ghost.x)-.078,max(0.,abs(ghost.y)-.024*display.z)));
@@ -389,6 +396,16 @@ function lightVisor(node, eyes) {
 export function lightCrew(root) {
     const tile = skinTile();
     const styles = [];
+    // Sampled from the neck vertices in the neutral garment. Carry the
+    // same warm bounce across the two surfaces below each ear.
+    const neck = {
+        mira: [82, 39, 23],
+        ava: [79, 34, 17],
+        nina: [81, 36, 21],
+        theo: [85, 42, 26],
+        max: [61, 28, 15],
+        jules: [58, 28, 15],
+    };
     root.traverse(node => {
         const { material, geometry } = node;
         if (!material?.isMeshStandardMaterial) return;
@@ -480,8 +497,18 @@ export function lightCrew(root) {
                     float lateral = smoothstep(.022,.061,sideX);
                     vec3 reflected = vec3(.067,.036,.025)*lateral*(1.-.48*underJaw);
                     vec3 neckColour = (outgoingLight*shade+reflected)*(1.+textureGain);
+                    float nape = (1.-smoothstep(-.021,.008,pattern.z))*
+                        smoothstep(1.518,1.582,y-.28*sideX+.004*textureGain);
+                    neckColour *= 1.-.57*nape;
+                    // Transfer lighting gradually before the two surfaces
+                    // intersect. Resolve in the same rest frame as the head.
+                    vec3 hinge = (pattern-vec3(0.,1.528,.02))/vec3(.87,.91,.92);
+                    float join = smoothstep(-.022,.022,hinge.y+.21*hinge.z);
                     float value = dot(neckColour,vec3(.24,.68,.08));
-                    outgoingLight = mix(outgoingLight,mix(neckColour,vec3(value),.19),throat);
+                    neckColour = mix(neckColour,vec3(value),.19);
+                    vec3 bounce = vColor.rgb*vec3(.433,.373,.345);
+                    bounce *= (1.-.46*nape)*(1.+.27*textureGain);
+                    outgoingLight = mix(outgoingLight,mix(neckColour,bounce,.87*join),throat);
                     // Stitches down the placket, plus a thin return shadow
                     // inside the edge of the breast pocket.
                     float stitches = 1.-smoothstep(.18,.54,fwidth(y)*202.);
@@ -511,7 +538,20 @@ export function lightCrew(root) {
                     styles.push(() => frame.add(fitLenses(node, id)));
             }
             const style = lightHair(node);
-            if (style) styles.push(style);
+            if (style)
+                styles.push(() => {
+                    style();
+                    const packed = node.parent.name.endsWith('_locks');
+                    refineContour(
+                        node,
+                        packed ? node.scale.x : 1,
+                        0,
+                        packed ? node.position.y : 0,
+                        false,
+                        true
+                    );
+                    bindHairBend(node);
+                });
             return;
         }
         if (!material.name.endsWith(' complexion')) return;
@@ -527,10 +567,14 @@ export function lightCrew(root) {
             back = Math.min(back, depth);
         }
         fitEyes(node);
+        styles.push(fitArticulation(node, material.name.split(' ')[0]));
         material.dermis = tile;
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
         material.onBeforeCompile = shader => {
+            shader.uniforms.neckTint = {
+                value: neck[material.name.split(' ')[0]].map(x => x / 255),
+            };
             shader.uniforms.headUnits = {
                 value: node.parent.name.endsWith('_head') ? 1000 * node.scale.x : 1000,
             };

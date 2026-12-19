@@ -747,6 +747,7 @@
             trial: test.trial,
             batch: data.batchResults[0],
             jaw: data.recording?.jaw,
+            phones: data.recording?.phones,
             duration: TICK_INTERVAL_MS / 1000,
             get phase() {
                 return elapsedMs() / TICK_INTERVAL_MS;

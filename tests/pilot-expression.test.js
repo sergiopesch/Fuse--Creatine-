@@ -188,3 +188,45 @@ test.each(crew)('%s refocuses during a speech pause and releases the cheeks afte
     expect(reply(0.46, 0)[3]).toBe(0);
     expect(reply(0.46, 0)[4]).toBeLessThan(release[4]);
 });
+
+test.each(crew)('%s forms distinct lip and tongue contacts and releases them', id => {
+    const head = new Group();
+    const face = (head.morphTargetInfluences = Array(13).fill(0));
+    const tongue = (head.userData.tongue = new Float32Array(2));
+    const actor = createExpression(id, { head, forearmL: new Group(), forearmR: new Group() });
+    function say(articulation, blink = 0, sip = 0) {
+        actor.speak(1, 1, 0.64, 0, blink, 0, 0, sip, 0, 0, {
+            snap: true,
+            dt: 0.04,
+            line: 0.4,
+            lips: 0,
+            articulation,
+        });
+        expect(face.every(Number.isFinite)).toBe(true);
+    }
+    say({ a: 1 });
+    expect(face[0]).toBeGreaterThan(0.5);
+    expect(Math.abs(face[10])).toBeGreaterThan(0.1);
+    say({ b: 1, a: 0.5 });
+    expect(face[0]).toBe(0);
+    expect(face[11]).toBe(1);
+    expect(face[9]).toBe(0);
+    say({ f: 1 });
+    expect(face[8]).toBe(1);
+    expect(face[9]).toBeGreaterThan(0.8);
+    say({ t: 1 });
+    expect(tongue[0]).toBeGreaterThan(0.9);
+    expect(tongue[1]).toBe(0);
+    say({ h: 1 });
+    expect(tongue[1]).toBe(1);
+    expect(face[8]).toBe(0);
+    say({ u: 1 }, 1);
+    expect(face[5]).toBeGreaterThan(0.5);
+    expect(face[12]).toBeGreaterThan(0.2);
+    expect(face[7]).toBe(0);
+    expect([...tongue]).toEqual([0, 0]);
+    say({ h: 1, f: 0.3 }, 0, 1);
+    expect(face[5]).toBe(1);
+    expect(face.slice(8).every(x => x === 0)).toBe(true);
+    expect([...tongue]).toEqual([0, 0]);
+});

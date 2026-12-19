@@ -100,7 +100,8 @@ export function fitUniform(model, id, spine, joints) {
             weights[i + 2] = legs * lateral;
             weights[i + 3] = legs * (1 - lateral);
         } else if (y > 1.49) {
-            bind(i, back, neck, 0.75 * smoothstep(y, 1.49, 1.56));
+            const nape = (1 - smoothstep(z, -0.014, 0.016)) * smoothstep(y, 1.513, 1.582);
+            bind(i, back, neck, (0.75 + 0.21 * nape) * smoothstep(y, 1.49, 1.56));
         } else {
             // A reaching shoulder draws the back yoke forward. Keep the
             // lapels and centre seam anchored around the top of the spine.
@@ -127,9 +128,14 @@ export function fitUniform(model, id, spine, joints) {
         const a = mesh.geometry.attributes;
         for (let j = 0; j < a.position.count; j++) {
             const i = j + offset;
-            v.fromBufferAttribute(a.position, j)
-                .applyMatrix4(transform)
-                .toArray(positions, 3 * i);
+            v.fromBufferAttribute(a.position, j).applyMatrix4(transform);
+            // Flare the upper neck into the occiput behind the ears.
+            if (!panel && v.y > 1.51) {
+                const nape = (1 - smoothstep(v.z, -0.014, 0.018)) * smoothstep(v.y, 1.51, 1.565);
+                v.x *= 1 + nape * (0.05 + 0.074 * smoothstep(v.y, 1.527, 1.595));
+                v.z -= 0.003 * nape;
+            }
+            v.toArray(positions, 3 * i);
             fit(4 * i, bindings[panel], v.x, v.y, v.z);
             v.fromBufferAttribute(a.normal, j)
                 .applyNormalMatrix(normalMatrix)

@@ -87,15 +87,16 @@ export function shadePortrait(shader, id, tile) {
     shader.uniforms.dermis = { value: tile };
     shader.uniforms.whiskers = { value: id === 'theo' ? 0.7 : id === 'jules' ? 1 : 0 };
     const portrait =
-        'varying vec4 vSocket; varying vec2 vDisc; varying vec3 headRight, headUp; varying float planeDepth, strain; varying vec4 expression;\n';
+        'varying vec4 vSocket; varying vec2 vDisc; varying vec3 headRight, headUp; varying float planeDepth, strain; varying vec4 lips; varying vec4 expression;\n';
     shader.vertexShader =
         portrait +
-        'attribute vec3 stretch; attribute vec4 socket; attribute float eyeSide; uniform vec2 facialRange; uniform float headUnits, lidLead;\n' +
+        'attribute vec2 lipUV; attribute vec3 stretch; attribute vec4 socket; attribute float eyeSide; uniform vec2 facialRange; uniform float headUnits, lidLead;\n' +
         shader.vertexShader
             .replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
             vSocket = socket;
+            lips=vec4(lipUV,morphTargetInfluences[11],morphTargetInfluences[9]);
             strain = dot(stretch,vec3(morphTargetInfluences[0],morphTargetInfluences[1],morphTargetInfluences[4]));
             // Hold the wrinkle field on the rest face while the mesh moves.
             expression = vec4(morphTargetInfluences[1],morphTargetInfluences[4],
@@ -132,6 +133,7 @@ export function shadePortrait(shader, id, tile) {
 }
 
 const surface = /* glsl */ `
+    uniform vec3 neckTint;
     uniform vec4 irisPigment, lipShape, browShape, eyeFit;
     uniform float lensShape, whiskers;
     uniform sampler2D dermis;
@@ -244,17 +246,20 @@ const pigment = /* glsl */ `
 
     // In rest space these bands widen with speech and stay in register
     // with the smile. Exclude the separately tinted oral lining and teeth.
-    float across = face.x/lipShape.y;
-    float rise = face.y+lipShape.x - 2.3*across*across;
+    float across = abs(lips.x);
+    float rise = lips.y - 1.8*across*across;
     float band = rise/(rise>0.?lipShape.z:lipShape.w);
     float outer = smoothstep(.91,.99,vColor.g)*(1.-temple);
     float lip = outer*(1.-smoothstep(.6,1.13,abs(band)+.7*across*across));
-    float seal = lip*bell(rise/1.65);
+    float seal = lip*bell(rise/(1.14+.84*lips.z))*(1.-.79*expression.w);
+    float bow = bell((across-.26)/.19);
+    float vermilion = lip*bell((band-.61-.18*bow)/.3);
+    diffuseColor.rgb *= 1.+vermilion*vec3(.092,.044,.046);
     // Follow the seam outwards onto each lip, with a narrow highlight
     // beside each groove. Fade detail once the lips occupy a few pixels.
     float trace = face.x*.49+.34*band*across+.12*sin(1.36*face.x)+.085*grain.r;
     float grooves = lip*(1.-smoothstep(.19,.48,fwidth(trace)))*sin(6.283*trace);
-    diffuseColor.rgb *= 1.+.04*grooves;
+    diffuseColor.rgb *= 1.+(.053+.033*lips.w)*grooves;
     float flush = bell((face.x-53.)/24.)*bell((face.y+37.)/19.)*(1.-temple);
     diffuseColor.rgb *= vec3(1.) + vec3(.07,-.039,-.024)*flush
         + vec3(.034,-.06,-.026)*lip - .24*seal;
@@ -296,6 +301,11 @@ const pigment = /* glsl */ `
     float crease = face.y-browShape.w+.022*pow2(face.x-39.)+.23*strands;
     float rim = bell(crease/1.24)+.31*bell((crease-1.6)/1.77);
     diffuseColor.rgb *= 1.-vec3(.15,.194,.17)*lidSpan*rim*expression.z*closeDetail;
+    // As the upper lid unfolds the narrow strip above the lashes
+    // covers the cornea. Soften stretched pigment, retaining skin grain.
+    float closed = (1.-expression.z)*lidSpan*bell((face.y-6.)/5.8);
+    vec3 eyelid = tissue*vec3(.62,.49,.48)*(1.+.116*(grain.r-.5)+.38*flecks);
+    diffuseColor.rgb = mix(diffuseColor.rgb,eyelid,.67*closed);
     // The orbicular fold and the cheek compress together on a smile.
     // Keep the folds below a relaxed eye soft, even in hard task light.
     float smile = max(0.,expression.y);
@@ -522,21 +532,22 @@ const light = /* glsl */ `
     vec3 helix = tissue*vec3(1.04,.88,.87)*(.36+.33*saturate(sun)+.23*edge);
     outgoingLight = mix(outgoingLight,helix*(1.+flecks*resolvedSkin),.33*pinna);
     float under = smoothstep(103.,132.,-face.y)*smoothstep(.023,.153,planeDepth);
+    float nape = (1.-smoothstep(-24.,7.,scalp.z))*smoothstep(-107.,-54.,scalp.y);
     outgoingLight *= 1.-.47*under-.37*lashes;
+    outgoingLight *= mix(vec3(1.),vec3(.35,.39,.41)*(1.+.36*flecks),nape);
     float luma = dot(outgoingLight,vec3(.24,.68,.08));
     outgoingLight = mix(outgoingLight,vec3(luma),.105*skin);
     outgoingLight *= 1.-.078*skin;
-    float opening = smoothstep(.04,.87,expression.w)*(1.-smoothstep(.22,.88,abs(across)));
-    // Separate the incisors with fine, tapered contact shadows. The
-    // arches and oral lining use different tints on the same swatch.
-    float enamel = oral*smoothstep(.16,.33,vColor.g);
-    float tooth = face.x/8.6 + .023*rise;
-    float groove = abs(fract(tooth+.5)-.5);
-    float gap = 1.-smoothstep(.012,.058+min(.2,fwidth(tooth)),groove);
-    float edgeWear = bell((rise+1.4)/.71);
-    outgoingLight *= 1.-oral*(.73-.47*opening);
-    outgoingLight *= 1.-enamel*(.19+.37*edgeWear)*gap;
-    outgoingLight += vec3(.086,.079,.067)*enamel*opening*(1.-gap);
+    float join = (1.-smoothstep(48.,78.,abs(scalp.x)))*
+        (1.-smoothstep(7.,42.,scalp.z))*(1.-smoothstep(-75.,-48.,scalp.y));
+    vec3 jawBounce = neckTint*vec3(.433,.373,.345)*(1.-.46*nape);
+    outgoingLight = mix(outgoingLight,jawBounce*(1.+.26*flecks),.89*join);
+    float opening = smoothstep(.04,.87,expression.w+.3*lips.w)*(1.-smoothstep(.22,.88,abs(across)));
+    // The recessed lining picks up bounce light from the tongue.
+    outgoingLight *= 1.-oral*(.75-.42*opening);
+    outgoingLight += oral*opening*vec3(.022,.0037,.0048);
+    float wetEdge = lip*bell((abs(rise)-1.26)/.97)*(1.-seal);
+    outgoingLight += vec3(.055,.039,.042)*wetEdge*(.46+.54*grooves)*sheen;
     #endif
     #include <opaque_fragment>
 `;
