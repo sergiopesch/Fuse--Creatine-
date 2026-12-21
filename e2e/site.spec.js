@@ -901,6 +901,61 @@ test('opting into motion keeps the mobile menu fixed and the chapter title in vi
         await expect(page.locator('.science-head ' + line)).toBeInViewport({ ratio: 1 });
 });
 
+for (const native of [true, false]) {
+    test(`a phone close-up never snaps at its chapter with ${native ? 'native' : 'scripted'} animation`, async ({
+        browser,
+        baseURL,
+    }) => {
+        const context = await browser.newContext({
+            baseURL,
+            viewport: { width: 390, height: 844 },
+            hasTouch: true,
+            isMobile: true,
+            reducedMotion: 'no-preference',
+        });
+        const page = await context.newPage();
+        if (!native)
+            await page.addInitScript(() => {
+                Object.defineProperty(window, 'ViewTimeline', { value: undefined });
+            });
+        await page.goto('/');
+        await scrollToChapter(page, '#science');
+        const steps = await page.evaluate(async () => {
+            const frame = () => new Promise(requestAnimationFrame);
+            const articles = [...document.querySelectorAll('.questions article')];
+            const photos = document.querySelectorAll('.exposure:not(.second-cup .exposure)');
+            const largest = [];
+            for (const i of [0, 1]) {
+                const top = articles[i].getBoundingClientRect().top + scrollY;
+                let last,
+                    zoom = 0,
+                    turn = 0;
+                for (let y = top - 60; y <= top + 60; y += 6) {
+                    scrollTo({ top: y, behavior: 'instant' });
+                    await frame();
+                    await frame();
+                    const m = new DOMMatrix(getComputedStyle(photos[i]).transform);
+                    const pose = [Math.hypot(m.a, m.b), (Math.atan2(m.b, m.a) * 180) / Math.PI];
+                    if (last) {
+                        zoom = Math.max(zoom, Math.abs(pose[0] / last[0] - 1));
+                        turn = Math.max(turn, Math.abs(pose[1] - last[1]));
+                    }
+                    last = pose;
+                }
+                largest.push({ zoom, turn });
+            }
+            return largest;
+        });
+        for (const { zoom, turn } of steps) {
+            expect(zoom).toBeLessThan(0.02);
+            expect(turn).toBeLessThan(3);
+        }
+        // The photograph still moves, so the check is not reading a still.
+        expect(steps[1].turn).toBeGreaterThan(0.1);
+        await context.close();
+    });
+}
+
 test('reversing a turn without native timelines returns to the same framing on the next paint', async ({
     page,
 }) => {

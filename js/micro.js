@@ -221,18 +221,20 @@ window.createResearch = function createResearch(
         return enter * (1 - exit);
     }
     // One value per article: -1 to 0 arriving, 0 to 1 at rest, 1 to 2 leaving.
-    function moment(index, distance) {
-        const start = marks[index + 1],
-            end = Math.max(start + 0.001, marks[index + 2] - height);
-        if (distance <= start) return Math.max(-1, (distance - start) / height);
-        if (distance < end) return (distance - start) / (end - start);
-        return 1 + Math.min(1, (distance - end) / height);
+    // With little or no rest, as on phones, the same change is spread evenly
+    // over the whole visit. A jump from 0 to 1 would snap the photograph.
+    const resting = rest => rest > height * 0.2;
+    function visit(travel, rest) {
+        if (!resting(rest)) return 3 * clamp(travel / (2 * height + rest)) - 1;
+        if (travel <= height) return Math.max(-1, travel / height - 1);
+        if (travel < height + rest) return (travel - height) / rest;
+        return Math.min(2, (travel - rest) / height);
     }
-    // Phones have no rest. Spread the same change over the whole visit.
-    const through = (t, held) => (held ? t : t <= 0 ? t * 0.5 + 0.5 : (t - 1) * 0.5 + 0.5);
+    const restOf = index => Math.max(0, marks[index + 2] - marks[index + 1] - height);
+    const moment = (index, distance) => visit(distance - marks[index + 1] + height, restOf(index));
     function progressAt(index, distance) {
-        const held = marks[index + 2] - marks[index + 1] > height * 1.02;
-        return through(moment(index, distance), held);
+        const t = moment(index, distance);
+        return resting(restOf(index)) ? t : (t + 1) / 3;
     }
     // The visitor's drag wins. Until then the seam slides in with the shot.
     function placeSeam() {
@@ -276,16 +278,16 @@ window.createResearch = function createResearch(
                 const timeline = chapterTimeline(articles[i], panels[i], height);
                 const frames = [],
                     turned = [];
-                const add = (distance, t, phase) => {
+                const add = (distance, phase) => {
                     const offset = distance / (height + length);
-                    const pose = closeup(i, t, x, y);
+                    const pose = closeup(i, visit(distance, length - height), x, y);
                     frames.push({ offset, opacity: exposure(i, phase), transform: pose });
                     turned.push({ offset, transform: opposite(pose) });
                 };
-                for (let j = 0; j <= 32; j++) add((j / 32) * height, j / 32 - 1, j / 32 - 1);
+                for (let j = 0; j <= 32; j++) add((j / 32) * height, j / 32 - 1);
                 if (length > height)
-                    for (let j = 1; j < 16; j++) add(mix(height, length, j / 16), j / 16, 0);
-                for (let j = 0; j <= 32; j++) add(length + (j / 32) * height, 1 + j / 32, j / 32);
+                    for (let j = 1; j < 16; j++) add(mix(height, length, j / 16), 0);
+                for (let j = 0; j <= 32; j++) add(length + (j / 32) * height, j / 32);
                 if (i === 1) {
                     const copy = twin.animate(turned, { timeline, fill: 'both' });
                     macroTracks.push(copy);
