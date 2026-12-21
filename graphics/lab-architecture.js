@@ -240,6 +240,9 @@ function wallType(scene) {
     return mesh;
 }
 
+// x, z, height and diameter of the lamp in the opening shot, in metres.
+export const benchLamp = [-3.3, 2.9, 2.18, 0.98];
+
 export function buildArchitecture(scene, parts) {
     const { at, box, part, ring, tube, glow, stage, random } = parts;
     const plaster = 0xc7c1c1,
@@ -398,6 +401,7 @@ export function buildArchitecture(scene, parts) {
     at();
 
     stage('roof');
+    // x, z, height and diameter in metres.
     function pendant(x, z, y, d) {
         // Closed, hollow brass channels. Light from the underside falls across
         // brushed edges, without a solid obstruction through the centre.
@@ -418,6 +422,10 @@ export function buildArchitecture(scene, parts) {
     }
     pendant(0, 0, 3.21, 2.166);
     for (const side of [-1, 1]) pendant(4.44 * side, -2.43, 3.19, 1.06);
+    // The opening shot frames this low lamp over the microscope. The beaker
+    // on the homepage pulls back into it, and tests/pilot-lamp.test.js
+    // checks its measurements whenever the lamp or the home camera moves.
+    pendant(...benchLamp);
 
     stage('room');
     // Cascading pothos around the storage wall. Each cluster uses a single

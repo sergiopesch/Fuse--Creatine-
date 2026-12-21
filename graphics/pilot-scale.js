@@ -39,7 +39,7 @@ function specimenHeight(flight, wet, size, current) {
     const above = (1 - f * f) * scale.clearance;
     const half = (scale.thickness * size) / 2;
     const wetting = 1 - Math.exp(-wet * 35);
-    const immersion = wetting * (half * 1.2 + 0.0065 * Math.exp(-wet * 11) * Math.sin(37 * wet));
+    const immersion = wetting * (half * 0.8 + 0.0065 * Math.exp(-wet * 11) * Math.sin(37 * wet));
     return surface + above + half - immersion - current * 0.003;
 }
 

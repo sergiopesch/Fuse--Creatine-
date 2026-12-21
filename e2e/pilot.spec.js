@@ -407,3 +407,37 @@ test('a single completed report can still be inspected if the illustration is un
     await expect(page.locator('#p-log')).toBeHidden();
     await expect(page.locator('#p-batch')).toHaveText('Batch 02');
 });
+
+test('the wheel moves one station per turn and leaves page zoom alone', async ({ page }) => {
+    await page.goto('/research-lab');
+    const stage = page.locator('#world-main');
+    await expect(stage).toHaveAttribute('data-view', /room|flat/, { timeout: 30000 });
+    await expect(stage).toHaveAttribute('data-station', 'floor');
+    const turn = (deltaY, rest = {}) =>
+        stage.evaluate(
+            (el, options) =>
+                !el.dispatchEvent(
+                    new WheelEvent('wheel', { bubbles: true, cancelable: true, ...options })
+                ),
+            { deltaY, ...rest }
+        );
+    expect(await turn(120, { ctrlKey: true })).toBe(false);
+    await expect(stage).toHaveAttribute('data-station', 'floor');
+    // A long gesture moves one station. Its tail does not skip another.
+    const handled = await stage.evaluate(el =>
+        [120, 90, 70, 60, 60, 50, 40, 30, 20].map(
+            deltaY =>
+                !el.dispatchEvent(
+                    new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY })
+                )
+        )
+    );
+    expect(handled).toEqual(Array(9).fill(true));
+    await expect(stage).toHaveAttribute('data-station', 'grain');
+    await page.waitForTimeout(950);
+    await turn(120);
+    await expect(stage).toHaveAttribute('data-station', 'blend');
+    await page.waitForTimeout(950);
+    await turn(-120);
+    await expect(stage).toHaveAttribute('data-station', 'grain');
+});

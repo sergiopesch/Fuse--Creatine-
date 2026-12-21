@@ -12,7 +12,7 @@ const handoffs = {
     stir: `Mira recorded the split. The reader will check for clumps in a second sample.`,
 };
 const inProgress = {
-    grain: 'Jules is weighing one capsule’s worth of creatine.',
+    grain: 'Jules is weighing one block’s worth of creatine.',
     blend: 'Nina draws in all 3 g. The dry blend runs in fast motion.',
     press: 'Theo is pressing the blend into a single square.',
     heat: 'Ava checks the reference cup as coffee fills the test glass.',

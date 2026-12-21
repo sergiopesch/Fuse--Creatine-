@@ -7,6 +7,8 @@ import { batchTeam, createScientist, stationIds } from './lab-motion.js';
 import { createEquipment } from './pilot-equipment.js';
 import { createCrew } from './pilot-crew.js';
 import { navigatorFor, pins } from './pilot-nav.js';
+import { createCountdown } from './pilot-countdown.js';
+import { still as motion } from './motion-choice.js';
 
 const { min, max, hypot } = Math;
 const { clamp } = THREE.MathUtils;
@@ -143,12 +145,12 @@ export async function mountFloor(canvas, options) {
     renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.044, 100);
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const actors = loadTeam();
     const block = loadBlock().catch(() => null);
     const room = buildRoom(scene, software, stationIds.length);
     const environment = scene.environment;
     const equipment = createEquipment(scene);
+    const countdown = createCountdown(scene);
     const fill = new THREE.PointLight(0xffefe3, 1.69, 4.1, 2);
     scene.add(fill);
     let team;
@@ -321,6 +323,7 @@ export async function mountFloor(canvas, options) {
         fill.position.y += 0.48;
         inspection = updateCrew(motion.matches ? 0 : time, state, camera.position);
         equipment.update(time, state);
+        countdown(state);
         room.update(time, camera, renderer, instrumentFrame(cue, state));
         if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);
         else if (backdrop) backdrop.render(camera);

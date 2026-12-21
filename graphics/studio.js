@@ -384,18 +384,24 @@ export async function createStudio(mount, onFailure, retry) {
             -0.3 +
                 0.59 * turn +
                 0.49 * spin -
-                0.64 * sink +
+                0.5 * sink +
                 0.17 * plunge +
                 lean * (aimY * 0.23 + inertia * 0.09) +
                 sway * 0.016 * Math.sin(time * 1.18),
             -0.39 +
                 0.78 * turn -
                 0.29 * bank -
-                1.27 * sink +
+                0.72 * sink -
+                0.34 * dissolve +
                 0.21 * plunge +
                 lean * (aimX * 0.32 - inertia * 0.14) +
                 sway * 0.027 * Math.sin(time * 0.86),
-            0.27 - 0.49 * turn + 0.14 * bank + 1.08 * sink + sway * 0.012 * Math.sin(time * 0.94)
+            0.27 -
+                0.49 * turn +
+                0.14 * bank +
+                0.42 * sink +
+                0.16 * dissolve +
+                sway * 0.012 * Math.sin(time * 0.94)
         );
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         // Draw the opaque surfaces first. The last grains outlive the body.
@@ -424,9 +430,11 @@ export async function createStudio(mount, onFailure, retry) {
             gl.uniform1f(dust.u.dissolution, dissolve);
             drawGrains(dissolve);
         }
-        if (turn < 0.42 || (sink > 0.23 && sink < 1)) {
+        // Bubbles rise from the plunge until the last grains have gone.
+        const fizz = 0.62 * sink + 0.38 * dissolve;
+        if (turn < 0.42 || (fizz > 0.23 && fizz < 1)) {
             particles(beads, time, turn);
-            gl.uniform1f(beads.u.sink, sink);
+            gl.uniform1f(beads.u.sink, fizz);
             drawBeads();
         }
         gl.depthMask(true);

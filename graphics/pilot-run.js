@@ -14,9 +14,9 @@ const historySize = 10;
 const stations = [
     ['grain', 'Raw ingredients', 'Jules', 'Weigh 3 g', 4],
     ['blend', 'Blending', 'Nina', 'Blend powder', 5],
-    ['press', 'Compaction', 'Theo', 'Press capsule', 5],
+    ['press', 'Compaction', 'Theo', 'Press block', 5],
     ['heat', 'Temperature', 'Ava', 'Prepare coffee', 4],
-    ['stir', 'Mixing', 'Mira', 'Drop capsule', stirDuration],
+    ['stir', 'Mixing', 'Mira', 'Drop block', stirDuration],
     ['assay', 'Analysis', 'Max', 'Scan sample', 5],
 ].map(([id, name, owner, action, duration], index) => ({
     id,

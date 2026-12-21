@@ -74,7 +74,8 @@ test('explore the continuous story and check amounts in reduced motion', async (
     await expect(page.locator('#journey')).not.toHaveClass(/moving/);
     await expect(page.locator('.stand-in')).toBeVisible();
     await expect(page.locator('#hero :is(button,a)')).toHaveCount(0);
-    await expect(page.locator('[data-updates]:visible')).not.toBeInViewport();
+    for (const button of await page.locator('[data-updates]:visible').all())
+        await expect(button).not.toBeInViewport();
     await scrollToChapter(page, '#product');
     await expect(page.locator('#conceptTitle')).toBeInViewport();
     await page.getByText('Inside the block').click();
@@ -108,7 +109,7 @@ test('guide works without AI and signup needs consent, supports retry and return
     await expect(page.locator('.chat-refresh')).toBeVisible();
     await page.locator('.chat-question').first().click();
     await expect(page.locator('.chat-answer').first()).toBeVisible();
-    await page.getByText('Get research updates', { exact: true }).click();
+    await page.locator('.chat-link', { hasText: 'Get research updates' }).click();
     const dialog = page.locator('#waitlistModal');
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('Full name').fill('Test Reader');
@@ -204,7 +205,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
                 el.getAnimations().find(animation => animation.timeline instanceof ViewTimeline)
             );
             const poses = [];
-            for (const step of [0.5, 1.5, 0.5]) {
+            for (const step of [0.6, 2, 0.6]) {
                 window.scrollTo({
                     top: document.querySelector('.cinema').clientHeight * step,
                     behavior: 'instant',
@@ -214,7 +215,7 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
                 poses.push([
                     new DOMMatrix(getComputedStyle(nodes[0]).transform).m42,
                     +getComputedStyle(nodes[1]).opacity,
-                    +getComputedStyle(nodes[2]).opacity,
+                    new DOMMatrix(getComputedStyle(nodes[2]).transform).m42,
                 ]);
             }
             journey.style.removeProperty('--scene');
@@ -225,9 +226,10 @@ test('one WebGL block follows forward and reverse scrolling, then falls back on 
         });
         expect(states.shared).toBe(true);
         expect(states.poses[0]).toEqual(states.poses[2]);
-        expect(states.poses[0][0]).toBeLessThan(states.poses[1][0]);
-        expect(states.poses[0][1]).toBeCloseTo(0.43, 1);
-        expect(states.poses[1][2]).toBeCloseTo(0.7, 1);
+        expect(states.poses[0][0]).not.toBe(states.poses[1][0]);
+        expect(states.poses[0][1]).toBeCloseTo(0.26, 1);
+        // The coffee rises from below the stage.
+        expect(states.poses[1][2]).toBeLessThan(states.poses[0][2] * 0.8);
         await scrollToChapter(page, '#product', -0.12);
         await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
         await scrollToChapter(page, '#science', -0.17);
@@ -313,16 +315,17 @@ test('chapter text tracks the native scroll timeline in both directions', async 
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator('#journey')).toHaveClass(/native-copy/);
-    const { width, height } = page.viewportSize();
-    for (const [selector, text, arrival, departure] of [
-        ['#product', '.formula', 0.44, 1.24],
-        ['#science', '.science-head', 0.68, 0.96],
-        ['.questions article:first-child', '.finding', 0.68, 0.68],
+    const { height } = page.viewportSize();
+    const lag = await page.evaluate(() => window.fusePacing.lag);
+    for (const [selector, text] of [
+        ['#product', '.formula'],
+        ['#science', '.science-head'],
+        ['.questions article:first-child', '.finding'],
     ]) {
         for (const fraction of [0.14, -0.09, 0.14]) {
             await scrollToChapter(page, selector, fraction);
-            const ratio = width > 820 ? 0.68 : fraction > 0 ? arrival : departure;
-            const expected = -Math.round(fraction * height) * ratio;
+            // Words lag a little on arrival, then hold still through the rest.
+            const expected = fraction > 0 ? -Math.round(fraction * height) * lag : 0;
             await expect
                 .poll(() =>
                     page
@@ -381,7 +384,7 @@ test.describe('touch scrolling', () => {
         // The same native timelines carry the continuous macro and the
         // glass-to-lab move, including without a GPU or on Data Saver.
         const optics = page.locator('.exposure, .room img');
-        await expect(optics).toHaveCount(4);
+        await expect(optics).toHaveCount(5);
         expect(
             await optics.evaluateAll(nodes =>
                 nodes.every(node =>
@@ -400,7 +403,7 @@ test.describe('touch scrolling', () => {
             await page.evaluate(() => window.scrollTo({ top: 418, behavior: 'instant' }));
             await expect
                 .poll(() => page.locator('.powder').evaluate(el => +getComputedStyle(el).opacity))
-                .toBeCloseTo(0.43, 1);
+                .toBeCloseTo(0.26, 1);
             return page.evaluate(() =>
                 ['.flight', '.bean-a'].map(
                     selector => getComputedStyle(document.querySelector(selector)).transform
@@ -481,8 +484,9 @@ test.describe('touch scrolling', () => {
                 return values;
             });
             expect(paths).toHaveLength(7);
-            for (const [start, forward, reverse] of paths) {
-                expect(start - forward).toBeCloseTo(100, 0);
+            for (const [i, [start, forward, reverse]] of paths.entries()) {
+                // The science title holds still while the block dissolves.
+                expect(start - forward).toBeCloseTo(i === 2 ? 0 : 100, 0);
                 expect(reverse).toBeCloseTo(start, 0);
             }
             await scrollToChapter(page, '#product');
@@ -606,7 +610,7 @@ test('the lab pullback follows the chapter and lands inside the visible phone sc
     const pose = () => room.evaluate(img => getComputedStyle(img).transform);
     const start = await pose();
     const synced = await page.evaluate(() => {
-        const tracks = ['.room', '.room img', '.halo', '.exposure:nth-child(3)'].map(selector =>
+        const tracks = ['.room', '.room img', '.halo', '.exposure:nth-child(4)'].map(selector =>
             document
                 .querySelector(selector)
                 .getAnimations()
@@ -837,18 +841,22 @@ test('small scroll reversals retrace the opening, paper and coffee without a hea
         const height = document.querySelector('.cinema').clientHeight;
         const shots = [];
         const frame = () => new Promise(done => requestAnimationFrame(done));
-        for (const [selector, chapter] of [
-            ['.cup', 0.39],
-            ['.powder', 0.72],
-            ['.liquid', 1.33],
-            ['.exposure:nth-child(1)', 3],
-            ['.exposure:nth-child(2)', 4],
-            ['.halo', 5.41],
+        for (const [selector, chapter, before] of [
+            ['.cup', '#product', 0.61],
+            ['.powder', '#product', 0.5],
+            ['.liquid', '#science', 0.29],
+            ['.exposure:nth-child(1)', '.questions article:nth-child(1)', 0.3],
+            ['.exposure:nth-child(2)', '.questions article:nth-child(2)', 0.3],
+            ['.halo', '#lab', 0.59],
         ]) {
+            const top = document.querySelector(chapter).getBoundingClientRect().top + scrollY;
             const subject = document.querySelector(selector);
             const poses = [];
             for (const step of [-1, 1, -1]) {
-                window.scrollTo({ top: Math.round(chapter * height) + step, behavior: 'instant' });
+                window.scrollTo({
+                    top: Math.round(top - before * height) + step,
+                    behavior: 'instant',
+                });
                 await frame();
                 await frame();
                 const style = getComputedStyle(subject);
@@ -889,7 +897,8 @@ test('opting into motion keeps the mobile menu fixed and the chapter title in vi
     }
     await page.locator('#mobileToggle').click();
     await scrollToChapter(page, '#science', -0.17);
-    await expect(page.locator('.science-head')).toBeInViewport({ ratio: 1 });
+    for (const line of ['h2', 'p'])
+        await expect(page.locator('.science-head ' + line)).toBeInViewport({ ratio: 1 });
 });
 
 test('reversing a turn without native timelines returns to the same framing on the next paint', async ({
@@ -915,7 +924,7 @@ test('reversing a turn without native timelines returns to the same framing on t
                 await new Promise(resolve =>
                     requestAnimationFrame(() => requestAnimationFrame(resolve))
                 );
-                poses.push([block.style.transform, paper.style.opacity, liquid.style.opacity]);
+                poses.push([block.style.transform, paper.style.opacity, liquid.style.transform]);
             }
         }
         return poses;
@@ -942,7 +951,10 @@ test('the scroll narrative and lab link work when WebGL is unavailable', async (
     await expect(page.locator('.stand-in')).toBeVisible();
     await expect(page.locator('.powder')).toHaveCSS('opacity', '1');
     await expect(page.locator('#flight canvas')).toHaveCount(0);
+    // The block arrives whole, then dissolves over the next screen.
     await scrollToChapter(page, '#science');
+    await expect(page.locator('.stand-in')).toHaveCSS('opacity', '1');
+    await scrollToChapter(page, '#science', -1);
     await expect(page.locator('.stand-in')).toHaveCSS('opacity', '0');
     await scrollToChapter(page, '.questions article:first-child');
     const exposure = page.locator('.exposure').first();
@@ -1078,4 +1090,127 @@ test('the lab light follows the beaker in both directions and the motion prefere
     await expect(page.locator('#concentration')).toHaveText('8.6 g/l');
     await scrollToChapter(page, '.lab-entry');
     await expect(page.getByRole('link', { name: 'Enter the lab' })).toBeInViewport();
+});
+
+// Sample the whole story and read what a visitor could read at each point.
+async function readable(page) {
+    return page.evaluate(async () => {
+        const frame = () => new Promise(done => requestAnimationFrame(done));
+        const panels = [
+            ...document.querySelectorAll(
+                '.introduction, .formula, .science-head, .finding, #lab .wrap'
+            ),
+        ];
+        const end = document.querySelector('#lab').getBoundingClientRect().top + scrollY;
+        const values = [];
+        for (let y = 0; y <= end; y += innerHeight / 16) {
+            window.scrollTo({ top: y, behavior: 'instant' });
+            await frame();
+            await frame();
+            values.push(
+                Math.max(
+                    ...panels.map(panel => {
+                        const seen = [...panel.querySelectorAll('h1,h2,h3,p,summary')].some(el => {
+                            const { top, bottom, height } = el.getBoundingClientRect();
+                            const middle = (top + bottom) / 2;
+                            return height && middle > 70 && middle < innerHeight;
+                        });
+                        return seen ? Number(getComputedStyle(panel).opacity) : 0;
+                    })
+                )
+            );
+        }
+        return values;
+    });
+}
+
+test('there is something to read through at least 90% of the story', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const values = await readable(page);
+    const share = test => values.filter(test).length / values.length;
+    expect(share(v => v >= 0.5)).toBeGreaterThan(0.9);
+    // On a phone the block passes alone above its title for a moment.
+    expect(share(v => v < 0.1)).toBeLessThan(page.viewportSize().width > 820 ? 0.02 : 0.04);
+});
+
+test('Page Down and Space stop at resting shots, and the dissolve gets a screen of its own', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const at = selector =>
+        page.evaluate(
+            sel => Math.abs(document.querySelector(sel).getBoundingClientRect().top),
+            selector
+        );
+    const stage = await page.locator('.cinema').evaluate(el => el.clientHeight);
+    const block = page.locator('.stand-in');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => at('#product')).toBeLessThan(2);
+    await page.keyboard.press('Space');
+    await expect.poll(() => at('#science')).toBeLessThan(2);
+    await expect(block).toHaveCSS('opacity', '1');
+    const before = await page.evaluate(() => scrollY);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(before + stage, -1);
+    await expect(block).toHaveCSS('opacity', '0');
+    await expect(page.locator('.science-head')).toHaveCSS('opacity', '1');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => at('.questions article:first-child')).toBeLessThan(2);
+    await page.keyboard.press('PageUp');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(before + stage, -1);
+});
+
+test('the motion choice is remembered on the next visit and in the lab', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await expect(page.locator('#journey')).toHaveClass(/moving/);
+    await page.locator('#mobileToggle').click();
+    await page.locator('#motion').click();
+    await expect(page.locator('#journey')).not.toHaveClass(/moving/);
+    await page.reload();
+    await expect(page.locator('#motion')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#journey')).not.toHaveClass(/moving/);
+    await page.goto('/research-lab');
+    await expect(page.locator('html')).toHaveClass(/still/);
+});
+
+test('the two cups slide under the visitor’s control', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    );
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await scrollToChapter(page, '.questions article:nth-child(2)');
+    const cup = page.locator('.second-cup');
+    await expect(cup).toHaveCSS('opacity', '1');
+    const slider = page.getByRole('slider', { name: 'Slide between two cups' });
+    const left = () => cup.evaluate(el => el.getBoundingClientRect().left);
+    await slider.press('Home');
+    const start = await left();
+    await slider.press('End');
+    await expect.poll(left).toBeGreaterThan(start + 100);
+});
+
+test('the page ends with the block, a full cup and one sign-up button', async ({ page }) => {
+    await page.goto('/');
+    await scrollToChapter(page, '#updates');
+    await expect(page.getByRole('heading', { name: 'Your cup is next.' })).toBeInViewport();
+    for (const image of ['.finale .mug', '.finale .last-block'])
+        await expect
+            .poll(() => page.locator(image).evaluate(img => img.naturalWidth))
+            .toBeGreaterThan(0);
+    await page.locator('.finale [data-updates]').click();
+    await expect(page.locator('#waitlistModal')).toBeVisible();
 });

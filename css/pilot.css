@@ -1265,6 +1265,11 @@ body.on-shift {
         animation: none !important;
     }
 }
+/* The homepage's motion switch, remembered for this visit. */
+.still .p-main * {
+    transition: none !important;
+    animation: none !important;
+}
 
 /* The operator is available in place, without opening the book. */
 #p-ask {

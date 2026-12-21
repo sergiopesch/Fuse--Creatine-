@@ -1,8 +1,8 @@
 // Top-down illustration of the mixing glass. The two exposures use the
 // same seed and clock, even when comparing a batch with an older one.
 import { scale } from './pilot-scale.js';
+import { still } from './motion-choice.js';
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const turn = 2 * Math.PI;
 const seeds = Array.from({ length: 220 }, (_, i) => {
     const random = key => (((Math.sin(163.7 * (i + key)) * 1651.4) % 1) + 1) % 1;
@@ -49,7 +49,7 @@ export function paintSample(canvas, settings, frame, time) {
     // Once shed, the clumps decay separately from the remaining solid.
     // Only free clumps appear in the field around the shrinking core.
     const loose = Math.max(0, 1 - frame.dispersed - frame.solid);
-    const spin = reduced.matches ? 0 : time * settings.stir * 0.004;
+    const spin = still.matches ? 0 : time * settings.stir * 0.004;
     const side = ((316 * scale.width) / scale.diameter) * Math.cbrt(frame.solid);
     for (const { angle, radius, size, depth } of seeds) {
         const a = angle + spin * (0.3 + 0.26 * radius);

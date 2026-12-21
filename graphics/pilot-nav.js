@@ -185,11 +185,13 @@ export function navigatorFor(team, footstep, samplePosition) {
     const drop = frame('stir');
     const surface = frame('stir');
     const reach = hypot(surface.x, surface.z);
+    // Rise a little on the way in, to see the block break the surface.
+    surface.y += 0.2;
     surface.pitch = atan2(surface.y - cell.surface + 0.008, reach);
     surface.focus = hypot(reach, surface.y - cell.surface);
-    surface.fov = 5.4;
-    surface.tall = 9;
-    surface.short = 6.3;
+    surface.fov = 4.5;
+    surface.tall = 7.8;
+    surface.short = 5.3;
     surface.drop = 0;
     let atGlass = false;
     const scanner = frame('assay'),
@@ -336,12 +338,13 @@ export function navigatorFor(team, footstep, samplePosition) {
                 ride = null;
             }
         } else if (atGlass && !free && !reduced && (wet || weight)) {
-            // Hold through impact. Move the focus down to the fragments,
-            // then reveal the sampling line before the witness vial leaves.
+            // Hold through impact, then push in at once so the block fills
+            // the shot while it breaks up. Pull back in time to reveal the
+            // sampling line before the witness vial leaves.
             // A late visitor eases in from the normal station composition.
-            const target = ramp(wet, 0.25, 3.6) * (1 - ramp(wet, 10.75, 13.8));
+            const target = ramp(wet, 0.24, 2.8) * (1 - ramp(wet, 10.75, 13.8));
             weight = clamp(target, weight - dt * 0.66, weight + dt * 0.66);
-            for (const key of ['pitch', 'focus', 'fov', 'tall', 'short', 'drop'])
+            for (const key of ['y', 'pitch', 'focus', 'fov', 'tall', 'short', 'drop'])
                 pose[key] = lerp(drop[key], surface[key], weight);
         } else if (atScanner && !free && !reduced && (inspection || weight || escort)) {
             // Let both samples stay in view until the cell is full. Then

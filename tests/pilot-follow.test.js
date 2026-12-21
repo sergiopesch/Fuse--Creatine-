@@ -33,7 +33,17 @@ const {
         globalName: 'floor',
         write: false,
     }).outputFiles[0].text + ';floor',
-    { AbortController, ArrayBuffer, TextDecoder }
+    {
+        AbortController,
+        ArrayBuffer,
+        TextDecoder,
+        Event,
+        EventTarget,
+        addEventListener() {},
+        window: { addEventListener() {} },
+        document: { documentElement: { classList: { toggle() {} } } },
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+    }
 );
 
 test.each([16, 24, 60, 120])('following settles on the die before release at %i fps', fps => {

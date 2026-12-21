@@ -246,7 +246,7 @@ h1 span,
     overflow: clip;
 }
 /* Keep the moving photographs cached at their native layer size. */
-.moving :is(.cup, .powder, .liquid, .exposure, .room img, .flight) {
+.moving :is(.cup, .powder, .burst, .liquid, .exposure, .second-cup, .room img, .flight) {
     will-change: transform;
 }
 .moving :is(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
@@ -268,8 +268,8 @@ h1 span,
     view-timeline-inset: 0 calc(100% - var(--scene));
 }
 .native-copy.moving :where(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
-    --arrival: -0.68;
-    --departure: 0.68;
+    --arrival: calc(-1 * var(--lag));
+    --departure: var(--lag);
     /* The explicit Enable motion control also works with the OS default
        set to reduce. Removing .moving restores the static reading layout. */
     animation: chapter-travel linear both !important;
@@ -277,18 +277,6 @@ h1 span,
 }
 .native-copy.moving .lab-entry .wrap {
     --departure: 0;
-}
-@media (max-width: 820px) {
-    .native-copy.moving .introduction {
-        --departure: 0.88;
-    }
-    .native-copy.moving .formula {
-        --arrival: -0.44;
-        --departure: 1.24;
-    }
-    .native-copy.moving .science-head {
-        --departure: 0.96;
-    }
 }
 @keyframes chapter-travel {
     entry 0% {
@@ -426,6 +414,10 @@ h1 span,
 .product-viewport {
     overflow: clip;
 }
+.product-viewport,
+.stand-in {
+    scale: var(--lean, 1);
+}
 .flight canvas {
     transform-origin: 0 0;
     opacity: 0;
@@ -455,6 +447,34 @@ h1 span,
 .liquid {
     opacity: 0;
     background-size: cover;
+}
+.moving .liquid {
+    opacity: 1;
+}
+/* The surface of the coffee. It rides on top of the photograph and leaves
+   the screen once the liquid is level. */
+.liquid::before {
+    content: '';
+    position: absolute;
+    inset: auto -2% 99.6%;
+    height: min(12vw, 15svh);
+    background: url('/assets/story/crest.svg') center bottom / 100% 100% no-repeat;
+}
+/* A soft cloud of powder grows from behind the block and covers the coffee.
+   It only scales and fades, so no two full-screen photos ever blend to grey. */
+.burst {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: 64vmax;
+    aspect-ratio: 1;
+    margin: -32vmax;
+    opacity: 0;
+    visibility: hidden;
+    background: center / contain no-repeat;
+}
+.moving.arriving .burst {
+    background-image: url('/assets/story/burst.webp');
 }
 .powder {
     background-color: #f8e0c8;
@@ -489,6 +509,7 @@ h1 span,
 .moving.diving .liquid,
 #journey:not(.moving).diving #science {
     background-image:
+        linear-gradient(#1c0701, transparent 24%),
         linear-gradient(90deg, #120303b5, #12030380 36%, transparent 68%),
         linear-gradient(0deg, var(--ink), transparent 16%), var(--crema);
 }
@@ -1551,10 +1572,6 @@ h1 span,
     .concept .formula {
         padding: 0;
     }
-    .native-copy.moving .formula {
-        --arrival: -0.68;
-        --departure: 0.68;
-    }
     .formula h2 {
         font-size: min(6.8vw, 11svh);
     }
@@ -1648,7 +1665,7 @@ html:has(#journey:not(.moving)) {
         background: linear-gradient(#0c010075, transparent 21%, transparent 48%, #1101008f);
     }
     .handheld.moving.diving .liquid {
-        background-image: var(--crema);
+        background-image: linear-gradient(#1c0701, transparent 24%), var(--crema);
     }
 }
 .handheld.tracking .questions article:last-child {
@@ -1706,9 +1723,263 @@ html:has(#journey:not(.moving)) {
 }
 @media (pointer: coarse) {
     .masthead::before {
-        background: linear-gradient(#0d0301 10%, #0d0301f2 60%, transparent);
+        background: linear-gradient(#0d0301 68%, transparent);
     }
     .masthead::after {
-        background: linear-gradient(#ffeddf 10%, #ffeddff2 60%, transparent);
+        background: linear-gradient(#ffeddf 68%, transparent);
+    }
+}
+
+/* Resting chapters. The copy holds still for --rest screens of scroll while
+   the picture keeps moving. The lengths live in js/pacing.js. */
+.moving :is(.chapter, .questions article, .lab-entry) {
+    min-height: calc(var(--scene) * (1 + var(--rest, 0)));
+    /* Whole pixels, so anchors and Page Down land on the exact edge. */
+    min-height: round(calc(var(--scene) * (1 + var(--rest, 0))), 1px);
+}
+.moving :is(.chapter, .questions article, .lab-entry).rests {
+    align-items: start;
+    padding-block: 0;
+}
+#journey.moving > .chapter.rests {
+    align-items: start;
+    padding-block: 0;
+}
+.moving .rests > :is(.introduction, .concept, .science-head, .finding, .wrap) {
+    position: sticky;
+    top: 0;
+    min-height: var(--scene);
+    padding-block: var(--bar) 5svh;
+}
+.moving .rests > :is(.introduction, .science-head, .finding, .wrap:not(.concept)) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.moving .rests > .concept {
+    align-content: center;
+}
+.moving .lab-entry.rests > .wrap {
+    justify-content: end;
+    padding-bottom: max(10svh, 80px, var(--scene) - 89svh);
+}
+.moving .rests .finding > *,
+.moving .rests.lab-entry h2 {
+    flex-shrink: 0;
+}
+@media (max-width: 820px), (max-aspect-ratio: 1/1) {
+    .moving .questions article.rests > .finding {
+        justify-content: end;
+        padding-bottom: max(12svh, 82px, var(--scene) - 89svh);
+    }
+}
+@media (max-width: 820px) {
+    .moving .hero.rests > .introduction {
+        justify-content: start;
+        padding-top: calc(var(--bar) + 3.6svh);
+    }
+    .moving .science-head.wrap {
+        justify-content: end;
+    }
+}
+/* The dissolve holds on phones too. The title waits underneath it. */
+.handheld.moving #science.rests > .science-head {
+    position: sticky;
+    justify-content: end;
+    padding-bottom: max(9svh, var(--scene) - 90svh);
+}
+/* Shade the words only. The block dissolves in the clear above them. */
+.handheld.tracking #science.rests > .science-head::before {
+    inset: 56svh -12vw 0;
+}
+@media (orientation: landscape) {
+    .handheld.moving #science.rests > .science-head {
+        justify-content: center;
+        padding-bottom: 4svh;
+    }
+}
+
+/* Two cups. The outer window slides and the inner picture stays put. */
+.second-cup {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    visibility: hidden;
+    border-left: 2px solid #ffe1ae;
+    box-shadow: inset 1.2em 0 2em -1.2em #000;
+}
+.second-cup canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+}
+.second-cup .exposure {
+    mask-image: none;
+}
+.second-cup .exposure:has(canvas[style*='visible']) {
+    mask-image:
+        linear-gradient(90deg, transparent, #000 25%, #000 87%, transparent),
+        linear-gradient(transparent, #000 17%, #000 84%, transparent);
+}
+.exposure .cooled {
+    opacity: 0;
+}
+.compare {
+    display: none;
+}
+.tracking .compare {
+    display: block;
+    margin-top: 1.7em;
+    max-width: 21em;
+    font-size: clamp(16px, 1.25vw, 40px);
+}
+.compare label {
+    display: block;
+    font-weight: 560;
+    letter-spacing: -0.02em;
+}
+.compare input {
+    display: block;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    accent-color: var(--ember);
+    cursor: ew-resize;
+}
+.questions .compare p {
+    margin: 0;
+    color: #e6cdbd;
+    font-size: 0.88em;
+}
+
+/* Covers a long jump between distant sections. */
+.curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    background: #100403;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The block comes home to a full cup, with one thing left to do. */
+.finale {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    display: grid;
+    align-items: center;
+    min-height: max(560px, 100svh);
+    background: #050202;
+}
+.finale .table {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+.finale .mug {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 74% 50%;
+}
+.finale .last-block {
+    position: absolute;
+    width: min(23vw, 40svh);
+    height: auto;
+    left: 70%;
+    top: 25%;
+    translate: -50% -50%;
+    rotate: -9deg;
+    filter: sepia(0.38) saturate(1.5) brightness(0.94);
+}
+.finale .table::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #050202e6 18%, transparent 56%);
+}
+.finale h2 {
+    font-size: min(8.4vw, 15svh);
+    font-weight: 740;
+    line-height: 0.93;
+    letter-spacing: -0.069em;
+    max-width: 6em;
+}
+.finale em {
+    display: block;
+    font:
+        italic 400 1.09em/0.86 'Instrument Serif',
+        Georgia,
+        serif;
+    letter-spacing: -0.047em;
+    color: var(--ember);
+}
+.finale .update-button {
+    background: var(--flare);
+    color: var(--ink);
+}
+@media (max-width: 820px) {
+    .finale {
+        align-items: end;
+        padding-bottom: 9svh;
+    }
+    .finale .mug {
+        height: 66%;
+        object-position: 76% 50%;
+    }
+    .finale .last-block {
+        width: 40vw;
+        left: 58%;
+        top: 17%;
+    }
+    .finale .table::after {
+        background: linear-gradient(transparent 34%, #050202 64%);
+    }
+    .finale h2 {
+        font-size: 15vw;
+    }
+    .finale .lead {
+        margin-inline: 0;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        #journey.moving ~ .finale {
+            view-timeline: --finale block;
+        }
+        #journey.moving ~ .finale :is(.mug, .last-block) {
+            animation: linear both;
+            animation-timeline: --finale;
+            animation-range: entry 0% contain 0%;
+        }
+        #journey.moving ~ .finale .mug {
+            animation-name: settle;
+        }
+        #journey.moving ~ .finale .last-block {
+            animation-name: homecoming;
+        }
+        @keyframes settle {
+            from {
+                transform: scale(1.22) translateY(-6%);
+            }
+        }
+        @keyframes homecoming {
+            from {
+                transform: translate(26vw, -78svh) rotate(150deg) scale(1.9);
+            }
+        }
+    }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .tracking .compare {
+        margin-top: 0.6em;
+    }
+    .questions .compare p {
+        display: none;
     }
 }
