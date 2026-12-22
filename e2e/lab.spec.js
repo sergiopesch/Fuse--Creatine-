@@ -49,6 +49,39 @@ test('the pilot downloads alongside the sound bus and mounts after it', async ({
     await expect(page.locator('#p-primary')).toBeEnabled();
 });
 
+test('the room requests its code and portraits without waiting for the crew', async ({ page }) => {
+    const requests = [];
+    page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
+    const portraits = () => requests.filter(file => file.includes('/lab/portraits/'));
+    let release;
+    const crew = new Promise(resolve => {
+        release = resolve;
+    });
+    await page.route('**/assets/lab/team.bin', async route => {
+        await crew;
+        await route.continue();
+    });
+    await page.route('**/js/generated/pilot-floor.js', async route => {
+        // The page itself names the shared runtime, ahead of the floor.
+        await expect
+            .poll(() => requests.some(file => /\/shared-[\w-]+\.js$/.test(file)))
+            .toBe(true);
+        await route.continue();
+    });
+    try {
+        await page.goto('/research-lab');
+        await expect.poll(() => portraits().length).toBe(6);
+    } finally {
+        release();
+    }
+    await expect(page.locator('#world-main')).toHaveAttribute('data-view', 'room', {
+        timeout: 30000,
+    });
+    // Three.js picks up the same responses instead of downloading them again.
+    expect(new Set(portraits()).size).toBe(6);
+    expect(portraits()).toHaveLength(6);
+});
+
 test('station view keeps the portrait poster at the exact crop breakpoint', async ({ page }) => {
     await page.setViewportSize({ width: 920, height: 1000 });
     await page.addInitScript(() =>

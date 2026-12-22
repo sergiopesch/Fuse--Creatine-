@@ -10,6 +10,8 @@ import { still as reduced } from './motion-choice.js';
 
 const $ = id => document.getElementById(id);
 const key = 'fuse.shift.1';
+/* global FLOOR_CODE -- the build lists the floor and its shared runtime */
+const floorCode = FLOOR_CODE;
 const names = Object.fromEntries(stations.map(s => [s.id, s]));
 const focus = el => el.focus({ preventScroll: true });
 const goal = `Let’s press 3 g of creatine. Can it break up in coffee within ${targets.seconds} s and leave at most ${targets.residue} mg in clumps at ${targets.window} s?`;
@@ -619,7 +621,11 @@ export function mount() {
         quality();
         render();
     }
-    let modelsWarmed = false;
+    let modelsWarmed = false,
+        portraitsWarmed = false;
+    const asset = { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' };
+    const hint = (href, options) =>
+        document.head.append(Object.assign(document.createElement('link'), { href, ...options }));
     async function enter() {
         mode = 'starting';
         quality();
@@ -635,16 +641,25 @@ export function mount() {
             // with the renderer download. Fetch mode matches models.js.
             if (!modelsWarmed && typeof DecompressionStream !== 'undefined') {
                 modelsWarmed = true;
-                for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin']) {
-                    const asset = document.createElement('link');
-                    asset.rel = 'preload';
-                    asset.as = 'fetch';
-                    asset.crossOrigin = 'anonymous';
-                    asset.href = file;
-                    document.head.append(asset);
-                }
+                // Each file names the next one it needs, which costs a round
+                // trip every time. Ask for the whole chain at once.
+                for (const file of floorCode) hint(file, { rel: 'modulepreload' });
+                for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin'])
+                    hint(file, asset);
             }
             const { mountFloor } = await import('/js/generated/pilot-floor.js');
+            // The model names its portraits only once it is unpacked. Request
+            // them now that the code has arrived, so they never delay it.
+            // Browsers without canParse (Safari 16) load them as images and
+            // would fetch each one twice.
+            if (!portraitsWarmed && URL.canParse) {
+                portraitsWarmed = true;
+                for (const id of ['mira', 'theo', 'ava', 'max', 'nina', 'jules'])
+                    hint('/assets/lab/portraits/' + id + '.webp', {
+                        ...asset,
+                        fetchPriority: 'low',
+                    });
+            }
             floor = await mountFloor(canvas, {
                 state: s,
                 following: () => following,
