@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-22 | Comb the hair at load and simulate the coat once
+
+Exported hair ribbons read as plastic shells, and sine-wave coat ripples read as noise. Grow about 8,000 instanced strands per head in the browser and drop the hair from the model, which takes the packed crew from 401,740 to 287,166 bytes. Bake one cloth simulation into a 14 KB map that all six coats share. A frame draws about 13% more triangles in the opening view. Check it on a low-end phone. The sleeve bands and coloured shoulder piping are gone. Collars, zips and pocket insignia still tell the team apart.
+
 ## 2026-12-21 | Give every homepage scene a rest
 
 Chapters used to dissolve into each other without a pause, so a quarter of the desktop scroll had no readable copy and the block dissolved in about 240 px. Each chapter now rests, the dissolve has a screen of its own on desktop and phone, and one file sets the timing. The page is longer in exchange. The research questions move in different ways instead of sharing a crossfade. The page closes on the block, a cup and the sign-up. Keep the closing cup and the two-cup slider as illustrations. The slider says that both sides are the same photo.
