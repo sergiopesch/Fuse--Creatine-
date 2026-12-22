@@ -22,12 +22,13 @@ function castRevision() {
     return {
         cast: digest([
             'assets/lab/team.glb',
+            'assets/lab/drape.webp',
             ...crew.map(id => 'assets/lab/portraits/' + id + '.webp'),
             'graphics/lab-portrait.js',
             'graphics/lab-articulation.js',
             'graphics/lab-garment.js',
             'graphics/lab-complexion.js',
-            'graphics/lab-hair.js',
+            'graphics/lab-strands.js',
             'graphics/lab-roots.js',
             'graphics/lab-groom.js',
             'graphics/lab-performance.js',

@@ -2,7 +2,7 @@ import { crewSteps } from './lab-portrait.js';
 import { breathe, paced } from './pace.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshopt-js';
-import { Texture } from 'three';
+import { ImageLoader, RepeatWrapping, Texture } from 'three';
 
 // Every buffer used to unpack in one long task. Give each its own.
 let queue = Promise.resolve();
@@ -42,6 +42,20 @@ function later(pictures) {
     };
 }
 
+// Folds of the lab coats, simulated by graphics/blender/drape.py.
+function foldMap(pictures) {
+    const drape = new Texture();
+    drape.wrapS = RepeatWrapping;
+    drape.anisotropy = 4;
+    pictures.push(
+        new ImageLoader().loadAsync('/assets/lab/drape.webp').then(image => {
+            drape.image = image;
+            drape.needsUpdate = true;
+        })
+    );
+    return drape;
+}
+
 // The packed files are opaque binary data, independent of CDN compression.
 // Keep Blender's exports usable on older browsers and during rolling deploys.
 async function load(path, pictures) {
@@ -65,11 +79,12 @@ export const loadBlock = () => load('/assets/models/fuse');
 // Resolves once the crew is shaped. Await `portraits` before drawing them.
 export async function shapeTeam() {
     const pictures = [];
+    const drape = foldMap(pictures);
     const cast = await load('/assets/lab/team', pictures);
     cast.portraits = Promise.all(pictures);
     cast.portraits.catch(() => {});
     await breathe();
-    await paced(crewSteps(cast.scene));
+    await paced(crewSteps(cast.scene, drape));
     return cast;
 }
 

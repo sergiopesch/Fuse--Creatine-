@@ -2,8 +2,8 @@
 
 The regularised displacement field is adapted from Anyone3D, scripts/fit.py
 (Copyright 2026 CharlieDreemur, MIT, see assets/vendor/anyone3d-LICENSE.txt).
-The stand, turned facings, section interpolation and sleeve tucks adapt Humanoit,
-src/clothing/jacket-collar.js, jacket-body.js and jacket-sleeves.js (MIT, copyright 2026
+The stand, turned facings and section interpolation adapt Humanoit,
+src/clothing/jacket-collar.js and jacket-body.js (MIT, copyright 2026
 Avetis Zakharyan and Humanoit contributors, see assets/vendor/humanoit-LICENSE.txt).
 The controls here describe the pattern cut, not measurements of real people.
 """
@@ -57,29 +57,6 @@ def embroidery():
            *arc(1.84,.29,270,360), [(1.96,1),(2.13,1)]]
     yield [[(3.26,.83),(3.26,1)], *arc(2.56,.71,90,270),
            *arc(2.98,.29,90,-90), [(2.28,0),(2.28,.17)]]
-
-
-def sleeve_tucks(height, lateral, front):
-    """Measure the folds along a hanging arm. Distances are in metres.
-
-    Adapt the oppositely pitched tucks from Humanoit's T-pose to our
-    lowered bind pose. Both folds gather on the inside of the elbow and
-    relax over the point of the ulna. Keep the socket at the wrist fixed.
-    """
-    def tuck(d, width):
-        t = d/width
-        return exp(-t*t) - .52*exp(-((t+1.23)/.63)**2)
-
-    e, l = 1.120-height, 1.428-height
-    inside = min(1, max(0, (front+.48)/1.38))
-    inside = inside*inside*(3-2*inside)
-    bend = (.008*tuck(e+.021-.014*lateral-.006*front,.013)
-          + .007*tuck(e-.014+.012*lateral-.004*front,.011)
-          + .005*tuck(e+.059-.032*lateral,.018))
-    drape = (.005*tuck(l-.126+.046*lateral+.02*front,.019)
-           + .004*tuck(l-.082+.031*lateral,.021)*front
-           + .0043*tuck(.916-height+.021*lateral+.006*front,.013)*inside)
-    return bend*(.23+.77*inside)+drape
 
 
 def collar_stand(width, height):
@@ -154,7 +131,3 @@ def fit_garment(name, width, vertices):
         # Lock the throat above the collar and leave all joint pivots intact.
         keep = min(1, max(0, (1.494-v.z)/.055))
         v.xyz = tuple(v[k] + keep*change[k] for k in range(3))
-
-# High and low sleeve pattern rows for the station tape.
-BANDS = {'mira':(18,17), 'ava':(17,16), 'nina':(19,18),
-         'theo':(18,16), 'max':(17,16), 'jules':(19,17)}

@@ -20,6 +20,7 @@ test('the pilot starts without fetching the archive or its controller', async ({
         ...archiveFiles,
         '/js/generated/pilot-floor.js',
         '/assets/lab/team.bin',
+        '/assets/lab/drape.webp',
         '/assets/models/fuse.bin',
     ]) {
         expect(requests).not.toContain(file);
@@ -80,6 +81,7 @@ test('the room requests its code and portraits without waiting for the crew', as
     // Three.js picks up the same responses instead of downloading them again.
     expect(new Set(portraits()).size).toBe(6);
     expect(portraits()).toHaveLength(6);
+    expect(requests.filter(file => file === '/assets/lab/drape.webp')).toHaveLength(1);
 });
 
 test('station view keeps the portrait poster at the exact crop breakpoint', async ({ page }) => {

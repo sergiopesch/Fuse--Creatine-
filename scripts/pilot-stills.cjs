@@ -50,7 +50,7 @@ async function checkCoat(frame, name) {
         .greyscale()
         .raw()
         .toBuffer();
-    if (sample.filter(value => value > 156).length < 0.24 * sample.length)
+    if (sample.filter(value => value > 124).length < 0.24 * sample.length)
         throw new Error('Missing lab coat in ' + name);
 }
 

@@ -10,6 +10,19 @@ const contours = {
     max: [0, 22, 43, 56, 62, 66, 67, 66, 64, 61, 59, 55, 48, 39, 28, 15, 1],
 };
 
+// The same distance from the forehead towards the crown, for combing hair.
+export function hairline(id) {
+    const line = contours[id];
+    return p => {
+        const x = Math.min(15.9999, Math.max(0, 0.1 * p.x + 8));
+        const i = Math.floor(x);
+        const height = line[i] + (line[i + 1] - line[i]) * (x - i);
+        const lateral = Math.min(1, Math.max(0, (Math.abs(p.x) - 37) / 38));
+        const temple = lateral * lateral * (3 - 2 * lateral) * (7 + 0.32 * (65 - p.z));
+        return p.y - 128 + temple - height;
+    };
+}
+
 export function fitRoots(shader, node) {
     const packed = /_(head|locks)$/.test(node.parent.name);
     const { x, y, z } = node.position;

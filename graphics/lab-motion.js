@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fitUniform } from './lab-garment.js';
-import { createHairMotion } from './lab-hair.js';
+import { createHairMotion } from './lab-strands.js';
 import { createGait } from './lab-gait.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createExpression, createContacts, pressing, reactionTo } from './lab-performance.js';

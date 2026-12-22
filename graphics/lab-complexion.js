@@ -446,7 +446,7 @@ const light = /* glsl */ `
         // The blue skylight crosses the pupil under the brighter
         // key. Its sill bends with the cornea, even in profile.
         float pane = bell((dot(up,ray)-.24)/.172);
-        wet += vec3(.81,1.14,1.48)*(sky+.86*pane);
+        wet += vec3(.36,.47,.58)*(sky+.86*pane);
         wet += vec3(.84,1.,1.24)*12.*bell(length(panel-vec2(.245,.05))/(.048+aa*.44))*facing;
         #if NUM_DIR_LIGHTS > 1
             // The cool return still catches the eye when the warm
@@ -494,6 +494,11 @@ const light = /* glsl */ `
     outgoingLight += skin*(1.-brow)*(1.-lashes)*diffuseColor.rgb*
         directionalLights[0].color*change*.31831;
     outgoingLight += fill+bounce*(.034+.13*wrap+.135*edge*edge);
+    // Shape an indirectly lit face with the tall windows, as on the coat.
+    vec3 daylight = normalize(mat3(viewMatrix)*vec3(-.45,.72,.34));
+    vec3 beside = normalize(cross(vec3(0.,1.,0.),viewDir));
+    float modelling = .5+.5*dot(broad,normalize(daylight-.42*beside));
+    outgoingLight *= mix(1.,mix(.55,1.08,modelling),1.-cornea);
     float softShade = skin*(1.-lashes)*(1.-brow)*(1.-seal)*(1.-smoothstep(.11,.54,sun));
     outgoingLight += softShade*tissue*vec3(.084,.054,.063)*(.46+.54*wrap);
     // Return a little of the cheek's indirect light into a deep eye
