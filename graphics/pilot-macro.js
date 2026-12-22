@@ -5,6 +5,7 @@ import { cell, scale, specimenHeight } from './pilot-scale.js';
 import { contact, release } from './pilot-run.js';
 import { loadTank } from './bench-physics.js';
 import { createFluid } from './bench-fluid.js';
+import { lamps, timer } from './pilot-timer.js';
 
 const { min, max, cos, sin, sqrt, PI } = Math;
 const tau = PI * 2;
@@ -565,6 +566,36 @@ function releaseRig(ctx, lens, elapsed) {
     ctx.restore();
 }
 
+// The same sixty lamps as the room, set in the plate under the glass. Draw
+// the far half behind the glass and the near half in front of it.
+function countdown(ctx, state, near) {
+    const { lit, tone } = timer(state);
+    const tint = { run: '#ff6a30', met: '#fff0cf', late: '#d3200c' }[tone];
+    const y = scale.depth * unit + 0.024;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < lamps; i++) {
+        const angle = ((i + 0.5) / lamps) * tau - PI / 2;
+        const c = cos(angle),
+            s = sin(angle);
+        if (s >= 0 !== near) continue;
+        const long = i % 10 ? 1.05 : 1.075;
+        ctx.beginPath();
+        ctx.moveTo(c * 0.625, y + s * 0.125);
+        ctx.lineTo(c * 0.625 * long, y + s * 0.125 * long);
+        const on = i < lit;
+        if (on) {
+            ctx.strokeStyle = tint + '38';
+            ctx.lineWidth = 0.036;
+            ctx.stroke();
+        }
+        ctx.strokeStyle = on ? tint : '#6b4231';
+        ctx.lineWidth = 0.011;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 function coffee(ctx, lens, p, state, t) {
     if (!lens.fluid) {
         lens.fluid = createFluid();
@@ -630,7 +661,9 @@ function coffee(ctx, lens, p, state, t) {
     ctx.translate(0, base);
     ctx.scale(zoom, zoom);
     releaseRig(ctx, lens, elapsed);
+    if (state.station === 'stir') countdown(ctx, state, false);
     glass(ctx, lens.glass, rise, fill);
+    if (state.station === 'stir') countdown(ctx, state, true);
     ctx.translate(0, rise);
     ctx.save();
     ctx.scale(0.454, 0.218);

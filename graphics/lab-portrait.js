@@ -4,6 +4,7 @@ import { shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
 import { fitLenses } from './lab-groom.js';
 import { bindHairBend, lightHair } from './lab-hair.js';
+import { finish } from './pace.js';
 
 // Malar projection, jaw taper, chin projection and left/right fullness
 // in millimetres. Shape the soft tissue around the original landmarks,
@@ -46,7 +47,7 @@ function shapeCheeks(node, id, scale, ox, oy) {
 // Project the half-edge onto the two tangent planes (cubic PN edge).
 // A single midpoint is shared by adjacent triangles and all seven poses.
 // Keep the mobile eyelids, mouth opening and their closing seams intact.
-function refineContour(node, scale, ox, oy, fine, cap = false) {
+function* refineContour(node, scale, ox, oy, fine, cap = false) {
     const { geometry } = node;
     const { position, normal } = geometry.attributes;
     const count = position.count;
@@ -86,6 +87,7 @@ function refineContour(node, scale, ox, oy, fine, cap = false) {
     const index = geometry.index,
         faces = [];
     for (let k = 0; k < index.count; k += 3) {
+        if (k % 1536 === 0) yield;
         const i = index.getX(k),
             j = index.getX(k + 1),
             l = index.getX(k + 2);
@@ -117,10 +119,16 @@ function refineContour(node, scale, ox, oy, fine, cap = false) {
         result.name = attr.name;
         return result;
     }
-    for (const [name, attr] of Object.entries(geometry.attributes))
+    for (const [name, attr] of Object.entries(geometry.attributes)) {
         geometry.setAttribute(name, extend(attr));
-    for (const [name, attrs] of Object.entries(geometry.morphAttributes))
-        geometry.morphAttributes[name] = attrs.map(extend);
+        yield;
+    }
+    for (const attrs of Object.values(geometry.morphAttributes)) {
+        for (let i = 0; i < attrs.length; i++) {
+            attrs[i] = extend(attrs[i]);
+            yield;
+        }
+    }
     geometry.setIndex(faces);
 }
 
@@ -175,12 +183,13 @@ function fitLids(geometry, packed) {
 // Adapted from directed-games/charbaby, web/charbaby-materials-webgpu.js
 // (MIT, assets/vendor/charbaby-LICENSE.txt). Collapse iris, corneal film,
 // lid shadow and tearline into the moving eye patch on each portrait.
-function fitEyes(node) {
+function* fitEyes(node) {
     const geometry = node.geometry;
     const position = geometry.attributes.position;
     const gaze = geometry.morphAttributes.position[2];
     const packed = node.parent.name.endsWith('_head');
     const lids = fitLids(geometry, packed);
+    yield;
     const scale = packed ? node.scale.x : 1;
     const ox = packed ? node.position.x : 0;
     const oy = packed ? node.position.y : 0;
@@ -210,8 +219,8 @@ function fitEyes(node) {
     geometry.setAttribute('socket', new Float32BufferAttribute(socket, 4));
     geometry.setAttribute('eyeSide', new Float32BufferAttribute(side, 1));
     shapeCheeks(node, id, scale, ox, oy);
-    refineContour(node, scale, ox, oy, false);
-    refineContour(node, scale, ox, oy, true);
+    yield* refineContour(node, scale, ox, oy, false);
+    yield* refineContour(node, scale, ox, oy, true);
     // One brow and lip corner pull slightly more strongly. Apply this
     // before grooming so attached eyebrow hairs and whiskers follow.
     const bias = profile[id][3];
@@ -224,14 +233,14 @@ function fitEyes(node) {
             delta.setXYZ(i, delta.getX(i) * pull, delta.getY(i) * pull, delta.getZ(i) * pull);
         }
     }
-    fitTension(geometry);
+    yield* fitTension(geometry);
     node.material.lidLead = 0.185 * bias;
 }
 
 // Measure relative extension of the edges around each vertex for
 // jaw, brow and smile. Average by rest length to ignore short edges at
 // seams. Reuse these three coefficients for every frame of speech.
-function fitTension(geometry) {
+function* fitTension(geometry) {
     const rest = geometry.attributes.position;
     const poses = [0, 1, 4].map(i => geometry.morphAttributes.position[i]);
     const strain = new Float32Array(3 * rest.count);
@@ -241,6 +250,7 @@ function fitTension(geometry) {
         point = new Vector3();
     const index = geometry.index;
     for (let i = 0; i < index.count; i++) {
+        if (i % 1536 === 0) yield;
         const a = index.getX(i),
             b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
         edge.fromBufferAttribute(rest, a).sub(point.fromBufferAttribute(rest, b));
@@ -393,7 +403,11 @@ function lightVisor(node, eyes) {
     };
 }
 
-export function lightCrew(root) {
+export const lightCrew = root => finish(crewSteps(root));
+
+// Preparing six portraits takes over a second on a phone. Pause between
+// strands, triangles and faces so the page stays usable meanwhile.
+export function* crewSteps(root) {
     const tile = skinTile();
     const styles = [];
     // Sampled from the neck vertices in the neutral garment. Carry the
@@ -406,7 +420,7 @@ export function lightCrew(root) {
         max: [61, 28, 15],
         jules: [58, 28, 15],
     };
-    root.traverse(node => {
+    function* prepare(node) {
         const { material, geometry } = node;
         if (!material?.isMeshStandardMaterial) return;
         if (material.name === 'Ceramic shell') return clearCoat(material);
@@ -535,14 +549,17 @@ export function lightCrew(root) {
                 const frame = node.parent.name.endsWith('_hair') ? node.parent : node;
                 const id = frame.name.split('_')[0];
                 if (id === 'max' || id === 'nina')
-                    styles.push(() => frame.add(fitLenses(node, id)));
+                    styles.push(function* () {
+                        frame.add(fitLenses(node, id));
+                        yield;
+                    });
             }
             const style = lightHair(node);
             if (style)
-                styles.push(() => {
-                    style();
+                styles.push(function* () {
+                    yield* style();
                     const packed = node.parent.name.endsWith('_locks');
-                    refineContour(
+                    yield* refineContour(
                         node,
                         packed ? node.scale.x : 1,
                         0,
@@ -566,8 +583,12 @@ export function lightCrew(root) {
             front = Math.max(front, depth);
             back = Math.min(back, depth);
         }
-        fitEyes(node);
-        styles.push(fitArticulation(node, material.name.split(' ')[0]));
+        yield* fitEyes(node);
+        const attach = fitArticulation(node, material.name.split(' ')[0]);
+        styles.push(function* () {
+            attach();
+            yield;
+        });
         material.dermis = tile;
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
@@ -583,7 +604,18 @@ export function lightCrew(root) {
             fitRoots(shader, node);
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);
         };
-    });
+    }
+    function* visit(node) {
+        yield* prepare(node);
+        yield;
+        // Parts added to a parent on the way are already finished.
+        const { children } = node;
+        for (let i = 0, end = children.length; i < end; i++) yield* visit(children[i]);
+    }
+    yield* visit(root);
     // Quantization can reorder a face and its locks. Wait for both fits.
-    for (const style of styles) style();
+    for (const style of styles) {
+        yield* style();
+        yield;
+    }
 }

@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-21 | Give every homepage scene a rest
+
+Chapters used to dissolve into each other without a pause, so a quarter of the desktop scroll had no readable copy and the block dissolved in about 240 px. Each chapter now rests, the dissolve has a screen of its own on desktop and phone, and one file sets the timing. The page is longer in exchange. The research questions move in different ways instead of sharing a crossfade. The page closes on the block, a cup and the sign-up. Keep the closing cup and the two-cup slider as illustrations. The slider says that both sides are the same photo.
+
 ## 2026-12-19 | Fit the mouth after decoding and align the recorded speech offline
 
 Keep the existing mesh pair and recordings. Fit six extra poses from the decoded vertices so both exports share the same lip contacts. Give each speaker a single extra draw for the upper and lower teeth, tongue and rolled eyelid margins. This uses more geometry and morph memory at load time. The source mesh must preserve the three dental landmarks. Check both decoders and the 16-bit fibre limit on every cast rebuild.

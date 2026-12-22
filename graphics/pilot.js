@@ -6,10 +6,12 @@ import { createMarkers } from './pilot-markers.js';
 import { bookPages, findings, inspectBatches } from './pilot-book.js';
 import { actionTitle, movement, sensorReading } from './pilot-cycle.js';
 import { drawMacro } from './pilot-macro.js';
+import { still as reduced } from './motion-choice.js';
 
 const $ = id => document.getElementById(id);
 const key = 'fuse.shift.1';
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+/* global FLOOR_CODE -- the build lists the floor and its shared runtime */
+const floorCode = FLOOR_CODE;
 const names = Object.fromEntries(stations.map(s => [s.id, s]));
 const focus = el => el.focus({ preventScroll: true });
 const goal = `Let’s press 3 g of creatine. Can it break up in coffee within ${targets.seconds} s and leave at most ${targets.residue} mg in clumps at ${targets.window} s?`;
@@ -103,7 +105,7 @@ export function mount() {
                       : 'W A S D to move   ·   Drag to look   ·   Select a researcher'
                 : mode === 'flat'
                   ? 'Station view · Choose a workspace'
-                  : 'Choose a workstation'
+                  : 'Scroll through the stations, or choose one'
         );
     }
     function focusView() {
@@ -196,7 +198,7 @@ export function mount() {
                     : next.name;
         const brief = previous
             ? 'Change one setting and compare the two batches.'
-            : 'Can a 3 g creatine capsule break up in hot coffee that fast?';
+            : 'Can a 3 g creatine block break up in hot coffee that fast?';
         text(description, reportOpen ? findings(s) : start ? brief : benchNote(s, stop || next));
         cam.hidden = !stop;
         $('p-setting').hidden = !c;
@@ -387,6 +389,52 @@ export function mount() {
     };
     slider.onchange = save;
     for (const button of [...nav, ...marks]) button.onclick = () => go(button.dataset.stop);
+    // One turn of the wheel or one swipe moves one station along the batch.
+    // A trackpad keeps sending small deltas after the gesture, so wait for a
+    // pause before the next step.
+    const route = [null, ...stations.map(st => st.id)];
+    function step(direction) {
+        const next = route.indexOf(s.station ?? null) + direction;
+        if (free || zoomed || log.open || mode === 'starting' || !(next in route)) return;
+        go(route[next]);
+    }
+    let rolled = 0,
+        rolledAt = -Infinity,
+        steppedAt = -Infinity;
+    stage.addEventListener(
+        'wheel',
+        e => {
+            if (e.ctrlKey || e.metaKey || free || zoomed) return;
+            e.preventDefault();
+            const now = e.timeStamp;
+            const paused = now - rolledAt > 140;
+            rolledAt = now;
+            if (paused || Math.sign(e.deltaY) !== Math.sign(rolled)) rolled = 0;
+            const settling = now - steppedAt < (paused ? 260 : 900);
+            if (settling || !e.deltaY) return;
+            rolled += e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * 40;
+            if (Math.abs(rolled) < 48) return;
+            steppedAt = now;
+            step(Math.sign(rolled));
+            rolled = 0;
+        },
+        { passive: false }
+    );
+    // In the live room a drag looks around. Swipe the panel and the station
+    // bar there, or anywhere on the still.
+    let swipe;
+    stage.addEventListener('pointerdown', e => {
+        const held = e.target.closest('input,#p-stick,dialog');
+        const looking = mode === 'room' && e.target.id === 'labScene';
+        swipe = e.pointerType !== 'touch' || held || looking ? null : [e.clientX, e.clientY];
+    });
+    stage.addEventListener('pointerup', e => {
+        if (!swipe) return;
+        const dx = e.clientX - swipe[0];
+        const dy = e.clientY - swipe[1];
+        swipe = null;
+        if (Math.abs(dx) > 44 && Math.abs(dx) > 1.6 * Math.abs(dy)) step(-Math.sign(dx));
+    });
     track.onclick = () => {
         if (following) followMode(false);
         else go(current()?.id || 'assay', false, canFollow());
@@ -573,7 +621,11 @@ export function mount() {
         quality();
         render();
     }
-    let modelsWarmed = false;
+    let modelsWarmed = false,
+        portraitsWarmed = false;
+    const asset = { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' };
+    const hint = (href, options) =>
+        document.head.append(Object.assign(document.createElement('link'), { href, ...options }));
     async function enter() {
         mode = 'starting';
         quality();
@@ -589,16 +641,25 @@ export function mount() {
             // with the renderer download. Fetch mode matches models.js.
             if (!modelsWarmed && typeof DecompressionStream !== 'undefined') {
                 modelsWarmed = true;
-                for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin']) {
-                    const asset = document.createElement('link');
-                    asset.rel = 'preload';
-                    asset.as = 'fetch';
-                    asset.crossOrigin = 'anonymous';
-                    asset.href = file;
-                    document.head.append(asset);
-                }
+                // Each file names the next one it needs, which costs a round
+                // trip every time. Ask for the whole chain at once.
+                for (const file of floorCode) hint(file, { rel: 'modulepreload' });
+                for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin'])
+                    hint(file, asset);
             }
             const { mountFloor } = await import('/js/generated/pilot-floor.js');
+            // The model names its portraits only once it is unpacked. Request
+            // them now that the code has arrived, so they never delay it.
+            // Browsers without canParse (Safari 16) load them as images and
+            // would fetch each one twice.
+            if (!portraitsWarmed && URL.canParse) {
+                portraitsWarmed = true;
+                for (const id of ['mira', 'theo', 'ava', 'max', 'nina', 'jules'])
+                    hint('/assets/lab/portraits/' + id + '.webp', {
+                        ...asset,
+                        fetchPriority: 'low',
+                    });
+            }
             floor = await mountFloor(canvas, {
                 state: s,
                 following: () => following,

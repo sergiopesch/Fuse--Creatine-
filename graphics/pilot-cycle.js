@@ -86,7 +86,7 @@ export function actionTitle(state, cycle) {
         case 'blend':
             return cycle.spin ? 'Blending · sped up' : 'Moving the powder';
         case 'press':
-            return cycle.die < 1 ? 'Filling the die' : 'Pressing the capsule';
+            return cycle.die < 1 ? 'Filling the die' : 'Pressing the block';
         case 'heat':
             return 'Preparing the coffee';
         case 'stir':

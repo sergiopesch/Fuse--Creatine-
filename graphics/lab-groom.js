@@ -2,12 +2,11 @@
 // unscaled head frame. Build roots from the actual decoded surface, so the
 // light and fallback models share the same fit without shipping a hair mesh.
 import {
+    BufferAttribute,
     BufferGeometry,
     InstancedBufferGeometry,
     DoubleSide,
     Float32BufferAttribute,
-    Int16BufferAttribute,
-    Uint8BufferAttribute,
     Mesh,
     ShaderMaterial,
     UniformsLib,
@@ -144,7 +143,7 @@ function fibreMaterial(pose, swing, lead) {
     return material;
 }
 
-export function groom(face, locks, guides, swing) {
+export function* groom(face, locks, guides, swing) {
     const id = face.material.name.split(' ')[0];
     const [base, tip, curl] = hair[id];
     let seed = base;
@@ -157,21 +156,32 @@ export function groom(face, locks, guides, swing) {
             .clone()
             .lerp(highlight, random() ** 2)
             .multiplyScalar(0.44 + random() * 0.8);
-    const points = [],
-        axis = [],
-        dye = [],
-        kind = [],
-        family = [],
-        deltaA = [],
-        deltaB = [],
-        deltaC = [],
+    // A head uses nearly the whole 16-bit vertex range. Write straight into
+    // the final types instead of growing and converting a dozen lists.
+    const room = 65536;
+    const points = new Float32Array(room * 3),
+        axis = new Float32Array(room * 4),
+        dye = new Float32Array(room * 3),
+        kind = new Uint8Array(room),
+        family = new Uint8Array(room * 2),
+        deltaA = new Int16Array(room * 3),
+        deltaB = new Int16Array(room * 3),
+        deltaC = new Int16Array(room * 3),
         index = [];
+    let used = 0;
+    // Hair motion is measured in fractions of a metre. Normalized
+    // signed shorts preserve 31 micron precision across both exports.
+    function offset(array, i, x, y, z) {
+        array[i] = Math.round(x * 32767);
+        array[i + 1] = Math.round(y * 32767);
+        array[i + 2] = Math.round(z * 32767);
+    }
     const zero = new Vector3();
     function fibre(path, radius, pigment, type = 0, a = zero, b = zero, c = zero) {
         const tangent = new Vector3();
-        const seed = (points.length * 0.381966) % 1;
+        const seed = (used * 3 * 0.381966) % 1;
         for (let k = 0; k < path.length; k++) {
-            const i = points.length / 3;
+            const i = used;
             const p = path[k];
             const t = k / (path.length - 1);
             tangent
@@ -180,23 +190,39 @@ export function groom(face, locks, guides, swing) {
             const r =
                 0.001 * radius * (1 - 0.94 * t * t) * (type === 5 ? smoothstep(t, 0, 0.58) : 1);
             const colour = 0.63 + 0.52 * t;
+            const bend = type === 4 ? smoothstep(144 - p.y, 0, 180) * 0.001 : 0;
             for (const sign of [-1, 1]) {
-                points.push(p.x * 0.001, p.y * 0.001, p.z * 0.001);
-                axis.push(tangent.x, tangent.y, tangent.z, sign * r);
-                dye.push(pigment.r * colour, pigment.g * colour, pigment.b * colour);
-                kind.push(type);
-                deltaC.push(c.x * 0.001, c.y * 0.001, c.z * 0.001);
-                family.push(Math.round(255 * t), Math.round(255 * seed));
-                const bend = type === 4 ? MathUtils.smoothstep(144 - p.y, 0, 180) * 0.001 : 0;
+                const at = used++;
+                const at3 = at * 3;
+                points[at3] = p.x * 0.001;
+                points[at3 + 1] = p.y * 0.001;
+                points[at3 + 2] = p.z * 0.001;
+                axis[at * 4] = tangent.x;
+                axis[at * 4 + 1] = tangent.y;
+                axis[at * 4 + 2] = tangent.z;
+                axis[at * 4 + 3] = sign * r;
+                dye[at3] = pigment.r * colour;
+                dye[at3 + 1] = pigment.g * colour;
+                dye[at3 + 2] = pigment.b * colour;
+                kind[at] = type;
+                family[at * 2] = Math.round(255 * t);
+                family[at * 2 + 1] = Math.round(255 * seed);
+                offset(deltaC, at3, c.x * 0.001, c.y * 0.001, c.z * 0.001);
                 if (type === 6) {
                     const leverage = 0.001 * smoothstep(187 - p.y, 0, 122);
-                    deltaA.push(p.x * leverage, (p.y - 187) * leverage, (p.z + 14) * leverage);
-                    deltaB.push(Number(id === 'ava'), 0, 0);
+                    offset(
+                        deltaA,
+                        at3,
+                        p.x * leverage,
+                        (p.y - 187) * leverage,
+                        (p.z + 14) * leverage
+                    );
+                    offset(deltaB, at3, Number(id === 'ava'), 0, 0);
                     continue;
                 }
-                if (type === 4) deltaA.push(p.x * bend, p.y * bend, (p.z + 14) * bend);
-                else deltaA.push(a.x * 0.001, a.y * 0.001, a.z * 0.001);
-                deltaB.push(b.x * 0.001, b.y * 0.001, b.z * 0.001);
+                if (type === 4) offset(deltaA, at3, p.x * bend, p.y * bend, (p.z + 14) * bend);
+                else offset(deltaA, at3, a.x * 0.001, a.y * 0.001, a.z * 0.001);
+                offset(deltaB, at3, b.x * 0.001, b.y * 0.001, b.z * 0.001);
             }
             if (k) index.push(i - 2, i - 1, i, i, i - 1, i + 1);
         }
@@ -206,6 +232,7 @@ export function groom(face, locks, guides, swing) {
     // Vary the lift and arc within each bundle. Only a few break away.
     const cap = frame(locks);
     for (const rails of guides) {
+        yield;
         const edges = rails.map(([i, j]) => [cap.point(i), cap.point(j), cap.normal(i)]);
         const bob = id === 'nina' && edges.some(([p]) => p.y < 88);
         const count = bob ? 21 : { jules: 5, ava: 7, mira: 12, max: 12, theo: 9, nina: 8 }[id];
@@ -254,6 +281,7 @@ export function groom(face, locks, guides, swing) {
         const a = line[i - 1],
             b = line[i];
         if (b.x - a.x < 0.02 || b.distanceTo(a) > 35) continue;
+        yield;
         const count = Math.ceil(a.distanceTo(b) * (id === 'jules' ? 2.62 : 3.68));
         for (let j = 0; j < count; j++) {
             const p = a.clone().lerp(b, (j + random()) / count);
@@ -301,6 +329,7 @@ export function groom(face, locks, guides, swing) {
     if (id === 'ava' || id === 'jules') {
         const puff = id === 'ava';
         for (let j = 0; j < (puff ? 139 : 65); j++) {
+            yield;
             const angle = random() * PI * 2;
             const phase = random() * PI * 2;
             const arc = 5 + 6 * random();
@@ -347,6 +376,7 @@ export function groom(face, locks, guides, swing) {
     }
     lashes.sort((a, b) => skull.point(a).x - skull.point(b).x);
     for (let j = 1; j < lashes.length; j++) {
+        yield;
         const a = lashes[j - 1],
             b = lashes[j];
         const start = skull.point(a),
@@ -384,6 +414,7 @@ export function groom(face, locks, guides, swing) {
     // own pair of vertices, including the lower lid lift during a blink.
     lower.sort((a, b) => skull.point(a).x - skull.point(b).x);
     for (let j = 1; j < lower.length; j++) {
+        yield;
         const a = lower[j - 1],
             b = lower[j];
         const start = skull.point(a),
@@ -423,6 +454,7 @@ export function groom(face, locks, guides, swing) {
     const arch = { mira: 22, ava: 24, nina: 18, max: 21, jules: 17, theo: 17 }[id];
     const seam = { jules: 79, theo: 77 }[id];
     for (let i = 0; i < triangles.count; i += 3) {
+        if (i % 384 === 0) yield;
         const ids = [0, 1, 2].map(k => triangles.getX(i + k));
         const [a, b, c] = ids.map(skull.point);
         if (Math.max(a.z, b.z, c.z) < 28 || Math.min(a.y, b.y, c.y) > 160) continue;
@@ -508,6 +540,7 @@ export function groom(face, locks, guides, swing) {
                 seeds.push(i);
         }
         for (let j = 0; j < 56 && seeds.length; j++) {
+            yield;
             const i = seeds[Math.floor(random() * seeds.length)];
             const start = skull.point(i);
             const normal = skull.normal(i);
@@ -532,6 +565,7 @@ export function groom(face, locks, guides, swing) {
         for (const side of [-1, 1]) {
             for (let j = 0; j < (coil ? 3 : 2); j++) {
                 for (let h = 0; h < (coil ? 9 : 12); h++) {
+                    yield;
                     const count = coil ? 33 : 22;
                     const length = (coil ? 94 : 119) + 12 * j + 11 * side + 11 * jitter();
                     const pitch = (coil ? 20 - 1.2 * j : 8.2 - j) + 0.71 * side + 0.66 * jitter();
@@ -562,8 +596,9 @@ export function groom(face, locks, guides, swing) {
         if (p.z < -22 && p.y < 98) edge.push(p);
     }
     edge.sort((a, b) => a.x - b.x);
-    const budget = Math.min(570, Math.floor((65200 - points.length / 3) / 10));
+    const budget = Math.min(570, Math.floor((65200 - used) / 10));
     for (let i = 0; i < budget && edge.length >= 2; i++) {
+        if (i % 16 === 0) yield;
         const u = ((i + random()) * (edge.length - 1)) / budget;
         const j = Math.floor(u);
         const p = edge[j].clone().lerp(edge[j + 1], u - j);
@@ -589,8 +624,8 @@ export function groom(face, locks, guides, swing) {
     }
     const geometry = new InstancedBufferGeometry();
     geometry.instanceCount = 1;
-    geometry.setAttribute('family', new Uint8BufferAttribute(family, 2, true));
     for (const [key, array, size] of [
+        ['family', family, 2],
         ['position', points, 3],
         ['axis', axis, 4],
         ['dye', dye, 3],
@@ -599,19 +634,12 @@ export function groom(face, locks, guides, swing) {
         ['deltaB', deltaB, 3],
         ['deltaC', deltaC, 3],
     ]) {
-        // Hair motion is measured in fractions of a metre. Normalized
-        // signed shorts preserve 31 micron precision across both exports.
-        const attr =
-            key === 'kind'
-                ? new Uint8BufferAttribute(array, size)
-                : key.startsWith('delta')
-                  ? new Int16BufferAttribute(
-                        array.map(x => Math.round(x * 32767)),
-                        size,
-                        true
-                    )
-                  : new Float32BufferAttribute(array, size);
-        geometry.setAttribute(key, attr);
+        const normalized = key === 'family' || key.startsWith('delta');
+        geometry.setAttribute(
+            key,
+            new BufferAttribute(array.slice(0, used * size), size, normalized)
+        );
+        yield;
     }
     geometry.setIndex(index);
     const material = fibreMaterial(face.morphTargetInfluences, swing, face.material.lidLead);

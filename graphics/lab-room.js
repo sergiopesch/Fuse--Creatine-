@@ -5,6 +5,7 @@ import { cell, scale } from './pilot-scale.js';
 import { createApparatus } from './lab-apparatus.js';
 import { buildAtmosphere } from './lab-atmosphere.js';
 import { buildArchitecture, blade, concrete } from './lab-architecture.js';
+import { finish } from './pace.js';
 
 // All dimensions are metres, with Y up. Static parts share geometry and a draw
 // call per shape/finish, even across separate workstations.
@@ -19,10 +20,19 @@ const white = 0xd8e0e1,
 const pi = Math.PI;
 
 function painted(width, height, draw) {
+    return finish(
+        paintedSteps(width, height, function* (...page) {
+            draw(...page);
+            yield;
+        })
+    );
+}
+
+function* paintedSteps(width, height, draw) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    draw(canvas.getContext('2d'), width, height);
+    yield* draw(canvas.getContext('2d'), width, height);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -84,8 +94,11 @@ function visibilityBatch(mesh, instances, thinRim) {
     };
 }
 
-export function buildRoom(scene, compact = false, crewSize = 7) {
+export const buildRoom = (...options) => finish(roomSteps(...options));
+
+export function* roomSteps(scene, compact = false, crewSize = 7) {
     const atmosphere = buildAtmosphere(scene);
+    yield;
     const groups = {};
     let section = 'room',
         seed = 31982;
@@ -125,7 +138,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         ctx.fillRect(0, 0, w, h);
     });
     const materials = {
-        cement: concrete(painted, random),
+        cement: yield* concrete(paintedSteps, random),
         matte: new THREE.MeshStandardMaterial({ roughness: 0.67, metalness: 0.11 }),
         steel: new THREE.MeshStandardMaterial({
             roughness: 0.219,
@@ -344,6 +357,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         light.scale.set(w, h, 1);
         groups[section].add(light);
     }
+    yield;
     buildArchitecture(scene, { stage, at, part, box, tube, ring, random, glow });
     const scanners = [];
     function monitor(x, y, z, w = 0.72) {
@@ -616,6 +630,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         tube(x, y + 0.097, z + 0.072, 0.12, 0.064, nickel);
     }
 
+    yield;
     const vialMarkings = painted(256, 128, ctx => {
         ctx.fillStyle = '#eee3d1';
         ctx.fillRect(0, 0, 256, 128);
@@ -691,6 +706,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
         box(x + 0.234, y + 0.847, z + 0.327, 0.189, 0.014, 0.024, red, 'lit');
     }
 
+    yield;
     // Espresso bar with warm-lit storage, dark stone grinders and chrome rail.
     at(0, -5.221);
     bench(12.772);
@@ -724,6 +740,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     }
     at();
 
+    yield;
     // The foreground bench frames the experiment without blocking the aisle.
     at(-2.46, 2.943, 0.087);
     bench(2.047, 0.912);
@@ -832,6 +849,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
 
     // Reflections in the glass include the bright mullions, a fine seam and
     // a scattering of tiny airborne flecks. Alpha preserves the actual cube.
+    yield;
     const crystal = painted(1024, 512, (ctx, w, h) => {
         ctx.fillStyle = '#fff3df0f';
         ctx.fillRect(0, 0, w, h);
@@ -879,6 +897,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     );
     glass.position.y = 1.404;
     scene.add(glass);
+    yield;
     const sampleMap = painted(256, 256, (ctx, w, h) => {
         ctx.fillStyle = '#dfd2bb';
         ctx.fillRect(0, 0, w, h);
@@ -921,6 +940,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     sample.position.y = cell.seat + scale.thickness / 2;
     sample.rotation.y = cell.angle;
     scene.add(sample);
+    yield;
     const indicator = createApparatus(scene, sample, screen, { bar, scanners, random, sampleMap });
     indicator.bindSample(prototype);
 
@@ -965,6 +985,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     stamp(0, 1.039, 0, 0.761, 0.576);
     soft(0, 1.063, 0, 0.47, 0.046, 0.307, 0x261e18, 'matte');
     box(0.003, 1.064, 0.005, 0.451, 0.026, 0.302, 0xb79d7e);
+    yield;
     const bookTitle = painted(256, 92, (ctx, w, h) => {
         ctx.fillStyle = '#1e1814';
         ctx.fillRect(0, 0, w, h);
@@ -986,6 +1007,7 @@ export function buildRoom(scene, compact = false, crewSize = 7) {
     );
     const projection = new THREE.Matrix4();
     for (const { geometry, material, instances, group } of batches.values()) {
+        yield;
         const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
         instances.forEach(([matrix, colour], i) => {
             mesh.setMatrixAt(i, matrix);

@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'meshopt-js';
+import { breathe } from './pace.js';
 
 function check(ok) {
     if (!ok) throw new Error('Unsupported FUSE block');
@@ -6,7 +7,7 @@ function check(ok) {
 
 // Only the Blender tablet and its gltfpack -vpf equivalent. Both are GLB 2
 // with one embedded BIN chunk and two translation-only root nodes.
-function unpack(file) {
+async function unpack(file) {
     const header = new DataView(file);
     const word = offset => header.getUint32(offset, true);
     check(word(0) === 0x46546c67 && word(4) === 2 && word(8) === file.byteLength);
@@ -91,9 +92,13 @@ function unpack(file) {
         for (const part of doc.meshes[node.mesh].primitives) {
             const name = doc.materials[part.material].name;
             check(materials.delete(name) && (part.mode ?? 4) === 4 && !part.targets);
+            // The page may already be scrolling. Unpack one buffer per task.
             const positions = read(part.attributes.POSITION, 'position');
+            await breathe();
             const normals = read(part.attributes.NORMAL, 'normal');
+            await breathe();
             const indices = read(part.indices, 'indices');
+            await breathe();
             check(positions.length === normals.length && indices.length % 3 === 0);
             check(positions.every(Number.isFinite) && normals.every(Number.isFinite));
             check(indices.every(index => index * 3 < positions.length));
@@ -110,7 +115,7 @@ export async function loadStudioModel() {
             const response = await fetch('/assets/models/fuse.bin');
             check(response.ok);
             const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-            return unpack(await new Response(stream).arrayBuffer());
+            return await unpack(await new Response(stream).arrayBuffer());
         } catch {
             // A missing, damaged or incompatible packed model can use the original.
         }

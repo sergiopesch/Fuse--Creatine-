@@ -528,5 +528,7 @@ export function lightHair(node) {
         motion.set(material, new Float32Array(4));
     const head = node.parent.name.endsWith('_locks') ? node.parent.parent : node.parent;
     const face = head.getObjectsByProperty('isMesh', true).find(n => n.morphTargetInfluences);
-    return () => head.add(groom(face, node, guides, motion.get(material) ?? new Float32Array(4)));
+    return function* () {
+        head.add(yield* groom(face, node, guides, motion.get(material) ?? new Float32Array(4)));
+    };
 }

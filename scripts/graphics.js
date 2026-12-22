@@ -66,12 +66,22 @@ function buildGraphics() {
         outdir,
         write: false,
     };
-    const { outputFiles } = esbuild.buildSync({
+    const { outputFiles, metafile } = esbuild.buildSync({
         ...options,
         entryPoints: ['graphics/lab.js', 'graphics/pilot-floor.js'],
         splitting: true,
+        metafile: true,
         chunkNames: 'shared-[hash]',
     });
+    // Name every file behind the walkable room, so that the page can request
+    // them together. The shared runtime's name changes with its contents.
+    const floor = 'js/generated/pilot-floor.js';
+    const floorCode = [
+        floor,
+        ...metafile.outputs[floor].imports
+            .filter(({ kind }) => kind === 'import-statement')
+            .map(({ path: file }) => file),
+    ].map(file => '/' + file);
     // Keep the 2D bench in the standalone build too. Otherwise esbuild can
     // make it request the 3D bundle's interop helpers before the first draw.
     const standalone = esbuild.buildSync({
@@ -82,6 +92,7 @@ function buildGraphics() {
             'graphics/pilot.js',
             'graphics/pilot-replay.js',
         ],
+        define: { FLOOR_CODE: JSON.stringify(floorCode) },
         external: ['/js/generated/pilot-floor.js', '/js/generated/pilot-replay.js'],
     });
     outputFiles.push(...standalone.outputFiles);

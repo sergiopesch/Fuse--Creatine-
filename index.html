@@ -41,6 +41,13 @@
             type="font/woff2"
             crossorigin
         />
+        <link
+            rel="preload"
+            href="/assets/fonts/inter-latin-wght-normal.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
+        />
         <link rel="stylesheet" href="/css/fonts.css" />
         <link rel="stylesheet" href="/css/style.css?v=journey-2" />
         <link rel="stylesheet" href="/css/studio.css" />
@@ -49,6 +56,7 @@
         <script defer src="/js/consent-manager.js?v=20261212"></script>
         <script defer src="/js/analytics.js"></script>
         <script defer src="/js/main.js?v=journey-2"></script>
+        <script defer src="/js/pacing.js"></script>
         <script defer src="/js/micro.js"></script>
         <script defer src="/js/studio-loader.js"></script>
         <script defer src="/js/sound.js"></script>
@@ -145,16 +153,18 @@
                         ><i class="bean bean-c"></i><i class="bean bean-d"></i>
                     </div>
                     <div class="powder"></div>
+                    <div class="burst"></div>
                     <div class="liquid"></div>
                     <div class="optics"></div>
                     <div class="flight" id="flight">
                         <div class="cast-shadow"></div>
                         <img
                             class="stand-in"
-                            src="/assets/models/block-480.webp"
-                            width="480"
-                            height="480"
+                            src="/assets/models/block-opening.webp"
+                            width="640"
+                            height="640"
                             alt=""
+                            fetchpriority="high"
                         />
                     </div>
                 </div>
@@ -318,6 +328,25 @@
                                     Could you tell the cups apart? Blind tastings would compare
                                     flavour, aroma and texture with the same coffee served plain.
                                 </p>
+                                <div
+                                    class="compare"
+                                    data-cup="/assets/science/crema-soft.webp"
+                                    data-cooled="/assets/science/temperature-cool.webp"
+                                >
+                                    <label for="cupSeam">Slide between two cups</label>
+                                    <input
+                                        id="cupSeam"
+                                        type="range"
+                                        min="0"
+                                        max="100"
+                                        value="50"
+                                        aria-describedby="cupAnswer"
+                                    />
+                                    <p id="cupAnswer">
+                                        They look alike here because they are the same photo. Real
+                                        cups have to pass the test.
+                                    </p>
+                                </div>
                             </div>
                         </article>
                         <article>
@@ -482,7 +511,7 @@
                             </a>
                         </h2>
                         <p class="lead">
-                            Can a 3 g creatine capsule break up in coffee in six seconds? Follow the
+                            Can a 3 g creatine block break up in coffee in six seconds? Follow the
                             sample from the scales to the scanner.
                         </p>
                     </div>
@@ -581,6 +610,47 @@
                 </div>
             </section>
         </main>
+        <section id="updates" class="finale" aria-labelledby="updatesTitle">
+            <div class="table" aria-hidden="true">
+                <img
+                    class="mug"
+                    data-src="/assets/story/cup.avif"
+                    data-fallback="/assets/models/coffee-studio.webp"
+                    width="1536"
+                    height="1024"
+                    alt=""
+                />
+                <img
+                    class="last-block"
+                    data-src="/assets/story/block.webp"
+                    width="560"
+                    height="560"
+                    alt=""
+                />
+            </div>
+            <div class="wrap">
+                <h2 id="updatesTitle">Your cup is <em>next.</em></h2>
+                <p class="lead">
+                    There’s no release date yet. Leave your email and we’ll tell you what the
+                    research finds.
+                </p>
+                <button class="update-button" data-updates aria-haspopup="dialog">
+                    Get research updates
+                    <svg
+                        class="icon"
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M5 19 19 5M5 5h14v14" />
+                    </svg>
+                </button>
+            </div>
+        </section>
         <footer class="wrap">
             <div class="bar">
                 <a class="wordmark" href="#hero" aria-label="FUSE Creatine home"

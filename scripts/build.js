@@ -47,6 +47,7 @@ const publicCode = [
     'wheel.js',
     'espresso.js',
     'micro.js',
+    'pacing.js',
 ];
 for (const name of publicCode) {
     const loader = path.extname(name).slice(1);
