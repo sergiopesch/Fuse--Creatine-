@@ -614,7 +614,8 @@ test('the lab pullback follows the chapter and lands inside the visible phone sc
             document
                 .querySelector(selector)
                 .getAnimations()
-                .find(a => a.timeline instanceof ViewTimeline)
+                // The beaker also has its own approach in the chapter before.
+                .find(a => a.timeline?.subject?.matches('.lab-entry'))
         );
         return tracks.every(a => a && a.timeline === tracks[0].timeline);
     });
@@ -955,6 +956,69 @@ for (const native of [true, false]) {
         await context.close();
     });
 }
+
+test('photographs and fades travel without a style change or repaint per frame', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await scrollToChapter(page, '#science');
+    // An inline style on these full-screen layers redraws the photograph.
+    const changes = await page.evaluate(async () => {
+        const frame = () => new Promise(requestAnimationFrame);
+        const layers = '.liquid, .optics, .exposure, .cooled, .second-cup, .scroll-meter';
+        const top = scrollY;
+        const end = document.querySelector('#lab').getBoundingClientRect().top + scrollY;
+        const count = {};
+        // Prepare the lab shot, which sets each resting pose once.
+        scrollTo({ top: end, behavior: 'instant' });
+        await frame();
+        await frame();
+        const watch = new MutationObserver(records => {
+            for (const { target } of records)
+                count[target.className] = (count[target.className] || 0) + 1;
+        });
+        for (const node of document.querySelectorAll(layers))
+            watch.observe(node, { attributeFilter: ['style'] });
+        for (let y = top; y < end; y += innerHeight / 12) {
+            scrollTo({ top: y, behavior: 'instant' });
+            await frame();
+            await frame();
+        }
+        return count;
+    });
+    for (const [layer, amount] of Object.entries(changes))
+        expect(amount, layer).toBeLessThanOrEqual(6);
+});
+
+test('dragging the cup seam keeps both halves lined up after the pointer moves', async ({
+    page,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await scrollToChapter(page, '.questions article:nth-of-type(2)');
+    const offset = () =>
+        page.evaluate(() => {
+            const x = node => new DOMMatrix(getComputedStyle(node).transform).e;
+            const twin = document.querySelector('.second-cup .exposure');
+            const photo = document.querySelectorAll('.cinema .exposure:not(.second-cup *)')[1];
+            const shift = node => parseFloat(getComputedStyle(node).translate) || 0;
+            // The window's own position cancels out in the second picture.
+            return {
+                window: x(document.querySelector('.second-cup')),
+                net: x(document.querySelector('.second-cup')) + shift(twin) - shift(photo),
+            };
+        });
+    await page.locator('.compare input').fill('30');
+    await expect.poll(async () => Math.abs((await offset()).net)).toBeLessThan(1);
+    const { window: seam } = await offset();
+    await page.mouse.move(120, 140);
+    await page.waitForTimeout(500);
+    await page.mouse.move(300, 240);
+    await page.waitForTimeout(500);
+    expect(Math.abs((await offset()).net)).toBeLessThan(1);
+    expect((await offset()).window).toBeCloseTo(seam, 0);
+});
 
 test('reversing a turn without native timelines returns to the same framing on the next paint', async ({
     page,

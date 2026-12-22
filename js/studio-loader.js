@@ -26,6 +26,17 @@
         CSS.supports('view-timeline-inset: 0 calc(100% - 100svh)') &&
         CSS.supports('animation-range: entry 0% exit 100%');
     story.classList.toggle('native-copy', nativeCopy);
+    // The progress line follows the document without any script.
+    let nativeMeter = false;
+    if (window.ScrollTimeline) {
+        const timeline = new ScrollTimeline({ source: document.documentElement });
+        const line = meter.animate(
+            { transform: ['scaleX(0)', 'scaleX(1)'] },
+            { timeline, fill: 'both' }
+        );
+        nativeMeter = line.timeline === timeline;
+        if (!nativeMeter) line.cancel();
+    }
     // WebKit accepts the chapter's CSS inset but can reject the same calc()
     // in new ViewTimeline(). Share the timeline the browser already resolved
     // for the text, including any changes to the visible Safari toolbar.
@@ -211,6 +222,7 @@
         renderer?.resize(closeSize);
         research.measure(width, height, landscape.matches);
         syncCamera(previous);
+        syncLean();
         schedule();
     }
     // The opening shot follows one timeline, including during shader loads,
@@ -258,9 +270,11 @@
         return second < 0 ? clamp(ramp(pacing.melt, -second / geometry.melt)) : 0;
     }
     const ramp = ([start, end], t) => (t - start) / (end - start);
+    const mixed = ([start, end], t) => start + (end - start) * t;
     // One clock for the liquid, from the first rise to the last grain.
     const flowAt = (dive, melt) => 0.62 * dive + 0.38 * melt;
     const coffeeZoom = flow => 1.2 - 0.2 * smooth(0.03, 0.99, flow);
+    const leanAt = (dive, melt) => coffeeZoom(flowAt(dive, melt)) / coffeeZoom(flowAt(dive, 0));
     function riseAt(dive) {
         return smooth(...(touch ? pacing.coffee.riseTouch : pacing.coffee.rise), dive);
     }
@@ -315,6 +329,50 @@
     function stopCamera() {
         for (const animation of tracks) animation.cancel();
         tracks.length = 0;
+    }
+    // The camera leans in while the block dissolves. The browser scales the
+    // finished photograph. An inline style would repaint it on every frame.
+    const leans = new Map();
+    let leanSpan;
+    function stopLean() {
+        for (const track of leans.values()) track.cancel();
+        leans.clear();
+    }
+    function syncLean() {
+        const { height, melt } = geometry;
+        if (!tracks.length) return stopLean();
+        const length = height + melt;
+        const key = height + ':' + length;
+        if (key !== leanSpan) stopLean();
+        leanSpan = key;
+        const at = amount => (height + melt * mixed(pacing.melt, amount)) / (height + length);
+        const track = (range, value) => {
+            const frames = [{ offset: 0, ...value(0) }];
+            for (let i = 0; i <= range; i++)
+                frames.push({ offset: at(i / range), ...value(i / range) });
+            frames.push({ offset: 1, ...value(1) });
+            return frames;
+        };
+        const block = track(1, melt => ({ scale: 1 + 0.24 * melt }));
+        const layers = [
+            [flight.querySelector('.product-viewport'), block],
+            [fallback, track(1, melt => ({ scale: 1 + 0.24 * melt, opacity: 1 - melt }))],
+        ];
+        // Without live water, phones already breathe on this property.
+        if (!touch || espresso)
+            layers.push([liquid, track(24, melt => ({ scale: leanAt(1, melt) }))]);
+        try {
+            const timeline =
+                leans.values().next().value?.timeline ?? chapterTimeline(science, copy, height);
+            for (const [node, frames] of layers) {
+                if (!node || leans.has(node)) continue;
+                const animation = node.animate(frames, { timeline, fill: 'both' });
+                leans.set(node, animation);
+                if (animation.timeline !== timeline) return stopLean();
+            }
+        } catch {
+            stopLean();
+        }
     }
     function syncCamera(previous) {
         if (reduced || !nativeCopy || !window.ViewTimeline) {
@@ -442,6 +500,7 @@
     function showIllustration() {
         flight.classList.remove('lit');
         renderer = null;
+
         if (geometry) geometry.first = undefined;
         dispersed = false;
         schedule();
@@ -464,6 +523,7 @@
             .then(surface => {
                 if (!renderer) return surface?.dispose();
                 espresso = surface;
+                syncLean();
                 schedule();
             })
             .catch(() => water.remove());
@@ -669,7 +729,7 @@
             if (first < Math.max(height, innerHeight) - 1)
                 reveal('arriving', '/assets/story/powder.avif');
             if (second < height * 1.48) reveal('diving', '/assets/story/crema.avif');
-            meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
+            if (!nativeMeter) meter.style.transform = 'scaleX(' + clamp(top / geometry.range) + ')';
             // Reversing a few pixels should only reverse a few pixels of
             // the transition, even if a touch gesture stops halfway through.
             // The bar turns dark as the coffee or the answers' paper clears it.
@@ -765,7 +825,10 @@
         // every scroll sample. Give the block priority over a second GPU
         // pass when both canvases are visible and competing for a frame.
         const fast = Math.abs(velocity) > 0.32;
-        const waterInterval = touch ? (fast ? 48 : 32) : scene !== 'swirl' && fast ? 32 : 15;
+        // A phone that keeps up gets the water on every frame too.
+        const eased = touch && !pressure;
+        const waterInterval =
+            touch && pressure ? (fast ? 48 : 32) : !touch && scene !== 'swirl' && fast ? 32 : 15;
         const paintWater =
             !busy &&
             (scene !== lastScene || (delta ? now - lastSurface >= waterInterval : ambient));
@@ -851,9 +914,9 @@
                 pose(first, turn, sink, tablet);
             }
             // Hold the camera on the dissolve and lean in as it progresses.
-            liquid.style.scale = coffeeZoom(flow) / coffeeZoom(flowAt(dive, 0));
-            flight.style.setProperty('--lean', 1 + 0.24 * melt);
-            if (!flight.classList.contains('lit')) {
+            if (!leans.has(liquid)) liquid.style.scale = leanAt(dive, melt);
+            if (!leans.size) flight.style.setProperty('--lean', 1 + 0.24 * melt);
+            if (!flight.classList.contains('lit') && !leans.size) {
                 if (!tracks.length)
                     fallback.style.transform = 'rotate(' + (turn * 27 - 35 * sink) + 'deg)';
                 fallback.style.opacity = 1 - melt;
@@ -890,7 +953,7 @@
         const lean = activeGPU ? velocity : 0;
         if (
             renderer &&
-            renderer.paint(turn, sink, melt, aimX, aimY, lightTime, lean, moving, busy) &&
+            renderer.paint(turn, sink, melt, aimX, aimY, lightTime, lean, moving, busy, eased) &&
             !flight.classList.contains('lit')
         )
             flight.classList.add('lit');
@@ -1045,6 +1108,7 @@
     // to dark, move while covered, then open on the destination at rest.
     const curtain = document.createElement('div');
     curtain.className = 'curtain';
+    curtain.hidden = true;
     document.body.append(curtain);
     document.addEventListener('click', event => {
         const link = event.target.closest('a[href^="#"]');
@@ -1056,6 +1120,7 @@
         const distance = Math.abs(target.getBoundingClientRect().top);
         if (distance < geometry.height * 1.7) return;
         event.preventDefault();
+        curtain.hidden = false;
         const timing = { duration: 190, easing: 'ease-out', fill: 'forwards' };
         curtain.animate({ opacity: [0, 1] }, timing).finished.then(() => {
             const root = document.documentElement;
@@ -1068,7 +1133,10 @@
                     root.style.scrollBehavior = '';
                     const open = { ...timing, duration: 340, easing: 'ease-in-out' };
                     const reveal = curtain.animate({ opacity: [1, 0] }, open);
-                    reveal.finished.then(() => curtain.getAnimations().forEach(a => a.cancel()));
+                    reveal.finished.then(() => {
+                        curtain.getAnimations().forEach(a => a.cancel());
+                        curtain.hidden = true;
+                    });
                 })
             );
         });

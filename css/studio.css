@@ -34,6 +34,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
+    will-change: opacity;
 }
 .masthead::before {
     background: linear-gradient(180deg, #0a0201dc, #12040191 62%, transparent);
@@ -223,6 +224,7 @@ h1 span,
     z-index: 5;
     transform-origin: left;
     transform: scaleX(0);
+    will-change: transform;
     pointer-events: none;
 }
 #journey {
@@ -246,11 +248,20 @@ h1 span,
     overflow: clip;
 }
 /* Keep the moving photographs cached at their native layer size. */
-.moving :is(.cup, .powder, .burst, .liquid, .exposure, .second-cup, .room img, .flight) {
+.moving :is(.cup, .powder, .burst, .liquid, .exposure, .second-cup, .room img, .flight, .bean) {
     will-change: transform;
+}
+/* These fade over a photograph. On its layer they would repaint it. */
+.moving :is(.optics, .cooled) {
+    will-change: opacity;
 }
 .moving :is(.introduction, .formula, .science-head, .finding, .lab-entry .wrap) {
     will-change: transform, opacity;
+}
+/* The browser runs these two itself. A hint here makes Chromium redraw the
+   type at every fraction of a pixel. */
+.native-copy.moving :is(.introduction, .formula) {
+    will-change: auto;
 }
 #journey.moving .off-camera {
     visibility: hidden;
@@ -1846,6 +1857,8 @@ html:has(#journey:not(.moving)) {
     height: 44px;
     margin: 0;
     accent-color: var(--ember);
+    /* The thumb moves with the scroll. Do not repaint the words with it. */
+    will-change: transform;
     cursor: ew-resize;
 }
 .questions .compare p {

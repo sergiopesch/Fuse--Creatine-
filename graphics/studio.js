@@ -303,7 +303,7 @@ export async function createStudio(mount, onFailure, retry) {
         gl.uniform1f(pass.u.clock, time);
         gl.uniform1f(pass.u.travel, turn);
     }
-    function paint(turn, sink, dissolve, aimX, aimY, time, velocity, moving, busy) {
+    function paint(turn, sink, dissolve, aimX, aimY, time, velocity, moving, busy, eased) {
         if (lost) return false;
         if (dissolve === 1 && sink === 1) {
             if (lastDissolve !== 1 || lastSink !== 1) gl.clear(gl.COLOR_BUFFER_BIT);
@@ -313,12 +313,13 @@ export async function createStudio(mount, onFailure, retry) {
         // Slow wheel steps should keep the same pixel grid and mip levels
         // as the resting image. Latch a smaller viewport only once motion
         // is appreciable, or the compositor reports a missed deadline.
+        // Phones stay sharp until a frame is late, so nothing pops on release.
         if (!moving) {
             preview = 0;
             lastMotion = -Infinity;
         } else if (busy) {
             preview = Math.min(preview || edge, hardware ? 384 : 352);
-        } else if (!preview && lastTurn != null) {
+        } else if (!preview && lastTurn != null && !(eased && hardware)) {
             const delta = Math.max(
                 Math.abs(turn - lastTurn),
                 Math.abs(sink - lastSink),
