@@ -68,6 +68,13 @@
     const campaign = select('#campaign');
     const mist = select('#aroma');
     let espresso;
+    // Settled on photographs alone. Only then may CSS move them by itself.
+    function stillWater() {
+        story.classList.add('still-water');
+        if (!touch) return;
+        leans.get(liquid)?.cancel();
+        leans.delete(liquid);
+    }
     let slowGPU = false,
         misses = 0;
     let pressure = 0,
@@ -80,6 +87,7 @@
         () => {
             espresso = null;
             water.remove();
+            stillWater();
         },
         { once: true }
     );
@@ -359,7 +367,7 @@
             [fallback, track(1, melt => ({ scale: 1 + 0.24 * melt, opacity: 1 - melt }))],
         ];
         // Without live water, phones already breathe on this property.
-        if (!touch || espresso)
+        if (!touch || !story.classList.contains('still-water'))
             layers.push([liquid, track(24, melt => ({ scale: leanAt(1, melt) }))]);
         try {
             const timeline =
@@ -507,6 +515,7 @@
         espresso?.dispose();
         espresso = null;
         water.remove();
+        stillWater();
     }
     let waterRequested = false;
     function loadWater() {
@@ -522,11 +531,14 @@
             .then(() => window.createEspresso(water, renderer?.compact, touch))
             .then(surface => {
                 if (!renderer) return surface?.dispose();
+                if (!surface) return stillWater();
                 espresso = surface;
-                syncLean();
                 schedule();
             })
-            .catch(() => water.remove());
+            .catch(() => {
+                water.remove();
+                stillWater();
+            });
     }
     function enhance() {
         if (
@@ -552,6 +564,7 @@
             .then(view => {
                 renderer = view;
                 if (view.hardware) loadWater();
+                else stillWater();
                 measure();
             })
             .catch(showIllustration);
@@ -636,6 +649,7 @@
             setTimeout(() => {
                 surface.dispose();
                 water.remove();
+                stillWater();
             }, 250);
         });
     }
@@ -1002,6 +1016,7 @@
             clearTimeout(idle);
             idle = 0;
         } else {
+            if (navigator.connection?.saveData || !window.WebGL2RenderingContext) stillWater();
             // Give the priority campaign photo a head start. The lighter
             // renderer no longer needs to wait for window.load.
             requestAnimationFrame(enhance);

@@ -8,7 +8,7 @@
     const surface = `#version 300 es
         precision highp float;
         uniform vec4 crop;          // top left and visible fraction of the source
-        uniform vec3 motion;        // seconds, scroll position, signed momentum
+        uniform vec4 motion;        // seconds, scroll position, signed momentum, waking
         uniform vec2 screen, tablet;
         uniform int scene;
         uniform vec3 pixels;        // source width, horizontal and vertical point correction
@@ -61,7 +61,7 @@
                 float z=(c-.5)*.24+.06*sin(6.283*age);
                 gl_Position=project(p+vec2(kick*size*.025,-kick*.064*c),z);
                 gl_PointSize=clamp(pixels.x*(.0016+.016*size)*(.7+.44*b),1.4,50.);
-                light=vec3(smoothstep(.0,.18,age)*(1.-smoothstep(.62,1.,age)),c,b);
+                light=vec3(motion.w*smoothstep(.0,.18,age)*(1.-smoothstep(.62,1.,age)),c,b);
                 uv=p;
                 return;
             }
@@ -133,7 +133,8 @@
             // Pin the outside of the mesh to avoid exposing the image boundary.
             vec2 edge=min(grid,1.-grid)*crop.zw;
             float edgeEase=max(0.,1.-3.*min(edge.x,edge.y));
-            float weight=1.-edgeEase*edgeEase;
+            // At rest the mesh is the photograph itself. It wakes from there.
+            float weight=(1.-edgeEase*edgeEase)*motion.w;
             gl_Position=project(mix(uv,p,weight),z*weight);
             light=vec3(slope,crest,abs(kick))*weight;
         }`;
@@ -259,7 +260,9 @@
             width,
             height,
             resized = true,
-            disposed = false;
+            disposed = false,
+            awake = 0,
+            lastSeconds = 0;
         // Measure the stationary source boxes after layout. Moving the canvas
         // between them must never force layout or resize its drawing buffer.
         const observer = new ResizeObserver(entries => {
@@ -356,6 +359,8 @@
             if (disposed) return false;
             if (current !== scene) {
                 current = scene;
+                awake = 0;
+                lastSeconds = seconds;
                 hide();
                 resized = true;
             }
@@ -397,7 +402,11 @@
                 canvas.style.opacity = 1;
             }
             gl.bindTexture(gl.TEXTURE_2D, map);
-            gl.uniform3f(u.motion, seconds, position, velocity);
+            // Swell up from the still over about a second at the opening.
+            awake = Math.min(1, awake + (seconds - lastSeconds) / (scene === 'cup' ? 1.2 : 0.5));
+            lastSeconds = seconds;
+            const wake = awake * awake * (3 - 2 * awake);
+            gl.uniform4f(u.motion, seconds, position, velocity, wake);
             if (scene === 'liquid' && tablet) gl.uniform2fv(u.tablet, tablet);
             gl.uniform1i(u.spray, 0);
             gl.disable(gl.BLEND);

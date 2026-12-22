@@ -661,10 +661,11 @@ test('a small landscape phone fits the product and its disclosure links side by 
     await expect(page.locator('.formula')).toHaveCSS('opacity', '1');
     await expect(page.locator('.formula')).toBeInViewport({ ratio: 1 });
     const [image, copy] = await Promise.all([
-        page.locator('.stand-in').boundingBox(),
+        page.locator('.flight').boundingBox(),
         page.locator('.formula').boundingBox(),
     ]);
-    expect(image.x + image.width).toBeLessThan(copy.x);
+    // The picture has a clear margin around the block on every side.
+    expect(image.x + image.width * 0.95).toBeLessThan(copy.x);
 });
 
 test('a stepped mouse wheel travels through intermediate poses and reverses without a tail', async ({
@@ -1018,6 +1019,54 @@ test('dragging the cup seam keeps both halves lined up after the pointer moves',
     await page.waitForTimeout(500);
     expect(Math.abs((await offset()).net)).toBeLessThan(1);
     expect((await offset()).window).toBeCloseTo(seam, 0);
+});
+
+test('the opening never jumps, blinks or changes layout while the page loads', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+        // Report a real GPU, so the live block and the water both take over.
+        const { getParameter } = WebGL2RenderingContext.prototype;
+        WebGL2RenderingContext.prototype.getParameter = function (name) {
+            return name === 37446 ? 'GPU' : getParameter.call(this, name);
+        };
+        window.opening = { boxes: new Set(), hidden: 0 };
+        const box = selector => {
+            const { x, y, width, height } = document
+                .querySelector(selector)
+                .getBoundingClientRect();
+            return [x, y, width, height].map(v => Math.round(v)).join();
+        };
+        const sample = () => {
+            const canvas = document.querySelector('.flight canvas');
+            const still = document.querySelector('.stand-in');
+            if (
+                still &&
+                document.fonts.check('700 20px Inter') &&
+                document.readyState !== 'loading'
+            ) {
+                window.opening.boxes.add(['h1', '#campaign', '.stand-in'].map(box).join(' | '));
+                const live = canvas ? Number(getComputedStyle(canvas).opacity) : 0;
+                const { visibility, opacity } = getComputedStyle(still);
+                const shown = visibility === 'visible' ? Number(opacity) : 0;
+                // One of the two pictures of the block is always solid.
+                if (Math.max(live, shown) < 0.99) window.opening.hidden++;
+            }
+            requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    });
+    let navigations = 0;
+    page.on('framenavigated', () => navigations++);
+    await page.goto('/');
+    await expect(page.locator('.flight')).toHaveClass(/lit/, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    const { boxes, hidden } = await page.evaluate(() => ({
+        boxes: [...window.opening.boxes],
+        hidden: window.opening.hidden,
+    }));
+    expect(navigations).toBe(1);
+    expect(hidden).toBe(0);
+    expect(boxes).toHaveLength(1);
 });
 
 test('reversing a turn without native timelines returns to the same framing on the next paint', async ({
