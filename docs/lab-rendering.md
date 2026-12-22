@@ -176,6 +176,8 @@ Filter the environment once with [PMREM](https://github.com/mrdoob/three.js/blob
 
 ## Get the first useful frame on screen
 
+The room, the crew and the shaders are prepared while the station photograph is up. Write that work as generators and run it through [`paced`](../graphics/pace.js), which returns to the page about every 7 ms. [`warm`](../graphics/warm.js) builds the shaders and uploads the textures before the first frame, for the surface that frame draws to. With the CPU slowed four times, the longest task while the lab opens should stay near half a second. Before this it was nine seconds.
+
 1. Show a still matched to the opening pose and keep controls usable. For below-fold scenes, use an [intersection observer](https://github.com/mdn/content/blob/main/files/en-us/web/api/intersection_observer_api/index.md) with a positive margin to start loading before entry. Prioritise the visible shot over distant props.
 2. Overlap model loading and image decoding. Set the lighting and environment before calling [`renderer.compileAsync`](https://github.com/mrdoob/three.js/blob/r187/src/renderers/WebGLRenderer.js). [Parallel shader compilation](https://github.com/KhronosGroup/WebGL/blob/main/extensions/KHR_parallel_shader_compile/extension.xml) permits non-blocking status checks where supported. Texture uploads are separate. Use `renderer.initTexture` for first-shot maps if profiling shows a hitch.
 3. Render the current scroll position behind the still before revealing the canvas. Keep a still and controls available if WebGL fails. On [context restoration](https://github.com/mdn/content/blob/main/files/en-us/web/api/htmlcanvaselement/webglcontextrestored_event/index.md), rebuild invalid resources and redraw the same pose.

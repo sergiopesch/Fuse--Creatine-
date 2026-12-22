@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warm } from './warm.js';
 
 const { lerp, smoothstep, clamp, radToDeg } = THREE.MathUtils;
 const { cos, atan, sin, PI } = Math;
@@ -451,6 +452,10 @@ export function createLens(renderer) {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     return {
+        async prepare(scene, camera) {
+            await warm(renderer, scene, camera, buffer);
+            await warm(renderer, quad, ortho);
+        },
         render(scene, camera, distance, shot, walking) {
             const { width, height } = renderer.domElement;
             // Supersampling the half-float surface would allocate hundreds

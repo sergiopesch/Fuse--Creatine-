@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 // Broken aggregate, board marks and shutter ties. Displace light across the
 // concrete with the same relief as the albedo, at a fraction of a millimetre.
-export function concrete(painted, random) {
-    const map = painted(1024, 1024, (ctx, w, h) => {
+export function* concrete(painted, random) {
+    const map = yield* painted(1024, 1024, function* (ctx, w, h) {
         ctx.fillStyle = '#99928b';
         ctx.fillRect(0, 0, w, h);
         const slab = document.createElement('canvas');
@@ -13,6 +13,7 @@ export function concrete(painted, random) {
             const pixels = grain.createImageData(n, n);
             const a = pixels.data;
             for (let i = 0; i < a.length; i += 4) {
+                if (i % 262144 === 0) yield;
                 const value = 255 * random();
                 a[i] = a[i + 1] = a[i + 2] = value;
                 a[i + 3] = 255;
@@ -20,6 +21,7 @@ export function concrete(painted, random) {
             grain.putImageData(pixels, 0, 0);
             ctx.globalAlpha = n === 1024 ? 0.26 : 0.115;
             ctx.drawImage(slab, 0, 0, w, h);
+            yield;
         }
         ctx.globalAlpha = 1;
         for (let i = 0; i < 390; i++) {

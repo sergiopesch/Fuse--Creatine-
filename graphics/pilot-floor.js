@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { loadBlock, loadTeam } from './models.js';
 import { createBackdrop, useCompactLighting } from './lab-lighting.js';
 import { createLens } from './lab-director.js';
-import { buildRoom } from './lab-room.js';
+import { roomSteps } from './lab-room.js';
+import { breathe, paced } from './pace.js';
+import { warm } from './warm.js';
 import { batchTeam, createScientist, stationIds } from './lab-motion.js';
 import { createEquipment } from './pilot-equipment.js';
 import { createCrew } from './pilot-crew.js';
@@ -146,11 +148,16 @@ export async function mountFloor(canvas, options) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.044, 100);
     const actors = loadTeam();
+    // The room is built in steps. Report a failed download when it is awaited.
+    actors.catch(() => {});
     const block = loadBlock().catch(() => null);
-    const room = buildRoom(scene, software, stationIds.length);
+    // The buttons and the notebook work while the room is being built.
+    const room = await paced(roomSteps(scene, software, stationIds.length));
     const environment = scene.environment;
+    await breathe();
     const equipment = createEquipment(scene);
     const countdown = createCountdown(scene);
+    await breathe();
     const fill = new THREE.PointLight(0xffefe3, 1.69, 4.1, 2);
     scene.add(fill);
     let team;
@@ -159,10 +166,12 @@ export async function mountFloor(canvas, options) {
         if (gl.isContextLost()) throw new Error('WebGL context lost during startup');
         if (product) room.setBlock(product.scene);
         const models = stationIds.map(id => cast.scene.getObjectByName(id));
-        team = models.map((model, i) => {
+        team = [];
+        for (const [i, model] of models.entries()) {
             scene.add(model);
-            return createScientist(model, room, stationIds[i], i);
-        });
+            team.push(createScientist(model, room, stationIds[i], i));
+            await breathe();
+        }
         // SwiftShader turns each multi-draw into a sequence of software
         // draws plus a texture lookup per vertex for the joint transforms.
         if (!software && renderer.extensions.has('WEBGL_multi_draw')) batchTeam(scene, models);
@@ -183,6 +192,15 @@ export async function mountFloor(canvas, options) {
         side => canvas.dispatchEvent(new CustomEvent('labfootstep', { detail: side })),
         samplePosition
     );
+    // The photograph stays up until the room can move without a hitch.
+    if (!software) await (lens ? lens.prepare(scene, camera) : warm(renderer, scene, camera));
+    if (gl.isContextLost()) {
+        lens?.dispose();
+        disposeScene(scene);
+        environment?.dispose();
+        renderer.dispose();
+        throw new Error('WebGL context lost during startup');
+    }
     const pour = followPour(nav);
     const cue = { trial: {}, batch: {} };
     const ray = new THREE.Raycaster();

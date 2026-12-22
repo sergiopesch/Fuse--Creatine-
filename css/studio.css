@@ -1716,6 +1716,11 @@ html:has(#journey:not(.moving)) {
     .handheld.moving.still-water .liquid {
         animation: tide 6s ease-in-out infinite alternate;
     }
+    /* These rules outrank the pause for layers that have left the shot. */
+    .handheld.moving.still-water .off-camera #campaign,
+    .handheld.moving.still-water .liquid.off-camera {
+        animation-play-state: paused;
+    }
     @keyframes swell {
         from {
             transform: none;
