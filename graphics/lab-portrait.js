@@ -1,6 +1,5 @@
 import { fitArticulation } from './lab-articulation.js';
-import { fitRoots } from './lab-roots.js';
-import { shadePortrait, skinTile } from './lab-complexion.js';
+import { fitScalp, shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
 import { fitLenses, groom } from './lab-groom.js';
 import { combHair } from './lab-strands.js';
@@ -516,7 +515,7 @@ export function* crewSteps(root, drape) {
                     neckColour *= 1.-.57*nape;
                     // Transfer lighting gradually before the two surfaces
                     // intersect. Resolve in the same rest frame as the head.
-                    vec3 hinge = (pattern-vec3(0.,1.528,.02))/vec3(.87,.91,.92);
+                    vec3 hinge = (pattern-vec3(0.,1.528,.02))/vec3(.87,.87,.92);
                     float join = smoothstep(-.022,.022,hinge.y+.21*hinge.z);
                     float value = dot(neckColour,vec3(.24,.68,.08));
                     neckColour = mix(neckColour,vec3(value),.19);
@@ -587,7 +586,7 @@ export function* crewSteps(root, drape) {
             };
             shader.uniforms.facialRange = { value: [front, 1 / (front - back)] };
             shader.uniforms.lidLead = { value: material.lidLead };
-            fitRoots(shader, node);
+            fitScalp(shader, node);
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);
         };
     }

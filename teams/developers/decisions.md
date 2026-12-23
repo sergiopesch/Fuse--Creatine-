@@ -1,8 +1,12 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-22 | Let the portraits drive the whole likeness
+
+Invented hairstyles and coloured zips made the crew look like different people from their portraits. Measure hair coverage and direction from each portrait offline, ship the result as a small grid and paint the hair with the photograph. Match collars, glasses and jewellery to the same picture. Frame conversations with a longer lens. The sides and back of each head are still inferred from one front view. Matching those needs portraits from more angles or scanned heads.
+
 ## 2026-12-22 | Comb the hair at load and simulate the coat once
 
-Exported hair ribbons read as plastic shells, and sine-wave coat ripples read as noise. Grow about 8,000 instanced strands per head in the browser and drop the hair from the model, which takes the packed crew from 401,740 to 287,166 bytes. Bake one cloth simulation into a 14 KB map that all six coats share. A frame draws about 13% more triangles in the opening view. Check it on a low-end phone. The sleeve bands and coloured shoulder piping are gone. Collars, zips and pocket insignia still tell the team apart.
+Exported hair ribbons read as plastic shells, and sine-wave coat ripples read as noise. Grow about 7,000 instanced strands per head in the browser and drop the hair from the model, which takes the packed crew from 401,740 to 287,166 bytes. Bake one cloth simulation into a 14 KB map that all six coats share. A frame draws about 13% more triangles in the opening view. Check it on a low-end phone. The sleeve bands and coloured shoulder piping are gone. Collars, zips and pocket insignia still tell the team apart.
 
 ## 2026-12-21 | Give every homepage scene a rest
 

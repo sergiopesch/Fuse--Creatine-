@@ -4,7 +4,6 @@
 import {
     BufferAttribute,
     BufferGeometry,
-    Color,
     DoubleSide,
     InstancedBufferAttribute,
     InstancedBufferGeometry,
@@ -17,151 +16,179 @@ import {
     Vector3,
 } from 'three';
 import { angleDelta } from './lab-blocking.js';
-import { hairline } from './lab-roots.js';
+import { guides, SIZE } from './hair-guides.js';
 
 const { smoothstep, lerp, clamp } = MathUtils;
-const { sin, cos, abs, atan2, acos, floor, max, min, sqrt, exp, PI } = Math;
+const { sin, cos, abs, asin, atan2, acos, floor, max, min, sqrt, PI } = Math;
 const TAU = 2 * PI;
-const bell = x => exp(-x * x);
 
 // Centre and radii of the cranium. The rear radius describes the occiput.
 const centre = [0, 135, -6];
 const POINTS = 6;
 
-// Limit of hair growth away from the forehead. Angle in degrees from the
-// nose to the occiput, then height. It drops into the sideburn, clears the
-// ear and falls to the nape.
-const margin = [
-    [0, 176],
-    [52, 164],
-    [63, 146],
-    [72, 124],
-    [80, 122],
-    [88, 146],
-    [97, 143],
-    [106, 112],
-    [118, 78],
-    [140, 58],
-    [180, 50],
-];
-function growth(angle) {
-    const a = abs(angle) * (180 / PI);
-    for (let i = 1; i < margin.length; i++) {
-        const [x1, y1] = margin[i];
-        if (a > x1) continue;
-        const [x0, y0] = margin[i - 1];
-        return lerp(y0, y1, smoothstep(a, x0, x1));
-    }
-    return 50;
-}
-
-// tint: root, tip. count: strands per head. wave: radius and pitch of the
-// curl in mm, and how tightly strands gather into locks towards the tip.
+// length: longest strand in mm. crown: height of the hair above the top edge of
+// the portrait. body: thickness over the scalp. nape: lowest hair at the back.
+// rear: where the hair at the back runs to or from. swing: free ends.
 const styles = {
-    max: {
-        part: -13,
-        tint: [0x0d0b0b, 0x3b302c],
-        count: 8200,
-        segments: 12,
-        family: 15,
-        wave: [0.9, 90],
-        clump: 0.62,
-        body: d =>
-            6 +
-            20 * smoothstep(d.y, 0.1, 0.8) +
-            7 * smoothstep(d.z, 0.2, 0.8) +
-            13 * smoothstep(d.y, 0.7, 1),
-        length: (p, top) => lerp(26, 104, top),
-        flow(out, p, root, t) {
-            const side = root.x > -13 ? 1 : -1;
-            const top = smoothstep(root.y, 160, 195);
-            // Long layers fall from a soft part. The sides follow the head.
-            out.x = side * (0.9 * top + 0.12);
-            out.y = lerp(-1, 0.52 - 1.9 * t, top);
-            out.z = lerp(-0.42, 0.42 * (1 - 1.7 * t), top) * (root.z > -30 ? 1 : 0.4);
-            if (root.z < -30) out.z -= 0.34 * top;
-        },
+    mira: {
+        count: 7200,
+        segments: 14,
+        length: 78,
+        crown: 16,
+        body: 13,
+        nape: 44,
+        rear: [0, 236],
+        curl: [0.9, 40],
     },
     theo: {
-        tint: [0x50341d, 0xa57c4d],
-        count: 8200,
-        segments: 12,
-        family: 11,
-        wave: [3.4, 52],
-        clump: 0.74,
-        body: d => 5 + 15 * smoothstep(d.y, 0.2, 0.85) + 8 * bell((d.z - 0.55) / 0.4) * max(0, d.y),
-        length: (p, top) => lerp(24, 74, top),
-        flow(out, p, root, t) {
-            const top = smoothstep(root.y, 164, 198);
-            out.x = lerp(0.16 * Math.sign(root.x), -0.52, top);
-            out.y = lerp(-0.9, 0.8 - 1.5 * t, top);
-            out.z = lerp(-0.62, -0.7, top);
-        },
-    },
-    jules: {
-        tint: [0x22150f, 0x7a553a],
-        count: 7600,
-        segments: 22,
-        family: 14,
-        wave: [7.4, 52],
-        clump: 0.9,
-        body: d => 14 + 30 * smoothstep(d.y, 0, 0.7) + 5 * abs(d.x),
-        length: (p, top) => lerp(44, 92, top),
-        flow(out, p, root, t, k) {
-            const top = smoothstep(root.y, 150, 196);
-            out.x = lerp(0.35 * Math.sign(root.x), 0.72 * sin(k * 2.4) + 0.014 * root.x, top);
-            out.y = lerp(-0.7, 0.7 - 1.7 * t, top);
-            out.z = lerp(-0.36, -0.3 + 0.75 * cos(k * 1.7) + 0.5 * smoothstep(root.z, 40, 80), top);
-        },
-    },
-    nina: {
-        part: 14,
-        tint: [0x542611, 0xc47c44],
-        count: 8600,
-        segments: 24,
-        family: 16,
-        wave: [8, 84],
-        clump: 0.8,
-        body: d =>
-            10 + 15 * smoothstep(d.y, 0.1, 0.8) + 5 * abs(d.x) + 14 * smoothstep(d.y, 0.7, 1),
-        length: p => 62 + 0.93 * (p.y - 50),
-        hang: 1,
-        flow(out, p, root, t) {
-            // A side part, a lifted fringe and a bob that rests on the jaw.
-            const side = root.x > 14 ? 1 : -1;
-            const top = smoothstep(p.y, 150, 214);
-            const away = smoothstep(root.z, 20, 78) * (1 - smoothstep(t, 0.16, 0.42));
-            out.x = side * (1.15 * top + 0.2 * away);
-            out.y = -1 + 1.15 * top * (1 - smoothstep(t, 0.03, 0.3));
-            out.z = -0.4 * top * smoothstep(-root.z, -70, 30) + 0.35 * away * top;
-            // The ends turn under towards the jaw.
-            out.x -= 0.55 * Math.sign(p.x) * smoothstep(62 - p.y, 0, 55);
-            out.z -= 0.36 * smoothstep(root.z, 20, 60) * smoothstep(t, 0.1, 0.3) * (1 - t);
-        },
-    },
-    mira: {
-        tint: [0x130d0b, 0x4a3327],
-        count: 8200,
-        segments: 20,
-        family: 14,
-        wave: [4.4, 80],
-        clump: 0.72,
-        body: d => 8 + 22 * smoothstep(d.y, -0.1, 0.65),
-        gather: { at: [6, 232, -78], radius: 45, wound: 0.21 },
-        loose: 5,
+        count: 6900,
+        segments: 10,
+        length: 52,
+        crown: 8,
+        body: 11,
+        nape: 30,
+        rear: [6, 214],
+        curl: [0.7, 40],
     },
     ava: {
-        tint: [0x120d0b, 0x443026],
-        count: 7200,
-        segments: 34,
-        family: 13,
-        wave: [1.6, 21],
-        clump: 0.72,
-        body: d => 4 + 5 * smoothstep(d.y, 0, 0.7),
-        gather: { at: [4, 262, -26], radius: 88, coils: 0.66 },
-        loose: 7,
+        count: 7800,
+        segments: 24,
+        length: 44,
+        crown: 52,
+        body: 16,
+        nape: 44,
+        rear: [0, 262],
+        curl: [2.6, 15],
+    },
+    max: {
+        count: 6900,
+        segments: 12,
+        length: 66,
+        crown: 10,
+        body: 12,
+        nape: 28,
+        rear: [-8, 216],
+        curl: [0.5, 60],
+    },
+    nina: {
+        count: 7800,
+        segments: 16,
+        length: 96,
+        crown: 8,
+        body: 14,
+        nape: -30,
+        rear: [16, 224],
+        curl: [1.1, 46],
+        hang: 1,
+    },
+    jules: {
+        count: 7500,
+        segments: 16,
+        length: 46,
+        crown: 26,
+        body: 20,
+        nape: 30,
+        rear: [0, 216],
+        curl: [2.2, 24],
     },
 };
+
+// The outline, direction and coverage of the hair in the portrait, addressed in
+// millimetres on the head.
+function readGuide(id) {
+    const { eye, axis, stretch, grid } = guides[id];
+    const cells = Uint8Array.from(atob(grid), c => c.charCodeAt(0));
+    const cell = 412 / SIZE;
+    const k2 = axis[0] ** 2 + axis[1] ** 2;
+    const at = (x, y) => {
+        const u = x,
+            v = (122 - y) / stretch;
+        return [
+            (eye[0] + (u * axis[0] - v * axis[1]) / k2) / cell - 0.5,
+            (eye[1] + (u * axis[1] + v * axis[0]) / k2) / cell - 0.5,
+        ];
+    };
+    const from = (i, j) => {
+        const px = (i + 0.5) * cell - eye[0],
+            py = (j + 0.5) * cell - eye[1];
+        return [px * axis[0] + py * axis[1], 122 - (py * axis[0] - px * axis[1]) * stretch];
+    };
+    const read = (i, j) => (i < 0 || i >= SIZE || j >= SIZE ? 0 : cells[max(0, j) * SIZE + i]);
+    function cover(x, y) {
+        const [i, j] = at(x, y);
+        const a = floor(i),
+            b = floor(j),
+            s = i - a,
+            t = j - b;
+        const c = (m, n) => (read(m, n) & 7) / 7;
+        return lerp(lerp(c(a, b), c(a + 1, b), s), lerp(c(a, b + 1), c(a + 1, b + 1), s), t);
+    }
+    function angle(x, y) {
+        const [i, j] = at(x, y);
+        // Image rows run downwards.
+        return -((read(Math.round(i), Math.round(j)) >> 3) * PI) / 32;
+    }
+    return { cover, angle, from, cells, top: from(SIZE / 2, 0)[1], bottom: from(0, SIZE - 1)[1] };
+}
+
+// Turn the outline into a volume: an ellipse at every height, as wide as the
+// hair in the portrait and as deep as the skull with hair around it.
+function readHull(guide, style) {
+    const step = 4;
+    const low = -64;
+    // Close the volume where the photographed hair ends, or carry it on above
+    // the top edge for the people whose hair is cropped by the picture.
+    let peak = guide.top - 3;
+    const across = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
+    while (peak > 170 && !across.some(x => guide.cover(x, peak) > 0.5)) peak -= 2;
+    const cropped = peak > guide.top - 6;
+    const high = cropped ? guide.top + style.crown : peak + 3;
+    const rows = Math.ceil((high - low) / step) + 1;
+    const left = new Float32Array(rows),
+        right = new Float32Array(rows);
+    for (let j = 0; j < rows; j++) {
+        const y = low + step * j;
+        // The head is about 150 mm wide above the ears and narrows to the nape.
+        const bare =
+            (73 - 21 * smoothstep(100 - y, 0, 60)) * sqrt(max(0, 1 - max(0, (y - 138) / 92) ** 2));
+        let a = 0,
+            b = 0;
+        if (y < guide.top - 3) {
+            for (let x = 0; x < 150; x += 2) {
+                if (guide.cover(-x, y) > 0.5) a = x;
+                if (guide.cover(x, y) > 0.5) b = x;
+            }
+        }
+        left[j] = max(a, bare);
+        right[j] = max(b, bare);
+    }
+    const edge = min(rows - 1, floor(((cropped ? guide.top - 5 : high) - low) / step));
+    for (let j = edge + 1; j < rows; j++) {
+        const t = min(1, (low + step * j - (low + step * edge)) / (high - (low + step * edge)));
+        const round = (1 - t ** 1.7) ** 0.7;
+        left[j] = left[edge] * round;
+        right[j] = right[edge] * round;
+    }
+    // Keep a stray lock from widening a whole slice of the head.
+    for (const side of [left, right])
+        for (let pass = 0; pass < 3; pass++)
+            for (let j = 1; j < edge; j++)
+                side[j] = 0.25 * (side[j - 1] + 2 * side[j] + side[j + 1]);
+    // One shared result: read it before asking for another slice.
+    const span = [0, 0];
+    const slice = y => {
+        const u = clamp((y - low) / step, 0, rows - 1.001);
+        const j = floor(u),
+            t = u - j;
+        const l = lerp(left[j], left[j + 1], t),
+            r = lerp(right[j], right[j + 1], t);
+        span[0] = (r - l) / 2;
+        span[1] = max(0.5, (l + r) / 2);
+        return span;
+    };
+    slice.high = high;
+    return slice;
+}
 
 // Radius of the head in every direction. Read the forehead and temples off
 // the exported face. A smooth cranium replaces the back of that mesh.
@@ -197,7 +224,7 @@ function* measure(face) {
         const u = 3 * index.getX(k),
             v = 3 * index.getX(k + 1),
             w = 3 * index.getX(k + 2);
-        if (points[u + 2] < 4 || points[u + 1] < -70 || abs(points[u]) > 88) continue;
+        if (points[u + 2] < 4 || points[u + 1] < -70 || abs(points[u]) > 78) continue;
         for (let s = 0; s < 4; s++) {
             const f = s === 1 ? 0.7 : s ? 0.15 : 1 / 3,
                 g = s === 2 ? 0.7 : s ? 0.15 : 1 / 3;
@@ -248,33 +275,22 @@ const lighting = /* glsl */ `
         struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; };
         uniform HemisphereLight hemisphereLights[NUM_HEMI_LIGHTS];
     #endif
-    // One light on a translucent cylinder: a pale glint from the cuticle, a
-    // wider tinted band behind it and light that passes through at the rim.
-    vec3 strandLight(vec3 L, vec3 light, vec3 T, vec3 N, vec3 V, vec3 dye, float shift) {
-        float facing = dot(N,L);
+    // The portrait already holds the locks, their shine and their shadows. Only
+    // add the direction and the colour of the light in the room.
+    float wrapped(vec3 N, vec3 L, vec3 T) {
         float slope = dot(T,L);
-        float spread = sqrt(max(0.,1.-slope*slope));
-        float wrap = clamp((facing+.35)/1.35,0.,1.);
-        vec3 H = normalize(L+V);
-        float a = dot(T,H)+.07+shift, b = dot(T,H)-.11+shift;
-        float cuticle = exp(-150.*a*a), pigment = exp(-26.*b*b);
-        float lit = smoothstep(-.18,.5,facing);
-        float through = pow(clamp(-dot(L,V),0.,1.),5.)*smoothstep(.6,.05,abs(dot(N,V)));
-        return light*(dye*spread*wrap*.34 + lit*(vec3(.035)*cuticle+sqrt(dye)*.085*pigment)
-            + sqrt(dye)*.16*through);
+        return clamp((dot(N,L)+.45)/1.45,0.,1.)*mix(1.,sqrt(max(0.,1.-slope*slope)),.5);
     }
-    vec3 strandColour(vec3 eye, vec3 T, vec3 N, vec3 dye, float shift) {
-        vec3 V = normalize(-eye);
-        vec3 up = normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
-        vec3 total = ambientLightColor*dye*.3;
+    vec3 hairLight(vec3 eye, vec3 T, vec3 N) {
+        vec3 total = ambientLightColor*.32;
         #if NUM_HEMI_LIGHTS > 0
             float sky = .5+.5*dot(N,hemisphereLights[0].direction);
-            total += mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,sky)*dye*.3;
+            total += mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,sky)*.34;
         #endif
         #if NUM_DIR_LIGHTS > 0
             for (int i=0;i<NUM_DIR_LIGHTS;i++) {
                 vec3 c = directionalLights[i].color;
-                total += strandLight(directionalLights[i].direction,c/(1.+.16*c),T,N,V,dye,shift);
+                total += c/(1.+.2*c)*wrapped(N,directionalLights[i].direction,T)*.42;
             }
         #endif
         #if NUM_POINT_LIGHTS > 0
@@ -283,12 +299,36 @@ const lighting = /* glsl */ `
                 float d = length(ray);
                 float reach = pointLights[i].distance;
                 float fall = reach>0. ? clamp(1.-pow(d/reach,4.),0.,1.) : 1.;
-                total += strandLight(ray/d,pointLights[i].color*fall*fall/max(.05,d*d),T,N,V,dye,shift);
+                total += pointLights[i].color*fall*fall/max(.05,d*d)*wrapped(N,ray/d,T)*.42;
             }
         #endif
-        // Broad reflection of the room, strongest along the crown.
-        float sheen = 1.-pow(abs(dot(T,normalize(up+V))),1.5);
-        return total + sqrt(dye)*vec3(.021,.024,.029)*sheen*(.4+.6*max(0.,dot(N,up)));
+        return total;
+    }
+    // A narrow reflection that travels along the locks as the head turns.
+    vec3 strandGlint(vec3 eye, vec3 T, vec3 N, vec3 dye, float shift) {
+        vec3 V = normalize(-eye);
+        vec3 total = vec3(0.);
+        #if NUM_DIR_LIGHTS > 0
+            for (int i=0;i<NUM_DIR_LIGHTS;i++) {
+                vec3 L = directionalLights[i].direction;
+                vec3 c = directionalLights[i].color;
+                vec3 H = normalize(L+V);
+                float a = dot(T,H)+.07+shift, b = dot(T,H)-.11+shift;
+                float lit = smoothstep(-.18,.5,dot(N,L));
+                float through = pow(clamp(-dot(L,V),0.,1.),5.)*smoothstep(.6,.05,abs(dot(N,V)));
+                total += c/(1.+.2*c)*(lit*(vec3(.026)*exp(-150.*a*a)+sqrt(dye)*.03*exp(-26.*b*b))
+                    + sqrt(dye)*.14*through);
+            }
+        #endif
+        return total;
+    }
+`;
+
+const portraitUV = /* glsl */ `
+    uniform float frame[5];
+    vec2 portraitUV(vec3 p) {
+        float x = p.x*1000., v = (122.-p.y*1000.)/frame[4];
+        return vec2(frame[0]+x*frame[2]-v*frame[3],abs(frame[1]+x*frame[3]+v*frame[2]));
     }
 `;
 
@@ -306,16 +346,19 @@ function strandMaterial(swing, segments) {
         side: DoubleSide,
         vertexShader:
             lighting +
+            portraitUV +
             `
+            uniform sampler2D map;
             uniform vec4 swing;
             uniform float pixel, thin;
             attribute vec3 p0, p1, p2, p3, p4, p5, facing;
             // Radius, curl radius, turns and phase.
             attribute vec4 fibre;
-            // Pigment, then depth inside the hair (0 at the scalp).
+            // Borrowed place on the portrait or, with 1 in z, its own. Then the
+            // depth inside the hair (0 at the scalp).
             attribute vec4 dye;
-            // How far the strand swings, and with which spring.
-            attribute vec2 loose;
+            // How far the strand swings, with which spring, and its shade.
+            attribute vec3 loose;
             varying vec4 ink;
             varying float edge;
             vec3 rail(float t, out vec3 slope) {
@@ -333,6 +376,7 @@ function strandMaterial(swing, segments) {
                 vec3 T;
                 vec3 p = rail(t,T);
                 T = normalize(T);
+                vec3 rest = p;
                 vec3 across = normalize(cross(T,facing)+1.e-5);
                 vec3 out3 = cross(across,T);
                 float turn = fibre.z*t+fibre.w;
@@ -355,11 +399,13 @@ function strandMaterial(swing, segments) {
                 float halfPixel = -eye.z*pixel;
                 // Trade width for coverage once a strand is under a pixel.
                 float drawn = max(radius,.75*halfPixel);
-                ink.a = min(1.,radius/drawn*1.15)*smoothstep(0.,.045,t);
+                ink.a = min(1.,radius/drawn*1.15)*smoothstep(0.,.06,t)*(1.-smoothstep(.9,1.,t));
                 eye.xyz += width*position.x*drawn;
-                float depth = mix(.24,1.,dye.a)*mix(.5,1.,smoothstep(0.,.32,t));
-                vec3 pigment = dye.rgb*(.8+.42*t);
-                ink.rgb = strandColour(eye.xyz,tangent,N,pigment,.12*(fract(fibre.w*7.31)-.5))*depth;
+                vec3 source = mix(vec3(dye.xy*.001,0.)+(rest-p2)*.35,rest,dye.z);
+                vec3 pigment = textureLod(map,portraitUV(source),1.6).rgb*loose.z;
+                float depth = mix(.6,1.1,dye.a);
+                ink.rgb = pigment*depth*hairLight(eye.xyz,tangent,N)
+                    + strandGlint(eye.xyz,tangent,N,pigment,.12*(fract(fibre.w*7.31)-.5))*dye.a;
                 edge = position.x;
                 gl_Position = projectionMatrix*eye;
             }`,
@@ -378,79 +424,210 @@ function strandMaterial(swing, segments) {
     return material;
 }
 
-// The dark mass behind the strands. It hides the skin without a texture.
-function scalpMaterial() {
-    return new ShaderMaterial({
+// The mass of hair behind the strands, painted by the portrait.
+function shellMaterial() {
+    const material = new ShaderMaterial({
         uniforms: UniformsUtils.clone(UniformsLib.lights),
         lights: true,
         side: DoubleSide,
         vertexShader:
             lighting +
+            portraitUV +
             `
-            attribute vec3 comb, dye;
-            attribute float cover;
-            varying vec3 ink, rest;
-            varying float edge;
+            attribute vec4 cover;
+            varying vec3 light;
+            varying vec4 place;
+            varying vec2 spot;
             void main() {
+                spot = position.xy*1000.;
                 vec4 eye = modelViewMatrix*vec4(position,1.);
                 vec3 N = normalize(normalMatrix*normal);
-                vec3 T = normalize(normalMatrix*comb);
-                ink = strandColour(eye.xyz,T,N,dye,0.)*.3;
-                rest = position*1000.;
-                edge = cover;
+                if (dot(N,eye.xyz)>0.) N = -N;
+                light = hairLight(eye.xyz,normalize(normalMatrix*vec3(.1,-1.,.1)),N);
+                place = vec4(portraitUV(vec3(cover.zw*.001,0.)),cover.xy);
                 gl_Position = projectionMatrix*eye;
             }`,
         fragmentShader: `
-            varying vec3 ink, rest;
-            varying float edge;
-            float grain(vec2 p) { return fract(sin(dot(floor(p),vec2(12.99,78.23)))*43758.5); }
+            uniform sampler2D map;
+            varying vec2 spot;
+            varying vec3 light;
+            varying vec4 place;
             void main() {
-                float a = atan(rest.x,rest.z+6.)*105.;
-                float strands = grain(vec2(a*2.6+.8*sin(rest.y*.21),0.));
-                if (edge < .06+.9*strands) discard;
-                gl_FragColor = vec4(ink*(.62+.7*strands),1.);
+                // Over the forehead and temples, stop short of the hairline. The
+                // skin there already shows the roots and the finest hairs.
+                float brow = smoothstep(82.,66.,abs(spot.x))*smoothstep(196.,176.,spot.y)
+                    *smoothstep(96.,112.,spot.y)*step(0.,place.w);
+                if (place.z < mix(.5,.84,brow)) discard;
+                gl_FragColor = vec4(textureLod(map,place.xy,1.5).rgb*.78*light,1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`,
     });
+    return material;
 }
 
 export function* combHair(face) {
     const swing = new Float32Array(4);
     const id = face.material.name.split(' ')[0];
     const style = styles[id];
-    const line = hairline(id);
     const skull = yield* measure(face);
-    let seed = style.tint[1] + 7919;
+    const guide = readGuide(id);
+    const hull = readHull(guide, style);
+    yield;
+    let seed = style.count + 7919;
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const jitter = () => random() + random() - 1;
-    const [root, tip] = style.tint.map(hex => new Color(hex));
-    const { gather } = style;
-    const knot = gather && new Vector3(...gather.at);
-
-    // Positive distance from the edge of the hair in mm.
-    function inside(p) {
-        const around = atan2(p.x, p.z - centre[2]);
-        const side = p.y - growth(around);
-        const front = 1 - smoothstep(abs(around), 0.62, 1.02);
-        return front ? lerp(side, line(p), front) : side;
-    }
     const dir = new Vector3();
-    function lift(p, height) {
-        dir.set(p.x - centre[0], p.y - centre[1], p.z - centre[2]).normalize();
-        return p
-            .copy(dir)
-            .multiplyScalar(skull(dir) + height)
-            .add(origin);
+
+    // Depth of the scalp or the face in front of or behind the ears.
+    function scalpDepth(x, y, side) {
+        const dx = x - centre[0],
+            dy = y - centre[1];
+        let z = side * 70;
+        for (let i = 0; i < 4; i++) {
+            const r = skull(dir.set(dx, dy, z).normalize());
+            z = side * sqrt(max(0, r * r - dx * dx - dy * dy));
+        }
+        return z;
     }
-    const origin = new Vector3(...centre);
+    const table = new Map();
+    // Forward and rear limits of the hair on the centre line of a slice.
+    function reach(y) {
+        const key = Math.round(y / 4) * 4;
+        if (!table.has(key)) {
+            const h = min(key, 165);
+            const [mid] = hull(h);
+            // Round the top over from front to back.
+            const rise = clamp((key - 165) / (hull.high - 165), 0, 1);
+            const dome = (1 - rise ** 2.3) ** (1 / 2.3);
+            const face = scalpDepth(clamp(mid, -20, 20), h, 1) + style.body;
+            // Beside the cheeks the hair hangs further back than the nose.
+            const front = lerp(58, face, smoothstep(key, 138, 172)) * dome;
+            // Below the occiput, follow the neck and thin out to the nape.
+            const root = min(scalpDepth(0, max(h, 50), -1), style.hang ? -84 : -72);
+            const thick = style.hang ? 1 : smoothstep(key, style.nape - 10, style.nape + 75);
+            table.set(key, [front, (root - style.body * 0.9 * thick) * dome]);
+        }
+        return table.get(key);
+    }
+    // Place a point of the portrait on the hair. Layer 0 is the scalp.
+    function lay(out, x, y, side, layer) {
+        const [mid, half] = hull(y);
+        const u = clamp((x - mid) / half, -1, 1);
+        const dome = sqrt(1 - u * u);
+        const limit = reach(y);
+        const rim = -8;
+        let z = rim + ((side > 0 ? limit[0] : limit[1]) - centre[2] - rim) * dome;
+        // Inner layers sit closer to the head all the way round.
+        const inset = (1 - layer) * style.body * 0.7;
+        z -= side * inset * dome;
+        x -= inset * u * abs(u) * min(1, half / 60);
+        // Push anything inside the head straight out from its axis, so the flat
+        // temples are covered as evenly as the forehead.
+        const dy = y - centre[1];
+        for (let i = 0; i < 2; i++) {
+            const flat = x * x + z * z;
+            const r = skull(dir.set(x, dy, z).normalize()) + 0.8 + 3 * layer;
+            const grow = sqrt(max(0, r * r - dy * dy) / max(1, flat));
+            if (grow > 1) {
+                x *= grow;
+                z *= grow;
+            }
+        }
+        return out.set(x, y, z + centre[2]);
+    }
+    const nape = x => style.nape + (style.hang ? 0 : 0.006 * x * x);
+    function behind(x, y) {
+        const [mid, half] = hull(y);
+        return abs(x - mid) < half ? clamp((y - nape(x)) / 24, 0, 1) : 0;
+    }
+    // Hair in front of the ears narrows to a sideburn. Anything well clear of
+    // the head is a loose lock and keeps its full width.
+    const spot = new Vector3();
+    function ahead(x, y, z) {
+        // Leave out the wisps that only float beside the neck.
+        if (id === 'ava' && y < 78) return 0;
+        const c = guide.cover(x, y);
+        if (y > 182 || c < 0.3 || abs(x) > 90) return c;
+        const depth = z ?? lay(spot, x, y, 1, 0.45).z;
+        const limit =
+            (style.hang ? 46 : 24 + 20 * smoothstep(y, 88, 134)) + 90 * smoothstep(y, 142, 174);
+        return c * clamp((limit + 7 - depth) / 14, 0, 1);
+    }
+    // The same, remembered on a 3 mm grid for the combing.
+    const wide = 128,
+        tall = 160;
+    const known = new Float32Array(wide * tall).fill(-1);
+    function near(x, y) {
+        const i = Math.round(x / 3) + wide / 2,
+            j = Math.round(y / 3) + 32;
+        if (i < 0 || i >= wide || j < 0 || j >= tall) return 0;
+        const k = j * wide + i;
+        if (known[k] < 0) known[k] = ahead(3 * (i - wide / 2), 3 * (j - 32));
+        return known[k];
+    }
+
+    // How far the hair reaches inwards from the outline of one row.
+    const bands = new Map();
+    function band(y, way) {
+        const row = floor(y / 6);
+        const [a, b] = edges(6 * row, way),
+            [c, d] = edges(6 * row + 6, way);
+        const t = y / 6 - row;
+        return [lerp(a, c, t), lerp(b, d, t)];
+    }
+    function edges(y, way) {
+        const key = way * (y + 1000);
+        if (!bands.has(key)) {
+            const [mid, half] = hull(y);
+            let outer = half - 3;
+            while (outer > 0 && guide.cover(mid + way * outer, y) < 0.8) outer -= 2;
+            let inner = outer;
+            while (inner > -0.4 * half && guide.cover(mid + way * inner, y) > 0.8) inner -= 2;
+            bands.set(key, [inner + 2, outer]);
+        }
+        return bands.get(key);
+    }
+    // The portrait sees the sides of the hair edge-on and the back not at all.
+    // Turn its picture back on itself there, inside the hair of that row.
+    const source = [0, 0];
+    function paint(x, y, side, blend = 0, flank = 0) {
+        const [mid, half] = hull(y);
+        // Mix the two sides of the picture where they meet at the back.
+        const way = flank || (x + (side < 0 ? 150 * blend : 0) < mid ? -1 : 1);
+        const u = min(1, abs(x - mid) / half);
+        const around = side > 0 ? asin(u) : PI - asin(u);
+        // Rows with a wide band of hair stand in for the rows below the ears.
+        const back = style.hang ? 0 : smoothstep(around, 1.3, 1.9);
+        let row = lerp(y, y < 165 ? 165 + 0.3 * (165 - y) : y, back);
+        row = min(row, guide.top - 4);
+        let [inner, outer] = band(row, way);
+        if (outer - inner < 6) [inner, outer] = band((row = 178), way);
+        source[1] = row;
+        source[0] = x;
+        const turned = borrow(row, way, inner, outer, around);
+        // Never paint hair with a gap in it, where the picture shows skin.
+        if (turned && guide.cover(source[0], source[1]) < 0.75)
+            borrow((source[1] = 178), way, ...band(178, way), around);
+        return turned;
+    }
+    function borrow(row, way, inner, outer, around) {
+        const [m2, h2] = hull(row);
+        const start = clamp(max(0.8 * h2, inner + 5), 1, max(2, min(outer, 0.96 * h2)));
+        const from = asin(min(1, start / h2));
+        if (around > from) {
+            const width = max(5, start - inner);
+            const run = ((around - from) * 92) % (2 * width);
+            source[0] = m2 + way * (start - (run < width ? run : 2 * width - run));
+        }
+        return around > from;
+    }
 
     const room = style.count;
     const rails = Array.from({ length: POINTS }, () => new Float32Array(3 * room));
     const facing = new Float32Array(3 * room),
         fibre = new Float32Array(4 * room),
         dye = new Float32Array(4 * room),
-        loose = new Float32Array(2 * room);
+        loose = new Float32Array(3 * room);
     const order = Uint16Array.from({ length: room }, (_, i) => i);
     // Any leading part of a shuffled list is an even, sparser head of hair.
     for (let i = room - 1; i > 0; i--) {
@@ -459,240 +636,134 @@ export function* combHair(face) {
     }
     let used = 0;
     const channel = Number(id === 'ava');
-    const ink = new Color();
-    function strand(path, normal, options) {
-        if (used === room) return;
-        // A stray curl may fall over the forehead, never across an eye.
-        if (path.some(p => p.z > 75 && abs(p.x) < 60 && abs(p.y - 122) < 16)) return;
-        const i = order[used++];
-        path.forEach((p, k) => rails[k].set([p.x * 0.001, p.y * 0.001, p.z * 0.001], 3 * i));
-        facing.set([normal.x, normal.y, normal.z], 3 * i);
-        const { width = 0.27, curl, turns, phase, layer, free = 0, tone } = options;
-        fibre.set([0.001 * width * (0.7 + 0.6 * random()), 0.001 * curl, turns, phase], 4 * i);
-        ink.copy(root).lerp(tip, clamp(tone + 0.3 * jitter(), 0, 1));
-        dye.set([ink.r, ink.g, ink.b, layer], 4 * i);
-        loose.set([free, channel], 2 * i);
-    }
-
-    const flow = new Vector3(),
-        out = new Vector3(),
-        shift = new Vector3();
-    const [curl, pitch] = style.wave;
-
-    // Integrate one guide over the head, then grow a family of strands that
-    // start at their own follicles and gather towards the end of the lock.
-    function* lock(start, k) {
-        const top = smoothstep(start.y, 156, 200);
-        const length = gather ? 0 : style.length(start, top) * (0.78 + 0.44 * random());
-        const layer = sqrt(random());
-        const guide = [];
-        const p = start.clone();
-        out.subVectors(p, origin).normalize();
-        const body =
-            style.body(out) *
-            (style.part === undefined
-                ? 1
-                : 0.68 + 0.32 * smoothstep(abs(start.x - style.part), 2, 34));
-        const steps = 4 * (POINTS - 1);
-        if (gather) {
-            // Comb back to the knot along the shortest path over the skull.
-            const end = knot.clone().sub(origin).normalize();
-            const begin = out.clone();
-            const angle = begin.angleTo(end);
-            const reach = 1 - (gather.coils ? 0.25 : 0.3) / max(0.6, angle);
-            for (let j = 0; j < POINTS; j++) {
-                const t = (j / (POINTS - 1)) * reach;
-                const v = begin
-                    .clone()
-                    .multiplyScalar(sin((1 - t) * angle))
-                    .addScaledVector(end, sin(t * angle));
-                v.normalize();
-                const rise = smoothstep(t, 0, 0.24) * (0.25 + 0.75 * layer);
-                v.multiplyScalar(skull(v) + 0.5 + rise * style.body(v)).add(origin);
-                guide.push(v);
-            }
-        } else {
-            const step = length / steps;
-            for (let j = 0; j <= steps; j++) {
-                const t = j / steps;
-                if (j % 4 === 0) guide.push(p.clone());
-                out.subVectors(p, origin).normalize();
-                style.flow(flow, p, start, t, k);
-                // Short hair lies on the head. The bob hangs once it has
-                // passed the widest part of the head.
-                const held = style.hang ? smoothstep(p.y, 112, 172) : 1;
-                flow.addScaledVector(out, -flow.dot(out) * held);
-                flow.normalize();
-                p.addScaledVector(flow, step);
-                out.subVectors(p, origin);
-                const r = out.length();
-                out.divideScalar(r);
-                const rise = smoothstep(t, 0, 0.3) * (1 - 0.35 * t);
-                const surface = skull(out) + 0.6 + body * (0.24 + 0.76 * layer) * rise;
-                const target = r < surface ? surface : lerp(r, surface, held);
-                p.copy(out).multiplyScalar(target).add(origin);
-                // Long layers fall beside the face, outside the glasses.
-                if (style.hang && p.z > 26 && p.y < 158) {
-                    const open = 77 * smoothstep(158 - p.y, 0, 26);
-                    if (abs(p.x) < open) p.x = open * Math.sign(p.x);
+    const point = new Vector3(),
+        path = Array.from({ length: POINTS }, () => new Vector3()),
+        normal = new Vector3();
+    const line = new Float32Array(2 * 96);
+    const wander = 0.12 + 0.13 * style.curl[0];
+    // Follow the combing from one follicle, forwards or backwards.
+    function trace(x, y, side, way, length, at) {
+        const pace = 6;
+        let n = 0,
+            travelled = 0,
+            ax = 0,
+            ay = 0;
+        while (travelled < length && n < 30) {
+            const [mid, half] = hull(y);
+            let dx, dy;
+            if (side > 0) {
+                const a = guide.angle(x, y);
+                dx = cos(a);
+                dy = sin(a);
+                if (n ? dx * ax + dy * ay < 0 : dy * way < 0) {
+                    dx = -dx;
+                    dy = -dy;
                 }
-            }
-        }
-        const phase = random() * TAU;
-        const tone = random();
-        const total = guide[0].distanceTo(guide[2]) + guide[2].distanceTo(guide[5]);
-        const turns = (TAU * total) / (pitch * (0.8 + 0.4 * random()));
-        const siblings = round(style.family * (0.6 + 0.8 * random()));
-        for (let h = 0; h < siblings; h++) {
-            const own = start.clone();
-            own.x += 13 * jitter();
-            own.y += 13 * jitter();
-            own.z += 13 * jitter();
-            lift(own, 0.2);
-            const depth = inside(own);
-            if (depth < 1.5 + 4 * random()) continue;
-            shift.subVectors(own, guide[0]);
-            const stray = random() < 0.05 ? 1 : 0;
-            const cut = style.hang ? 1 : 0.82 + 0.18 * random();
-            const path = guide.map((q, j) => {
-                const t = j / (POINTS - 1);
-                const v = q.clone().lerp(guide[max(0, j - 1)], (1 - cut) * t);
-                v.addScaledVector(shift, 1 - style.clump * smoothstep(t, 0, 0.8));
-                if (stray) v.addScaledVector(out, 5 * t * random());
-                return v;
-            });
-            const normal = path[2].clone().sub(origin).normalize();
-            strand(path, normal, {
-                curl: curl * (0.7 + 0.5 * random()) * (0.5 + 0.5 * smoothstep(depth, 0, 30)),
-                turns,
-                phase: phase + 0.9 * jitter(),
-                layer: clamp(layer + 0.16 * jitter() + 0.3 * stray, 0, 1),
-                tone: 0.55 * tone,
-                free: style.hang ? 1 : 0,
-            });
-        }
-        yield;
-    }
-    const round = Math.round;
-
-    // Even coverage of the scalp on a golden-angle spiral.
-    const share = !gather ? 1 : gather.coils ? 0.42 : 0.7;
-    const spiral = 1500;
-    const seeds = [];
-    for (let i = 0; i < spiral; i++) {
-        const y = 1 - (2 * (i + 0.5)) / spiral;
-        dir.set(sqrt(1 - y * y) * sin(i * 2.399963), y, sqrt(1 - y * y) * cos(i * 2.399963));
-        const p = dir.clone().multiplyScalar(skull(dir)).add(origin);
-        const depth = inside(p);
-        if (depth < 2) continue;
-        seeds.push(p);
-        // The eye goes to the forehead and the part. Plant them more densely.
-        if (depth < 24 && p.z > 20) seeds.push(p, p);
-        if (style.part !== undefined && abs(p.x - style.part) < 13 && p.y > 170) seeds.push(p, p);
-    }
-    for (let i = seeds.length - 1; i > 0; i--) {
-        const j = floor(random() * (i + 1));
-        [seeds[i], seeds[j]] = [seeds[j], seeds[i]];
-    }
-    for (let i = 0; used < room * share && i < 4 * seeds.length; i++)
-        yield* lock(seeds[i % seeds.length], i);
-
-    if (gather) yield* tie();
-
-    function* tie() {
-        const { radius, coils } = gather;
-        const budget = room - used;
-        const falls = 26 * style.loose;
-        const locks = Math.ceil((budget - falls) / style.family);
-        for (let j = 0; j < locks; j++) {
-            yield;
-            const y = 1 - (2 * (j + 0.5)) / locks;
-            const a = j * 2.399963;
-            const n = new Vector3(sqrt(1 - y * y) * sin(a), y, sqrt(1 - y * y) * cos(a));
-            const phase = random() * TAU;
-            const tone = 0.7 * random();
-            const guide = [];
-            if (coils) {
-                // Ringlets spring from the tie and roll over under gravity.
-                const reach = radius * (0.62 + 0.52 * sqrt(random()));
-                const drop = (12 + 34 * random()) * (1.1 - n.y);
-                for (let k = 0; k < POINTS; k++) {
-                    const t = k / (POINTS - 1);
-                    const v = n.clone().multiplyScalar(reach * (0.42 + 0.58 * sin(1.35 * t)));
-                    v.x *= 1.12;
-                    v.y = v.y * 0.86 - drop * t * t;
-                    guide.push(v.add(knot));
+                // Ignore a reading across the lock.
+                if (n) {
+                    dx = lerp(ax, dx, 0.7);
+                    dy = lerp(ay, dy, 0.7);
                 }
             } else {
-                // A loose knot is a handful of thick turns laid over each other.
-                const tilt = 0.9 * jitter();
-                const sweep = 2 + 1.7 * random();
-                const from = random() * TAU;
-                const size = radius * (0.76 + 0.3 * random());
-                for (let k = 0; k < POINTS; k++) {
-                    const t = k / (POINTS - 1);
-                    const b = from + sweep * t;
-                    const h = clamp(tilt + 0.34 * sin(b * 1.5 + phase), -0.95, 0.95);
-                    const r = size * sqrt(1 - h * h);
-                    // Wind around the axis that points out of the crown.
-                    const v = new Vector3(r * cos(b), size * h * 0.82, r * sin(b));
-                    v.applyAxisAngle(xAxis, -0.72);
-                    guide.push(v.add(knot));
-                }
+                dx = way * (style.rear[0] - x);
+                dy = way * (style.rear[1] + 12 - y);
+                // Locks at the back wander instead of radiating like spokes.
+                const bend = wander * sin(0.075 * x + 2 * sin(0.045 * y) + 0.05 * y);
+                const straight = dx;
+                dx -= bend * dy;
+                dy += bend * straight;
             }
-            for (let h = 0; h < style.family; h++) {
-                const spread = coils ? 3.4 : 6.5;
-                shift.set(jitter(), jitter(), jitter()).multiplyScalar(spread);
-                const path = guide.map((q, k) =>
-                    q.clone().addScaledVector(shift, coils ? 1 : 1 - 0.3 * sin((PI * k) / 5))
-                );
-                const middle = path[3].clone().sub(knot);
-                const layer = smoothstep(middle.length() / radius, 0.55, 1.05);
-                strand(path, middle.normalize(), {
-                    curl: coils ? 5.2 + 1.6 * jitter() : 1.2,
-                    turns: coils ? 17 + 7 * tone + 1.6 * jitter() : 5,
-                    phase: phase + (coils ? 0.9 : 2) * jitter(),
-                    layer,
-                    tone,
-                    free: coils ? 0.35 : 0,
-                });
-            }
+            const l = sqrt(dx * dx + dy * dy) || 1;
+            if (side < 0 && way > 0 && l < 8) break;
+            ax = dx / l;
+            ay = dy / l;
+            const u = (x - mid) / half;
+            const dome = max(0.3, sqrt(max(0, 1 - u * u)));
+            x += ax * pace * lerp(1, dome, abs(ax));
+            y += ay * pace;
+            if (y > hull.high - 3 || half < 9) break;
+            if ((side > 0 ? near(x, y) : behind(x, y)) < 0.3) break;
+            const k = 2 * (at + n * way);
+            line[k] = x;
+            line[k + 1] = y;
+            n++;
+            travelled += pace;
         }
-        // Loose pieces in front of the ears.
-        for (let j = 0; j < style.loose; j++) {
-            yield;
-            const side = j % 2 ? 1 : -1;
-            const back = 11 * (j >> 1);
-            const start = lift(new Vector3(side * 74, 166 + 4 * jitter(), 34 - back), 1);
-            const length = (coils ? 84 : 124) + 26 * jitter();
-            const phase = random() * TAU;
-            const guide = [];
-            for (let k = 0; k < POINTS; k++) {
-                const t = k / (POINTS - 1);
-                const v = start.clone();
-                const swell = sin(min(1, 1.5 * t) * PI * 0.5);
-                v.x += side * (19 * swell - (coils ? 3 : 9) * t * t);
-                v.y += 5 * sin(PI * min(1, 2 * t)) - length * t;
-                v.z += 7 * swell - 5 * t;
-                guide.push(v);
-            }
-            for (let h = 0; h < 26; h++) {
-                shift.set(jitter(), jitter(), jitter()).multiplyScalar(coils ? 1.9 : 3.4);
-                strand(
-                    guide.map((q, k) => q.clone().addScaledVector(shift, 1 - 0.1 * k)),
-                    new Vector3(side * 0.8, 0.1, 0.6),
-                    {
-                        width: 0.2,
-                        curl: coils ? 5.4 : 5,
-                        turns: coils ? 25 : 8.5,
-                        phase: phase + 0.55 * jitter(),
-                        layer: 0.85,
-                        tone: 0.6 * random(),
-                        free: 1,
-                    }
-                );
-            }
+        return n;
+    }
+    function strand(x, y, side) {
+        const length = style.length * (0.45 + 0.65 * random());
+        const layer = sqrt(random());
+        const middle = 47;
+        line[2 * middle] = x;
+        line[2 * middle + 1] = y;
+        const share = random();
+        const up = trace(x, y, side, 1, length * share, middle + 1);
+        const down = trace(x, y, side, -1, length * (1 - share), middle - 1);
+        const total = up + down;
+        if (total < 3) return;
+        const spread = 0.8 + 1.2 * random();
+        for (let k = 0; k < POINTS; k++) {
+            const f = middle + up - (total * k) / (POINTS - 1);
+            const i = floor(f),
+                t = f - i;
+            const px = lerp(line[2 * i], line[2 * i + 2], t),
+                py = lerp(line[2 * i + 1], line[2 * i + 3], t);
+            // The outer strands lift a little towards their tips.
+            lay(path[k], px, py, side, min(1, layer + (0.12 * spread * k) / POINTS));
         }
+        // Drop the odd strand that folds up on itself.
+        if (path.some((p, k) => k && p.distanceToSquared(path[k - 1]) < 0.01)) return;
+        const i = order[used++];
+        path.forEach((p, k) => rails[k].set([p.x * 0.001, p.y * 0.001, p.z * 0.001], 3 * i));
+        const { x: mx, y: my, z: mz } = path[2];
+        const [, half] = hull(my);
+        const limit = reach(my);
+        normal
+            .set(mx / half ** 2, 0, (mz + 14) / (side > 0 ? limit[0] : limit[1]) ** 2)
+            .normalize();
+        normal.y = clamp((my - 150) / 70, -0.2, 1.4);
+        normal.normalize();
+        facing.set([normal.x, normal.y, normal.z], 3 * i);
+        const [curl, pitch] = style.curl;
+        fibre.set(
+            [
+                0.00025 * (0.7 + 0.6 * random()),
+                0.001 * curl * (0.6 + 0.8 * random()),
+                ((TAU * 4 * total) / pitch) * (0.85 + 0.3 * random()),
+                random() * TAU,
+            ],
+            4 * i
+        );
+        // Seen from the front, a strand keeps the colour of the portrait where
+        // it lies. Beside and behind the head it borrows a lock.
+        const turned = paint(mx, my, side, random() - 0.5);
+        // Neighbouring strands share a lock. Locks differ along the head.
+        const lock = floor(mx / 4 + 2 * sin(my * 0.05)) * 12.99;
+        const wide = side > 0 ? 3 : 13;
+        const jitter = turned ? wide * (sin(lock * 43.7) + random() - 0.5) : 0;
+        const drop = turned ? wide * (sin(lock * 17.3) + random() - 0.5) : 0;
+        dye.set(
+            [
+                source[0] + jitter * (source[0] > 0 ? -0.6 : 0.6),
+                source[1] + drop,
+                turned ? 0 : 1,
+                layer,
+            ],
+            4 * i
+        );
+        const hanging = style.hang ? smoothstep(150 - y, 0, 90) : smoothstep(118 - y, 0, 60);
+        loose.set([hanging, channel, 0.82 + 0.36 * random()], 3 * i);
+    }
+    for (let tries = 0; used < room && tries < 12 * room; tries++) {
+        if (tries % 96 === 0) yield;
+        const y = lerp(guide.bottom, hull.high, random());
+        // Spread follicles around the head, not across the picture of it.
+        const turn = random() * TAU;
+        const side = cos(turn) >= 0 ? 1 : -1;
+        const [mid, half] = hull(y);
+        const x = mid + half * sin(turn) * 0.995;
+        if ((side > 0 ? near(x, y) : behind(x, y)) > 0.25 + 0.55 * random()) strand(x, y, side);
     }
 
     // One tapered strip, repeated for every strand.
@@ -712,10 +783,12 @@ export function* combHair(face) {
     geometry.setAttribute('facing', new InstancedBufferAttribute(facing, 3));
     geometry.setAttribute('fibre', new InstancedBufferAttribute(fibre, 4));
     geometry.setAttribute('dye', new InstancedBufferAttribute(dye, 4));
-    geometry.setAttribute('loose', new InstancedBufferAttribute(loose, 2));
-    geometry.instanceCount = room;
+    geometry.setAttribute('loose', new InstancedBufferAttribute(loose, 3));
+    geometry.instanceCount = used;
     geometry.boundingSphere = new Sphere(new Vector3(0, 0.14, 0), 0.32);
+    const atlas = { map: { value: face.material.map }, frame: { value: portraitFrame(id) } };
     const material = strandMaterial(swing, n);
+    Object.assign(material.uniforms, atlas);
     const mesh = new Mesh(geometry, material);
     mesh.name = id + '_strands';
     mesh.renderOrder = 1;
@@ -727,89 +800,72 @@ export function* combHair(face) {
         const scale = axis.setFromMatrixColumn(mesh.modelViewMatrix, 0).length();
         const size = (-mesh.modelViewMatrix.elements[14] * pixel) / scale;
         // Draw fewer, thicker strands as the head gets smaller on screen.
-        const share = clamp(0.00024 / max(size, 1e-6), 0.1, 1);
+        // The painted layer below carries the look from further away.
+        const share = clamp((0.00024 / max(size, 1e-6)) ** 1.5, 0.05, 1);
         geometry.instanceCount = floor(room * share);
         material.uniforms.pixel.value = pixel;
         material.uniforms.thin.value = min(2.6, share ** -0.62);
     };
     yield;
-    const under = yield* scalp();
+    const under = yield* shell();
     under.name = id + '_locks';
     under.add(mesh);
     return under;
 
-    function* scalp() {
-        const wide = 72,
-            high = 40;
-        const points = [],
-            normals = [],
-            comb = [],
-            colours = [],
-            cover = [],
+    // An opaque layer below the strands carries the locks of the portrait.
+    function* shell() {
+        const wide = 96;
+        const low = min(style.nape - 6, style.hang ? guide.bottom : 20);
+        const high = hull.high;
+        const tall = Math.ceil((high - low) / 4.5);
+        const count = (wide + 1) * (tall + 1);
+        const position = new Float32Array(3 * count),
+            cover = new Float32Array(4 * count),
             faces = [];
-        const shade = root.clone().lerp(tip, 0.16);
-        function vertex(p, normal, along, amount) {
-            points.push(p.x * 0.001, p.y * 0.001, p.z * 0.001);
-            normals.push(normal.x, normal.y, normal.z);
-            comb.push(along.x, along.y, along.z);
-            colours.push(shade.r, shade.g, shade.b);
-            cover.push(amount);
-        }
-        const normal = new Vector3();
-        for (let j = 0; j <= high; j++) {
+        for (let j = 0, k = 0; j <= tall; j++) {
             yield;
-            for (let i = 0; i <= wide; i++) {
-                direction(normal, (i / wide) * TAU - PI, (j / high) * PI * 0.82);
-                const p = normal.clone().multiplyScalar(skull(normal)).add(origin);
-                const depth = inside(p);
-                p.addScaledVector(
-                    normal,
-                    0.3 + 0.16 * style.body(normal) * smoothstep(depth, 4, 40)
-                );
-                if (gather) flow.subVectors(knot, p).normalize();
-                else {
-                    style.flow(flow, p, p, 0.2, 0);
-                    flow.addScaledVector(normal, -flow.dot(normal)).normalize();
+            // Finer rows towards the crown, where the surface turns over.
+            const t = j / tall;
+            const y = lerp(low, high - 0.6, t + 0.12 * sin(PI * t) * t);
+            const [mid, half] = hull(y);
+            for (let i = 0; i <= wide; i++, k++) {
+                const turn = (i / wide) * TAU - PI;
+                const side = cos(turn) >= 0 ? 1 : -1;
+                const x = mid + half * sin(turn) * 0.985;
+                lay(point, x, y, side, 0.45);
+                position.set([point.x * 0.001, point.y * 0.001, point.z * 0.001], 3 * k);
+                const c = side > 0 ? ahead(point.x, y, point.z) : behind(x, y);
+                paint(point.x, y, side, 0, 2 * i < wide ? -1 : 1);
+                cover.set([c, side, ...source], 4 * k);
+                // Leave no speck of hair alone on the cheek.
+                if (i > 2 && y < 130 && cover[4 * k + 1] > 0) {
+                    const c0 = 4 * (k - 3);
+                    if (c < 0.5 && cover[c0] < 0.5) cover[c0 + 4] = cover[c0 + 8] = 0;
                 }
-                vertex(p, normal, flow, smoothstep(depth, 5, 30));
                 if (i && j) {
-                    const a = j * (wide + 1) + i;
-                    if (max(cover[a], cover[a - 1], cover[a - wide - 1], cover[a - wide - 2]) > 0)
-                        faces.push(a - wide - 2, a - 1, a - wide - 1, a - wide - 1, a - 1, a);
+                    const a = k,
+                        b = k - wide - 1;
+                    faces.push(b - 1, b, a - 1, a - 1, b, a);
                 }
             }
         }
-        if (gather) {
-            const base = points.length / 3;
-            const size = gather.radius * (gather.coils ? 0.52 : 0.74);
-            for (let j = 0; j <= 14; j++)
-                for (let i = 0; i <= 24; i++) {
-                    direction(normal, (i / 24) * TAU, (j / 14) * PI);
-                    const bump = 1 + 0.06 * sin(5 * normal.x + 7 * normal.y) * cos(6 * normal.z);
-                    const p = normal.clone().multiplyScalar(size * bump);
-                    p.y *= 0.88;
-                    flow.set(normal.z, 0.2, -normal.x).normalize();
-                    vertex(p.add(knot), normal, flow, 1);
-                    if (i && j) {
-                        const a = base + j * 25 + i;
-                        faces.push(a - 26, a - 1, a - 25, a - 25, a - 1, a);
-                    }
-                }
-        }
         const geometry = new BufferGeometry();
-        for (const [key, values, size] of [
-            ['position', points, 3],
-            ['normal', normals, 3],
-            ['comb', comb, 3],
-            ['dye', colours, 3],
-            ['cover', cover, 1],
-        ])
-            geometry.setAttribute(key, new BufferAttribute(new Float32Array(values), size));
+        geometry.setAttribute('position', new BufferAttribute(position, 3));
+        geometry.setAttribute('cover', new BufferAttribute(cover, 4));
         geometry.setIndex(faces);
-        return new Mesh(geometry, scalpMaterial());
+        geometry.computeVertexNormals();
+        const material = shellMaterial();
+        Object.assign(material.uniforms, atlas);
+        return new Mesh(geometry, material);
     }
 }
-const xAxis = new Vector3(1, 0, 0);
+
+// From millimetres on the head to the coordinates of the portrait.
+function portraitFrame(id) {
+    const { eye, axis, stretch } = guides[id];
+    const k2 = 412 * (axis[0] ** 2 + axis[1] ** 2);
+    return [eye[0] / 412, eye[1] / 412, axis[0] / k2, axis[1] / k2, stretch];
+}
 
 // Exact response of a critically damped spring following a root that
 // turns at constant speed within each frame. Integrate relative to that

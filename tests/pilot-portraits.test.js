@@ -41,7 +41,7 @@ const {
         globalName: 'floor',
         write: false,
     }).outputFiles[0].text + ';floor',
-    { AbortController, ArrayBuffer, TextDecoder }
+    { AbortController, ArrayBuffer, TextDecoder, atob }
 );
 const file = readFileSync('assets/lab/team.glb');
 
@@ -275,14 +275,22 @@ test.each(['glb', 'bin'])(
             const eyes = new Set();
             for (let i = 0; i < socket.count; ++i) eyes.add(socket.getZ(i));
             expect(eyes).toEqual(new Set([-1, 0, 1]));
-            const { comb, position } = parts.find(node => node.geometry.attributes.comb).geometry
-                .attributes;
-            expect(comb.count).toBe(position.count);
+            // Every strand needs a direction along its whole length, and the
+            // mass of hair below it a surface to light.
+            const strands = parts.find(node => node.geometry.attributes.p0).geometry.attributes;
+            const shell = parts.find(node => node.geometry.attributes.cover).geometry.attributes;
+            expect(shell.cover.count).toBe(shell.position.count);
+            const a = new Vector3(),
+                b = new Vector3();
             let missing = 0;
-            for (let i = 0; i < comb.count; ++i) {
-                const length = Math.hypot(comb.getX(i), comb.getY(i), comb.getZ(i));
-                if (!Number.isFinite(length) || length < 1e-5) ++missing;
-            }
+            for (let i = 0; i < shell.normal.count; ++i)
+                if (!(a.fromBufferAttribute(shell.normal, i).length() > 0.9)) ++missing;
+            for (let i = 0; i < strands.p0.count; ++i)
+                for (let k = 1; k < 6; ++k) {
+                    a.fromBufferAttribute(strands['p' + (k - 1)], i);
+                    b.fromBufferAttribute(strands['p' + k], i);
+                    if (!(a.distanceTo(b) > 1e-5)) ++missing;
+                }
             expect({ owner, missing }).toEqual({ owner, missing: 0 });
         }
     }
@@ -294,7 +302,6 @@ test.each(['glb', 'bin'])(
         const scene = await cast(ext === 'bin');
         const tiles = new Set();
         const irises = new Set();
-        const hairlines = new Set();
         const programs = new Set();
         for (const { owner } of stations) {
             const id = owner.toLowerCase();
@@ -320,12 +327,10 @@ test.each(['glb', 'bin'])(
             face.material.onBeforeCompile(shader);
             const { irisPigment, dermis, lensShape, whiskers } = shader.uniforms;
             const head = scene.getObjectByName(id + '_head');
-            // The root strip is projected from a rest frame in mm. A compressed
+            // Skin detail is laid out in a rest frame in mm. A compressed
             // face has its own origin and unit scale.
-            const { hairlineY, lidLead } = shader.uniforms;
-            expect(hairlineY.value).toHaveLength(17);
-            hairlines.add(hairlineY.value.join(','));
-            const [x, y, z, mm] = shader.uniforms.hairFrame.value;
+            const { lidLead } = shader.uniforms;
+            const [x, y, z, mm] = shader.uniforms.headFrame.value;
             const sample = new Vector3().fromBufferAttribute(face.geometry.attributes.position, 0);
             const expected = head
                 .worldToLocal(face.localToWorld(sample.clone()))
@@ -355,7 +360,6 @@ test.each(['glb', 'bin'])(
             }
         }
         expect(irises.size).toBe(stations.length);
-        expect(hairlines.size).toBe(stations.length);
         expect(programs.size).toBe(1);
         expect(tiles.size).toBe(1);
         const [tile] = tiles;
@@ -734,9 +738,9 @@ test('each portrait carries a centred pupil and distinct iris and hair detail', 
             }
             return values;
         }
-        const pupil = samples(145, 1233, 30);
-        const iris = samples(216, 1233, 30);
-        const hair = samples(1224, 1160, 400);
+        const pupil = samples(1489, 1489, 30);
+        const iris = samples(1560, 1489, 30);
+        const hair = samples(640, 8, 400);
         expect(Math.max(...pupil)).toBeLessThan(12);
         for (const island of [iris, hair]) {
             expect(Math.max(...island) - Math.min(...island)).toBeGreaterThan(25);

@@ -29,7 +29,7 @@ function castRevision() {
             'graphics/lab-garment.js',
             'graphics/lab-complexion.js',
             'graphics/lab-strands.js',
-            'graphics/lab-roots.js',
+            'graphics/hair-guides.js',
             'graphics/lab-groom.js',
             'graphics/lab-performance.js',
             'graphics/lab-motion.js',

@@ -117,7 +117,7 @@ function fibreMaterial(pose, lead) {
                     float glint = dot(tangent,normalize(view+L))+.095;
                     float key = clamp(.52+.55*dot(N,L),.04,1.);
                     colour += key*directionalLights[0].color*
-                        (.41*dye+.114*sqrt(dye)*exp(-53.*glint*glint));
+                        (.27*dye+.04*sqrt(dye)*exp(-53.*glint*glint));
                 #endif
                 ink = vec4(colour*(1.+.26*sin(phase)),coverage*fade);
                 gl_Position = projectionMatrix*eye;

@@ -83,7 +83,10 @@ def collar_stand(width, height):
     for k in range(13):
         i = k//2
         a, b = (rail(r,i) if k%2 else r[i] for r in (foot,rim))
-        top = b[2] + (height-36)*(.5+k/24)
+        # Run the open ends out under the lapels.
+        grow = min(1, .3+.25*k)
+        b = tuple(p+(q-p)*grow for p,q in zip(a,b))
+        top = b[2] + (height-36)*(.5+k/24)*grow
         row = []
         for t, bulge in ((0,0),(.08,1.4),(.54,2.1),(.93,1),(1,0),(1,-4)):
             x = a[0] + (b[0]-a[0])*t
