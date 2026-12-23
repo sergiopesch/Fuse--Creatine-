@@ -1,4 +1,4 @@
-import { developed } from './lab-likeness.js';
+import { developed } from './lab-sheet.js';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
 
 // Adapted from Humanoit src/portrait/{complexion,vermilion,iris,cornea,brows,periocular,head-material}.js
@@ -88,12 +88,12 @@ export function fitScalp(shader, node) {
             : [0, -122, 0, 1000],
     };
     shader.vertexShader =
-        'varying vec3 scalp; uniform vec4 headFrame;\n' +
+        'varying vec3 scalp, outward; uniform vec4 headFrame;\n' +
         shader.vertexShader.replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nscalp = position * headFrame.w + headFrame.xyz;'
+            '#include <begin_vertex>\nscalp = position * headFrame.w + headFrame.xyz; outward = normal;'
         );
-    shader.fragmentShader = 'varying vec3 scalp;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'varying vec3 scalp, outward;\n' + shader.fragmentShader;
 }
 
 export function shadePortrait(shader, id, tile) {
@@ -154,7 +154,15 @@ export function shadePortrait(shader, id, tile) {
 }
 
 const surface = /* glsl */ `
-    uniform vec3 sight;
+    uniform vec3 sight, turned;
+    uniform float cloak;
+    uniform sampler2D aroundMap;
+    // Place on the picture taken 45 degrees from the front (lab-turnaround.js).
+    vec2 sideUV(vec3 q) {
+        float x = .70710678*(q.x-turned.y*(q.z-20.));
+        vec2 cell = vec2(mod(turned.z,4.),floor(turned.z/4.));
+        return (clamp(vec2(x/420.+.5,(168.-q.y)/420.),.003,.997)+cell)/vec2(4.,2.);
+    }
     uniform float frame[5];
     uniform vec3 neckTint;
     uniform vec4 irisPigment, lipShape, browShape, eyeFit;
@@ -197,6 +205,16 @@ const surface = /* glsl */ `
 `;
 
 const pigment = /* glsl */ `
+    // Seen from the side only the moving part of the face is drawn here, and
+    // from behind nothing at all.
+    float far = -scalp.x*turned.y;
+    if (cloak>1.5 || cloak>.5 && (far>6.
+        ? far>96. || scalp.y<-122. || scalp.y>60. || scalp.z<16.
+        : abs(scalp.x)>64. || abs(scalp.y+37.)>70. || scalp.z<56.)) discard;
+    // From that side the outline is the one in the picture. Whatever turns
+    // away from its camera would show a second cheek beside it.
+    if (cloak>.5 && (far>24. && dot(outward,vec3(turned.y,0.,1.))<.14 ||
+        far>6. && texture2D(aroundMap,sideUV(scalp)).a<.45)) discard;
     #include <map_fragment>
     // Recover fine pigment contrast from the next mip. Keep the residual
     // bounded around lashes, nostrils and other very dark edges.
@@ -546,6 +564,7 @@ const light = /* glsl */ `
     // Facing the viewer, show the photograph with its own light. Lids, folds
     // and the open mouth still come from the moving surface.
     float shown = sight.z*(1.-smoothstep(mix(.19,.3,sight.x),mix(.33,.42,sight.x),planeDepth));
+    shown = max(shown,step(.001,turned.x));
     if (shown>0.) {
         vec3 taken = texture2D(map,vMapUv).rgb;
         if (cornea>0.) {
@@ -560,9 +579,17 @@ const light = /* glsl */ `
             taken = mix(taken,diffuseColor.rgb*1.15,was*smoothstep(.03,.1,length(gaze))*cornea);
             taken = mix(taken,follow,disc*cornea);
         }
+        if (turned.x>0.) {
+            vec3 slide = cornea>0. ? vec3(4.38,2.92,0.)*vec3(gaze,0.)
+                *(1.-smoothstep(.86,1.06,length(offset))) : vec3(0.);
+            taken = mix(taken,textureLod(aroundMap,sideUV(scalp-slide),
+                max(0.,log2(length(fwidth(scalp))*.9))).rgb,turned.x);
+        }
         taken = mix(taken,eyelid*1.25,.8*closed);
         taken *= 1.-skin*smile*(.2*fanMask*fanLines+.16*fold);
         outgoingLight = mix(outgoingLight,developed(taken),shown*(1.-oral));
+        // A rim light under the chin would draw a bright line on the neck.
+        outgoingLight *= 1.-.72*sight.z*(1.-shown)*smoothstep(-74.,-86.,scalp.y);
     }
     #include <opaque_fragment>
 `;

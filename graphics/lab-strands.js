@@ -15,7 +15,7 @@ import {
     UniformsUtils,
     Vector3,
 } from 'three';
-import { developed } from './lab-likeness.js';
+import { developed } from './lab-sheet.js';
 import { angleDelta } from './lab-blocking.js';
 import { guides, SIZE } from './hair-guides.js';
 

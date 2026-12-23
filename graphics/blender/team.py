@@ -23,6 +23,7 @@ from garment_fit import COLLARS, collar_stand, fit_garment
 from portrait_fit import (FEATURES, NECK, band, brow_lift, fit_neck, fit_orbits,
                           fit_portrait, refine_planes, lip_relief, smile_fold, socket_shade)
 from eyewear import spectacles
+from hand import faces as hand_faces, pose as pose_hand, shade as shade_hand
 
 DEST = Path(__file__).resolve().parents[2] / 'assets/lab/team.glb'
 scene = bpy.context.scene
@@ -269,73 +270,34 @@ def glove(hand, name, side, wrist, elbow, grip, point=False):
     rubber = '68a1bf'
     palm = wrist*.98
     hold = side<0 and name in ('ava', 'jules')
-    palm_start = len(hand.verts)
-    hand.loft([(.758, palm, -.131, .012, .032),
-               (.766, palm, -.13, .020, .039),
-               (.776, palm, -.126, .022, .042),
-               (.794, palm, -.122, .022, .039),
-               (.813, palm, -.117, .022, .037),
-               (.826, wrist, -.111, .025, .035),
-               (.834, wrist, -.11, .029, .037),
-               (.842, wrist, -.107, .031, .038),
-               (.862, wrist, -.1, .034, .042)], rubber, 14, .015)
-    # Sculpt the extensor tendons into the glove so they cannot intersect
-    # its surface as fingers flex. Carry the arc over the knuckle line.
-    for v in hand.verts[palm_start:]:
-        if side*(v.x-palm)>.01:
-            tendons = cos((v.y+.16)*2*pi/.0196)
-            v.x += side*.0017*tendons*exp(-((v.z-.781)/.025)**2)
-            v.z += .072*(v.y+.13)*exp(-((v.z-.77)/.019)**2)
-    # Thenar eminence and thumb oppose the fingers, never travel in their plane.
-    hand.oval((palm-side*.011,-.14,.792),(.016,.024,.031), rubber,
-              (-.46,.15*side,0), n=8,m=5)
+    # The thumb opposes the fingers, never travels in their plane.
     press = .35 if hold or point else grip
-    tip = Vector((palm-side*(.043+.011*press), -.186+.035*press, .75+.016*press))
+    tip = Vector((palm-side*(.043+.011*press), -.186+.035*press, .75+.045*press))
     if hold:
         tip = Vector((elbow+(.066 if name=='ava' else .047), -.164, .803 if name=='ava' else .78))
-    root = Vector((palm, -.142, .812))
-    hand.cord([root.lerp(tip,t)+Vector((-side*.002,-.009,.004))*sin(t*pi)
-               for t in (0,.25,.4,.56,.64,.77,.86,.95,1)],
-              [.013,.015,.014,.012,.0125,.0105,.011,.009,.004], rubber, 8)
-    # FK at MCP, PIP and DIP joints. Eased transitions at each joint keep
-    # fingertips rounded. Ring and fifth finger turn toward the scaphoid first.
+    # FK at MCP, PIP and DIP joints. Ring and fifth finger turn toward the
+    # scaphoid first.
+    fingers = []
     for j in range(4):
-        length = (.075,.083,.078,.061)[j]
-        radius = (.0099,.0102,.0094,.0082)[j]
-        base = Vector((palm,-.16+.0196*j,.772+.002*j))
         curl = (.08+j*.026)+grip*(.60+.033*j)
         if point:
             curl = -.014 if j==0 else .78
         if name=='mira':
             curl = .28 + j*.072
         opening = .045*(j-1.6)*(1-curl)
-        angles = (curl*1.24, curl*2.80, curl*3.85)
-        def direction(angle):
-            return Vector((-side*sin(angle), opening-.098, -cos(angle))).normalized()
-        a, b, c = [direction(x) for x in angles]
-        pip = base + a*length*.465
-        dip = pip + b*length*.303
-        tip = dip + c*length*.232
+        ways = [Vector((-side*sin(angle), opening, -cos(angle))).normalized()
+                for angle in (curl*1.24, curl*2.80, curl*3.85)]
         if hold:
             # Wrap the fingers around the different radii of a vial or cup.
-            vessel = Vector((elbow+(.05 if name=='ava' else .017),base.y,.767))
-            radius_at = (.055-.003*j if name=='ava' else .03)
-            def around(u):
-                theta = length*u/radius_at
-                return vessel+Vector((-cos(theta)*radius_at,-.004*u,-sin(theta)*radius_at))
-            base,pip,dip,tip = [around(t) for t in (0,.45,.77,1)]
-        chain = [base+Vector((0,.004,.014)),base,base.lerp(pip,.46),
-                 base.lerp(pip,.83),pip,pip.lerp(dip,.28),pip.lerp(dip,.65),dip,
-                 dip.lerp(tip,.45),dip.lerp(tip,.75),dip.lerp(tip,.92),tip]
-        # Glove compression at the joints, with shadow in the spaces between the fingers.
-        first = len(hand.colors)
-        hand.cord(chain,[radius*w for w in (1.07,1.23,1,.95,1.04,.97,.86,.93,.84,.78,.57,.25)],
-                  GLOVE, 7)
-        for i, v in enumerate(hand.verts[first:]):
-            segment = i//7
-            shade = (.77,.91,.9,.83,.99,.93,.89,.95,1,1.01,1,.94)[segment]
-            shade *= .91 if abs(v.y-chain[segment].y)>.007 else 1
-            hand.colors[first+i] = (.425*shade,.65*shade,.77*shade,1)
+            radius = .055-.003*j if name=='ava' else .03
+            length = (.075,.083,.078,.061)[j]
+            ways = [Vector((sin(t), -.05, -cos(t))).normalized()
+                    for t in (length*u/radius for u in (.22,.6,.88))]
+        fingers.append(ways)
+    first = len(hand.verts)
+    hand.verts.extend(pose_hand(side, palm, fingers, tip))
+    hand.colors.extend(shade_hand(color(rubber)))
+    hand.faces.extend(hand_faces(side, first))
     # A rolled rib in the nitrile above a few compression folds.
     hand.loft([(.832, wrist,-.109,.031,.038),(.837,wrist,-.108,.035,.04),
                (.841,wrist,-.107,.033,.042),(.845,wrist,-.106,.038,.045),

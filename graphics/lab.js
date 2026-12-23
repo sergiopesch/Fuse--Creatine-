@@ -2,7 +2,7 @@ import { useCompactLighting, createBackdrop } from './lab-lighting.js';
 import { speechAt } from './pilot-speech.js';
 import { createWalk } from './lab-walk.js';
 import * as THREE from 'three';
-import { loadBlock, loadTeam } from './models.js';
+import { loadBlock, loadTeam, loadTurnarounds } from './models.js';
 import { createDirector, createLens } from './lab-director.js';
 import { buildRoom } from './lab-room.js';
 import { batchTeam, createScientist, stationIds } from './lab-motion.js';
@@ -88,6 +88,16 @@ export async function mountLab(canvas, labels, onLoss) {
               label: labels[i],
               point: new THREE.Vector3(),
           }));
+    // The other sides of the crew arrive after the room has opened.
+    let turn;
+    loadTurnarounds(models)
+        .then(arriving => {
+            if (lost) return;
+            turn = arriving;
+            dirty = true;
+            schedule();
+        })
+        .catch(() => {});
     const occupied = [];
     const director = createDirector(team);
     const lens =
@@ -412,6 +422,7 @@ export async function mountLab(canvas, labels, onLoss) {
         bounce.intensity = fill * 3.4;
         bounce.position.copy(camera.position).lerp(look, 0.34);
         bounce.position.y += 0.34;
+        turn?.(camera, motion.matches ? undefined : time);
         room.update?.(time, camera, renderer, frameCue);
         if (lens)
             lens.render(

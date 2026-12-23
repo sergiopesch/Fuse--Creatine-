@@ -2,7 +2,8 @@ import { crewSteps } from './lab-portrait.js';
 import { breathe, paced } from './pace.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshopt-js';
-import { ImageLoader, RepeatWrapping, Texture } from 'three';
+import { ImageLoader, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { turnaroundSteps } from './lab-turnaround.js';
 
 // Every buffer used to unpack in one long task. Give each its own.
 let queue = Promise.resolve();
@@ -93,6 +94,25 @@ export async function shapeTeam() {
     await breathe();
     await paced(crewSteps(cast.scene, drape, matte));
     return cast;
+}
+
+// The sides and backs of the crew. Resolves to a function that turns the right
+// picture of everyone to the camera. The room works without them until then.
+export async function loadTurnarounds(models) {
+    const loading = [],
+        pictures = {};
+    for (const { name } of models) {
+        if (name === 'pipette') continue;
+        const map = picture('/assets/lab/turnarounds/' + name + '.webp', loading);
+        map.flipY = false;
+        map.colorSpace = SRGBColorSpace;
+        map.anisotropy = 4;
+        pictures[name] = map;
+    }
+    await Promise.all(loading);
+    const turn = await paced(turnaroundSteps(models, pictures));
+    turn.maps = Object.values(pictures);
+    return turn;
 }
 
 export async function loadTeam() {

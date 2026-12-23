@@ -38,6 +38,8 @@ async function mount(page) {
         const { mountFloor } = await import('/js/generated/pilot-floor.js');
         window.shift = state;
         window.room = await mountFloor(canvas, { state });
+        // Wait for the sides and backs of the crew, too.
+        if (!(await window.room.ready)) throw new Error('The crew has no other side');
     }, createShift().state);
 }
 

@@ -425,3 +425,13 @@ Use Node 24 with the root workspace lockfile. Dependency overrides keep the Verc
 **Rationale**: Heads barely moved and people froze after a single gesture, which stood out once the faces became photographs. The phone and jaw tracks already contain the timing, so no new data is needed.
 
 **Impact**: New `graphics/lab-prosody.js`. `speechAt` also supplies `beats` and `seconds`.
+
+---
+
+## 2026-12-23 | Generated pictures for the sides and backs of the lab crew
+
+**Decision**: Give each fictional researcher eight pictures, one every 45 degrees, generated offline from their portrait and the modelled figure, and drape them over the live rig. Keep the modelled hair as the stand-in while they load.
+
+**Rationale**: The one portrait covers about 30 degrees either way. Four rounds of modelling showed that hand-built hair and ears never match a photograph beside them.
+
+**Impact**: New `graphics/lab-turnaround.js`, `graphics/lab-sheet.js`, `graphics/blender/turnaround/` and six images fetched after the room opens. The method is for fictional people only.

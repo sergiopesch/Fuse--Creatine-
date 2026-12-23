@@ -3,6 +3,7 @@ import { fitScalp, shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
 import { fitLenses, groom } from './lab-groom.js';
 import { createSight } from './lab-likeness.js';
+import { covered, developed } from './lab-sheet.js';
 import { combHair, portraitFrame } from './lab-strands.js';
 import { finish } from './pace.js';
 
@@ -431,20 +432,29 @@ export function* crewSteps(root, drape, matte) {
                 // sampler bound even if an accessory compiles last.
                 shader.uniforms.twillTile = { value: tile };
                 shader.uniforms.drape = { value: drape };
+                shader.uniforms.covered = covered;
                 // USE_SKINNING is only defined in the vertex stage.
                 if (!shader.skinning) return;
                 const fabric = 'varying vec3 pattern; varying vec4 vPanel;\n';
                 shader.vertexShader =
                     fabric +
-                    'attribute vec4 panel;\n' +
+                    'attribute vec4 panel; uniform float covered;\n' +
                     shader.vertexShader.replace(
                         '#include <begin_vertex>',
                         `#include <begin_vertex>
-                        pattern = position; vPanel = panel;`
+                        pattern = position; vPanel = panel;
+                        #ifdef USE_COLOR
+                        // The photographs have their own, slimmer neck. Keep
+                        // this one inside it, to close the gaps at the edges.
+                        float slim = covered*.17*smoothstep(1.475,1.51,position.y)
+                            *smoothstep(.03,.06,vColor.r-vColor.b);
+                        transformed.xz -= slim*(position.xz+vec2(0.,.005));
+                        #endif`
                     );
                 shader.fragmentShader =
                     fabric +
-                    'uniform sampler2D twillTile, drape;\n' +
+                    'uniform sampler2D twillTile, drape; uniform float covered;\n' +
+                    developed +
                     shader.fragmentShader
                         .replace(
                             '#include <normal_fragment_maps>',
@@ -523,7 +533,13 @@ export function* crewSteps(root, drape, matte) {
                     neckColour = mix(neckColour,vec3(value),.19);
                     vec3 bounce = vColor.rgb*vec3(.433,.373,.345);
                     bounce *= (1.-.46*nape)*(1.+.27*textureGain);
-                    outgoingLight = mix(outgoingLight,mix(neckColour,bounce,.87*join),throat);
+                    vec3 underChin = mix(neckColour,bounce,.87*join);
+                    // Beside the photographs it shows where the head turns.
+                    // Give it their light instead of the lamps of the room.
+                    float towards = saturate(dot(normal,normalize(vViewPosition)));
+                    vec3 taken = vColor.rgb*(.3+.42*towards)*(1.-.35*underJaw*smoothstep(-.01,.03,pattern.z));
+                    underChin = mix(underChin,developed(taken*(1.+textureGain)),covered);
+                    outgoingLight = mix(outgoingLight,underChin,throat);
                     }
                     // Stitches down the placket, plus a thin return shadow
                     // inside the edge of the breast pocket.
@@ -582,6 +598,12 @@ export function* crewSteps(root, drape, matte) {
         });
         material.dermis = tile;
         material.sight = createSight();
+        // The view from either side of the front, once it has arrived.
+        material.around = {
+            map: { value: null },
+            turned: { value: new Vector3() },
+            cloak: { value: 0 },
+        };
         material.matte = matte;
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
@@ -594,6 +616,9 @@ export function* crewSteps(root, drape, matte) {
             };
             shader.uniforms.facialRange = { value: [front, 1 / (front - back)] };
             shader.uniforms.sight = material.sight;
+            shader.uniforms.aroundMap = material.around.map;
+            shader.uniforms.turned = material.around.turned;
+            shader.uniforms.cloak = material.around.cloak;
             shader.uniforms.frame = { value: portraitFrame(material.name.split(' ')[0]) };
             shader.uniforms.lidLead = { value: material.lidLead };
             fitScalp(shader, node);

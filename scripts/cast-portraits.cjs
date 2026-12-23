@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'assets/lab/headshots');
 const subjects = [...stations.map(({ owner }) => owner.toLowerCase()), 'pipette'];
 
-async function studio({ THREE, loadTeam, fitUniform }) {
+async function studio({ THREE, loadTeam, loadTurnarounds, fitUniform }) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(896, 896);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -59,6 +59,7 @@ async function studio({ THREE, loadTeam, fitUniform }) {
         }
         fitUniform(actor, id, spine, joints)();
     }
+    const surround = await loadTurnarounds(crew.children);
     // Shoulder angle, counter-turn, tilt, brow, smile and relaxed lid.
     const turns = {
         jules: [0.46, -0.32, -0.05, 0.12, 0.61, 0.115],
@@ -98,6 +99,9 @@ async function studio({ THREE, loadTeam, fitUniform }) {
         camera.position.set(0, centre + 0.028, robot ? 2.18 : 1.2);
         camera.lookAt(0, centre, 0);
         scene.add(actor);
+        scene.updateMatrixWorld();
+        camera.updateMatrixWorld();
+        surround(camera);
         renderer.render(scene, camera);
         crew.add(actor);
     };
@@ -126,7 +130,7 @@ capture(
     render,
     { viewport: { width: 896, height: 896 } },
     `import * as THREE from 'three';
-                import { loadTeam } from './graphics/models.js';
+                import { loadTeam, loadTurnarounds } from './graphics/models.js';
                 import { fitUniform } from './graphics/lab-garment.js';
-                window.ready = (${studio})({ THREE, loadTeam, fitUniform });`
+                window.ready = (${studio})({ THREE, loadTeam, loadTurnarounds, fitUniform });`
 );
