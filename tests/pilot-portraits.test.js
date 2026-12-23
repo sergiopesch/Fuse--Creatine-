@@ -23,7 +23,7 @@ const {
             contents: `export { Group, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
                 export { lightCrew } from './graphics/lab-portrait.js';
                 export { createExpression } from './graphics/lab-performance.js';
-                export { createHairMotion } from './graphics/lab-hair.js';
+                export { createHairMotion } from './graphics/lab-strands.js';
                 export { fitUniform } from './graphics/lab-garment.js';
                 export { MeshoptDecoder } from 'meshopt-js';
                 export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -41,7 +41,7 @@ const {
         globalName: 'floor',
         write: false,
     }).outputFiles[0].text + ';floor',
-    { AbortController, ArrayBuffer, TextDecoder }
+    { AbortController, ArrayBuffer, TextDecoder, atob }
 );
 const file = readFileSync('assets/lab/team.glb');
 
@@ -74,6 +74,8 @@ test('the Blender export keeps every portrait and expression channel attached', 
         expect(image.uri).toBe('portraits/' + id + '.webp');
         const vertices = gltf.accessors[face.attributes.POSITION].count;
         expect(face.targets).toHaveLength(7);
+        // A shape key left on in Blender would export a permanent grimace.
+        expect((mesh.weights ?? []).every(weight => weight === 0)).toBe(true);
         for (const shape of face.targets) {
             expect(gltf.accessors[shape.POSITION].count).toEqual(vertices);
         }
@@ -204,39 +206,19 @@ test.each(['glb', 'bin'])(
         const scene = await cast(ext === 'bin');
         for (const id of ['nina', 'ava', 'mira']) {
             const head = scene.getObjectByName(id + '_head');
-            const bob = id === 'nina';
-            const part = head.getObjectByName(id + (bob ? '_locks' : '_fibres'));
-            const mesh = part.isMesh ? part : part.children[0];
-            const { position, kind, deltaA, flex } = mesh.geometry.attributes;
-            const lever = bob ? flex : deltaA;
-            const vertex = new Vector3();
-            let roots = 0,
-                tips = 0,
-                detached = 0;
-            for (let i = 0; i < position.count; i++) {
-                if (!bob && kind.getX(i) !== 6) continue;
-                const moves = vertex.fromBufferAttribute(lever, i).lengthSq() > 0;
-                vertex.fromBufferAttribute(position, i).multiply(mesh.scale).add(mesh.position);
-                if (vertex.y >= (bob ? 0.144 : 0.187)) {
-                    roots++;
-                    if (moves) detached++;
-                } else if (moves) tips++;
-            }
-            expect(roots).toBeGreaterThan(60);
-            expect(detached).toBe(0);
-            expect(tips).toBeGreaterThan(200);
-
-            const shader = {
-                uniforms: {},
-                vertexShader: '#include <begin_vertex>',
-                fragmentShader: '',
-            };
-            mesh.material.onBeforeCompile(shader);
+            const { geometry, material } = head.getObjectByName(id + '_strands');
+            const { loose } = geometry.attributes;
             const channel = id === 'ava' ? 2 : 0;
-            const angles = bob
-                ? shader.uniforms.hairSwing.value
-                : mesh.material.uniforms.swing.value;
-            if (!bob) {
+            let free = 0;
+            for (let i = 0; i < loose.count; i++) {
+                if (loose.getX(i) > 0) free++;
+                expect(loose.getY(i)).toBe(channel / 2);
+            }
+            expect(free).toBeGreaterThan(40);
+            // The bend starts from nothing at the root of every strand.
+            expect(material.vertexShader).toMatch(/loose\.x/);
+            const angles = material.uniforms.swing.value;
+            if (id !== 'nina') {
                 // The ear studs remain fixed in both exports.
                 const studs = head
                     .getObjectByName(id + '_hair')
@@ -293,14 +275,22 @@ test.each(['glb', 'bin'])(
             const eyes = new Set();
             for (let i = 0; i < socket.count; ++i) eyes.add(socket.getZ(i));
             expect(eyes).toEqual(new Set([-1, 0, 1]));
-            const { comb, position } = parts.find(node => node.geometry.attributes.comb).geometry
-                .attributes;
-            expect(comb.count).toBe(position.count);
+            // Every strand needs a direction along its whole length, and the
+            // mass of hair below it a surface to light.
+            const strands = parts.find(node => node.geometry.attributes.p0).geometry.attributes;
+            const shell = parts.find(node => node.geometry.attributes.cover).geometry.attributes;
+            expect(shell.cover.count).toBe(shell.position.count);
+            const a = new Vector3(),
+                b = new Vector3();
             let missing = 0;
-            for (let i = 0; i < comb.count; ++i) {
-                const length = Math.hypot(comb.getX(i), comb.getY(i), comb.getZ(i));
-                if (!Number.isFinite(length) || length < 1e-5) ++missing;
-            }
+            for (let i = 0; i < shell.normal.count; ++i)
+                if (!(a.fromBufferAttribute(shell.normal, i).length() > 0.9)) ++missing;
+            for (let i = 0; i < strands.p0.count; ++i)
+                for (let k = 1; k < 6; ++k) {
+                    a.fromBufferAttribute(strands['p' + (k - 1)], i);
+                    b.fromBufferAttribute(strands['p' + k], i);
+                    if (!(a.distanceTo(b) > 1e-5)) ++missing;
+                }
             expect({ owner, missing }).toEqual({ owner, missing: 0 });
         }
     }
@@ -312,7 +302,6 @@ test.each(['glb', 'bin'])(
         const scene = await cast(ext === 'bin');
         const tiles = new Set();
         const irises = new Set();
-        const hairlines = new Set();
         const programs = new Set();
         for (const { owner } of stations) {
             const id = owner.toLowerCase();
@@ -338,33 +327,17 @@ test.each(['glb', 'bin'])(
             face.material.onBeforeCompile(shader);
             const { irisPigment, dermis, lensShape, whiskers } = shader.uniforms;
             const head = scene.getObjectByName(id + '_head');
-            const locks = head
-                .getObjectsByProperty('isMesh', true)
-                .find(part => part.geometry.attributes.ribbon);
-            const hair = { uniforms: {}, vertexShader: '', fragmentShader: '' };
-            locks.material.onBeforeCompile(hair);
-            // The root strip is projected from a shared rest frame. A compressed
-            // face and its hair can have different origins and unit scales.
-            const { hairlineY, lidLead } = shader.uniforms;
-            expect(hairlineY.value).toHaveLength(17);
-            expect(hair.uniforms.hairlineY.value).toEqual(hairlineY.value);
-            hairlines.add(hairlineY.value.join(','));
-            for (const [part, material] of [
-                [face, shader],
-                [locks, hair],
-            ]) {
-                const [x, y, z, mm] = material.uniforms.hairFrame.value;
-                const sample = new Vector3().fromBufferAttribute(
-                    part.geometry.attributes.position,
-                    0
-                );
-                const expected = head
-                    .worldToLocal(part.localToWorld(sample.clone()))
-                    .multiplyScalar(1000);
-                expected.y -= 122;
-                const projected = sample.multiplyScalar(mm).add(new Vector3(x, y, z));
-                expect(projected.distanceTo(expected)).toBeLessThan(0.001);
-            }
+            // Skin detail is laid out in a rest frame in mm. A compressed
+            // face has its own origin and unit scale.
+            const { lidLead } = shader.uniforms;
+            const [x, y, z, mm] = shader.uniforms.headFrame.value;
+            const sample = new Vector3().fromBufferAttribute(face.geometry.attributes.position, 0);
+            const expected = head
+                .worldToLocal(face.localToWorld(sample.clone()))
+                .multiplyScalar(1000);
+            expected.y -= 122;
+            const projected = sample.multiplyScalar(mm).add(new Vector3(x, y, z));
+            expect(projected.distanceTo(expected)).toBeLessThan(0.001);
             const fibres = head.getObjectByName(id + '_fibres');
             expect(fibres.material.uniforms.lidLead.value).toBe(lidLead.value);
             expect(Math.abs(lidLead.value)).toBeGreaterThan(0);
@@ -387,7 +360,6 @@ test.each(['glb', 'bin'])(
             }
         }
         expect(irises.size).toBe(stations.length);
-        expect(hairlines.size).toBe(stations.length);
         expect(programs.size).toBe(1);
         expect(tiles.size).toBe(1);
         const [tile] = tiles;
@@ -580,7 +552,7 @@ test.each([
 });
 
 test.each(['glb', 'bin'])(
-    'the .%s cast keeps the display aligned and the refined lock edges paired',
+    'the .%s cast keeps the display aligned and combs a full head of hair',
     async ext => {
         const scene = await cast(ext === 'bin');
         const eyes = scene.getObjectByName('pipette_eyes');
@@ -609,26 +581,44 @@ test.each(['glb', 'bin'])(
         expect(display.value[3]).toBeCloseTo(0.71);
 
         for (const { owner } of stations) {
-            const hair = scene.getObjectByName(owner.toLowerCase() + '_locks');
-            const { attributes, index } = hair.getObjectByProperty('isMesh', true).geometry;
-            const { ribbon, position, color, normal, uv, swatch } = attributes;
-            for (const attribute of [ribbon, color, normal, uv, swatch]) {
-                expect(attribute.count).toBe(position.count);
-                expect(attribute.array.every(Number.isFinite)).toBe(true);
+            const id = owner.toLowerCase();
+            const hair = scene.getObjectByName(id + '_strands');
+            const { attributes, instanceCount, boundingSphere } = hair.geometry;
+            const count = attributes.p0.count;
+            expect(count).toBeGreaterThan(4000);
+            expect(instanceCount).toBe(count);
+            for (const key of ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'facing', 'fibre', 'dye']) {
+                expect(attributes[key].count).toBe(count);
+                expect(attributes[key].array.every(Number.isFinite)).toBe(true);
             }
-            expect(swatch.array.some(x => x > 0)).toBe(true);
-            let ribbonFaces = 0;
-            let invalid = 0;
-            for (let i = 0; i < index.count; i += 3) {
-                const points = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-                const edges = points.map(v => ribbon.getX(v));
-                if (edges.every(x => x === 0)) continue;
-                ribbonFaces++;
-                if (!edges.includes(1) || !edges.includes(-1) || edges.includes(0)) invalid++;
+            // Keep the hair on the head: no strand crosses the eyes and all
+            // of them stay inside the volume used for culling.
+            let astray = 0,
+                blind = 0;
+            for (let i = 0; i < count; i++) {
+                for (const key of ['p0', 'p1', 'p2', 'p3', 'p4', 'p5']) {
+                    point.fromBufferAttribute(attributes[key], i);
+                    if (point.distanceTo(boundingSphere.center) > boundingSphere.radius) astray++;
+                    if (
+                        point.z > 0.08 &&
+                        Math.abs(point.x) < 0.055 &&
+                        Math.abs(point.y - 0.122) < 0.012
+                    )
+                        blind++;
+                }
             }
-            expect({ owner, invalid }).toEqual({ owner, invalid: 0 });
-            expect(ribbonFaces).toBeGreaterThan(500);
-            expect(position.count).toBeLessThan(16000);
+            expect({ id, astray, blind }).toEqual({ id, astray: 0, blind: 0 });
+            // Fewer strands far away, and the full head again up close.
+            const camera = new PerspectiveCamera(31, 1, 0.01, 100);
+            const renderer = { getContext: () => ({ drawingBufferHeight: 900 }) };
+            const drawn = [0.5, 6, 0.5].map(depth => {
+                hair.modelViewMatrix.makeTranslation(0, 0, -depth);
+                hair.material.onBeforeRender(renderer, scene, camera);
+                return hair.geometry.instanceCount;
+            });
+            expect(drawn[0]).toBe(count);
+            expect(drawn[1]).toBeLessThan(count / 2);
+            expect(drawn[2]).toBe(count);
         }
     }
 );
@@ -685,12 +675,10 @@ test.each(['glb', 'bin'])(
             expect(closing).toEqual(new Set([-1, 1])); // Both lash lines.
             expect(travel[2]).toBeGreaterThan(0.001); // brow
             expect(travel[3]).toBeGreaterThan(0.003); // closing lashes
-            expect(travel[4] > 0).toBe(id === 'nina');
             const bearded = id === 'theo' || id === 'jules';
             expect(travel[1] > 0.004).toBe(bearded);
             expect(travel[0] > 0.002).toBe(bearded);
             // Crossing the cutoff in either direction must restore the same geometry.
-            expect(travel[6] > 0).toBe(['ava', 'mira'].includes(id));
             expect(geometry.isInstancedBufferGeometry).toBe(true);
             expect(geometry.attributes.family.normalized).toBe(true);
             for (const depth of [0.5, 1, 20, 0.5]) {
@@ -731,6 +719,35 @@ test('the six detailed maps match the square layout of the original fitting plat
     }
 });
 
+test('the mattes keep the face and drop the background of every portrait', async () => {
+    const sharp = require('sharp');
+    const { data, info } = await sharp('assets/lab/portraits/mattes.webp')
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([1536, 1024]);
+    // The same order as the sheet in lab-likeness.js.
+    const order = ['mira', 'theo', 'ava', 'max', 'nina', 'jules'];
+    expect(readFileSync('graphics/lab-likeness.js', 'utf8')).toContain(
+        "const order = ['" + order.join("', '") + "'];"
+    );
+    order.forEach((id, i) => {
+        const alpha = (x, y) =>
+            data[info.channels * ((512 * Math.floor(i / 3) + y) * 1536 + 512 * (i % 3) + x)];
+        for (const [x, y] of [
+            [256, 200],
+            [256, 300],
+            [256, 480],
+        ])
+            expect({ id, x, y, alpha: alpha(x, y) > 250 }).toEqual({ id, x, y, alpha: true });
+        for (const [x, y] of [
+            [8, 200],
+            [503, 200],
+        ])
+            expect({ id, x, y, alpha: alpha(x, y) < 8 }).toEqual({ id, x, y, alpha: true });
+    });
+});
+
 test('each portrait carries a centred pupil and distinct iris and hair detail', async () => {
     const sharp = require('sharp');
     const irises = new Set();
@@ -750,9 +767,9 @@ test('each portrait carries a centred pupil and distinct iris and hair detail', 
             }
             return values;
         }
-        const pupil = samples(145, 1233, 30);
-        const iris = samples(216, 1233, 30);
-        const hair = samples(1224, 1160, 400);
+        const pupil = samples(1489, 129, 30);
+        const iris = samples(1560, 129, 30);
+        const hair = samples(640, 8, 400);
         expect(Math.max(...pupil)).toBeLessThan(12);
         for (const island of [iris, hair]) {
             expect(Math.max(...island) - Math.min(...island)).toBeGreaterThan(25);

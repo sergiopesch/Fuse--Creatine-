@@ -9,7 +9,7 @@ from mathutils import Vector
 
 def spectacles(part, name, skull):
     round_frame = name == 'max'
-    pigment = '483125' if round_frame else '172940'
+    pigment = '483125' if round_frame else '1f3f74'
     bridge = skull.data.vertices[168].co
     depth = -bridge.y*1000+5.2
     # Follow the rise of the nasal saddle. Wrap toward the temple and
@@ -25,9 +25,9 @@ def spectacles(part, name, skull):
                 (57,19),(68,13),(68,-3), (68,-19),(56,-31),(40,-31),
                 (24,-31),(11,-20),(11,-4)]
     else:
-        path = [(11,-4),(11,12),(16,15),(40,15),
-                (65,15),(71,14),(69,-2), (66,-23),(61,-25),(40,-25),
-                (21,-25),(14,-22),(11,-4)]
+        path = [(11,-4),(11,10),(17,13),(40,14),
+                (63,15),(70,13),(68,-3), (66,-20),(58,-24),(40,-24),
+                (22,-24),(13,-19),(11,-4)]
     contour = []
     for i in range(0,12,3):
         a,b,c,d = (Vector(pair) for pair in path[i:i+4])
@@ -38,7 +38,7 @@ def spectacles(part, name, skull):
         rows = []
         for i,(x,h) in enumerate(contour):
             dx, dy = contour[(i+1)%len(contour)]-contour[i-1]
-            radius = (.93 if round_frame else 1.25) + .36*(h+21)/40
+            radius = (.8 if round_frame else .72) + .3*(h+21)/40
             r = radius/sqrt(dx*dx+dy*dy)
             # Four bevel stations keep a thin light-catching edge on
             # either side of the channel, even in a profile view.
@@ -56,10 +56,10 @@ def spectacles(part, name, skull):
         post = point(side,75,5,-2)
         part.cord([pin,post,Vector((side*.086,-.077,1.656)),
                    Vector((side*.09,-.029,1.655)),Vector((side*.088,-.012,1.642))],
-                  [.002,.002,.00175,.0015,.001],pigment,5)
-        part.cord([pin,post],.00225,'b99669' if round_frame else '64798d',5)
+                  [.0014,.0014,.0013,.0012,.001],pigment,5)
+        part.cord([pin,post],.0016,'b99669' if round_frame else '64798d',5)
         # Keep hardware seated against the nose even on a head turn.
         part.cord([point(side,12,-3),point(side,9,-8,-4)],.0013,'a28a70',4)
     part.cord([point(1,x,h,1) for x,h in
                [(-12,4),(-9,6.5),(0,7.8),(9,6.5),(12,4)]],
-              .00132 if round_frame else .00163,pigment,6)
+              .0011 if round_frame else .00105,pigment,6)

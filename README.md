@@ -61,7 +61,7 @@ npm run lab:cast
 npm run build
 ```
 
-`block.py` exports the product mesh and Cycles stills. `team.py` rebuilds the team from the fictional portraits and the measurements committed alongside it. See [fitting the crew](docs/lab-rendering.md#fit-the-fictional-crew) before replacing a portrait. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
+`block.py` exports the product mesh and Cycles stills. `drape.py` simulates the coat cloth and `team.py` rebuilds the team from the fictional portraits and the measurements committed alongside it. See [fitting the crew](docs/lab-rendering.md#fit-the-fictional-crew) before replacing a portrait. `bench.py` reuses the block design to render `square.webp` and the rotation frames in `tumble.webp`. Append `-- --poster-only` to its command to regenerate only the bench still. See [graphics architecture and visual checks](docs/architecture.md#graphics).
 
 ### Rebuild the bench physics
 

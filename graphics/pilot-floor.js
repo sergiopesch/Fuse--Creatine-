@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadBlock, shapeTeam } from './models.js';
+import { loadBlock, loadTurnarounds, shapeTeam } from './models.js';
 import { createBackdrop, useCompactLighting } from './lab-lighting.js';
 import { createLens } from './lab-director.js';
 import { roomSteps } from './lab-room.js';
@@ -163,7 +163,7 @@ export async function mountFloor(canvas, options) {
     const float = gl.getExtension('EXT_color_buffer_float');
     const lens = !software && float ? createLens(renderer) : null;
     const surface = lens?.warmer(scene, camera) ?? warmer(renderer, scene, camera);
-    let team, cast;
+    let team, cast, models, turn;
     try {
         const product = await block;
         if (gl.isContextLost()) throw new Error('WebGL context lost during startup');
@@ -172,7 +172,7 @@ export async function mountFloor(canvas, options) {
         // the largest download, is still on its way.
         if (!software) await surface.start();
         cast = await actors;
-        const models = stationIds.map(id => cast.scene.getObjectByName(id));
+        models = stationIds.map(id => cast.scene.getObjectByName(id));
         team = [];
         for (const [i, model] of models.entries()) {
             scene.add(model);
@@ -239,7 +239,8 @@ export async function mountFloor(canvas, options) {
         frame = 0,
         last = 0,
         time = 0;
-    let conversation = false;
+    let conversation = false,
+        closeness = 0;
     let state = options.state,
         free = false,
         paused = false,
@@ -353,8 +354,21 @@ export async function mountFloor(canvas, options) {
         inspection = updateCrew(motion.matches ? 0 : time, state, camera.position);
         equipment.update(time, state);
         countdown(state);
+        turn?.(camera, motion.matches ? undefined : time);
         room.update(time, camera, renderer, instrumentFrame(cue, state));
-        if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);
+        // Rack the focus over about half a second.
+        closeness = motion.matches
+            ? Number(conversation)
+            : clamp(closeness + (conversation ? 2 : -3) * dt, 0, 1);
+        if (lens)
+            lens.render(
+                scene,
+                camera,
+                pose.focus,
+                null,
+                !!moving || free,
+                THREE.MathUtils.smoothstep(closeness, 0, 1)
+            );
         else if (backdrop) backdrop.render(camera);
         else renderer.render(scene, camera);
         if (software) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -482,8 +496,25 @@ export async function mountFloor(canvas, options) {
         dispose();
         options.loss?.();
     });
+    // The room opens with the crew facing forward. Fetch their other sides
+    // after that, and build the shaders before the first picture shows.
+    async function lookAround() {
+        const arriving = await loadTurnarounds(models);
+        if (!disposed)
+            await (lens?.warmer(scene, camera) ?? warmer(renderer, scene, camera)).finish();
+        if (disposed) {
+            for (const map of arriving.maps) map.dispose();
+            return;
+        }
+        turn = arriving;
+        last = 0;
+        queue();
+        return true;
+    }
     draw(performance.now());
     return {
+        // Without the pictures the modelled hair and coats stay in view.
+        ready: lookAround().catch(() => {}),
         move,
         answer() {
             if (free || !state.station || conversation) return;

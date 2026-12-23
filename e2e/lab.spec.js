@@ -20,6 +20,7 @@ test('the pilot starts without fetching the archive or its controller', async ({
         ...archiveFiles,
         '/js/generated/pilot-floor.js',
         '/assets/lab/team.bin',
+        '/assets/lab/drape.webp',
         '/assets/models/fuse.bin',
     ]) {
         expect(requests).not.toContain(file);
@@ -52,7 +53,7 @@ test('the pilot downloads alongside the sound bus and mounts after it', async ({
 test('the room requests its code and portraits without waiting for the crew', async ({ page }) => {
     const requests = [];
     page.on('request', request => requests.push(assetPath(new URL(request.url()).pathname)));
-    const portraits = () => requests.filter(file => file.includes('/lab/portraits/'));
+    const portraits = () => requests.filter(file => /\/lab\/portraits\/(?!mattes)/.test(file));
     let release;
     const crew = new Promise(resolve => {
         release = resolve;
@@ -80,6 +81,8 @@ test('the room requests its code and portraits without waiting for the crew', as
     // Three.js picks up the same responses instead of downloading them again.
     expect(new Set(portraits()).size).toBe(6);
     expect(portraits()).toHaveLength(6);
+    for (const map of ['drape', 'portraits/mattes'])
+        expect(requests.filter(file => file === `/assets/lab/${map}.webp`)).toHaveLength(1);
 });
 
 test('station view keeps the portrait poster at the exact crop breakpoint', async ({ page }) => {

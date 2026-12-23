@@ -201,7 +201,8 @@ export function createExpression(id, joints) {
             glance,
             reaction,
             floor,
-            phones = floor?.articulation
+            phones = floor?.articulation,
+            stressed = 0
         ) {
             if (!face) return;
             // Recorded lines supply an envelope. Preview and legacy data
@@ -234,7 +235,8 @@ export function createExpression(id, joints) {
                 open =
                     (width * (1 - teeth) + 0.129 * hiss + 0.165 * f + 0.22 * h + 0.085 * ridge) *
                     excursion;
-                open = clamp(open, 0, 1);
+                // Carry the jaw further on the open vowels than on the rest.
+                open = clamp(open * (1 + 0.42 * a + 0.12 * e), 0, 1.32);
             }
             // Ease the 25 Hz sampled jaw over the next display frames. A
             // static view and the reversible archive read the sample directly.
@@ -301,7 +303,7 @@ export function createExpression(id, joints) {
             face[1] =
                 brow +
                 accent *
-                    (0.34 * emphasis +
+                    (0.34 * Math.max(emphasis, 1.25 * stressed) +
                         0.21 * listening +
                         0.18 * response +
                         0.24 * greet -
@@ -353,7 +355,7 @@ export function createExpression(id, joints) {
                 const bite = f * (1 - b) * speaking;
                 face[8] = bite;
                 face[9] =
-                    Math.max(0.62 * e, 0.76 * hiss, 0.92 * f, 0.33 * a, 0.16 * articulation) *
+                    Math.max(0.4 * e, 0.5 * hiss, 0.92 * f, 0.3 * a, 0.16 * articulation) *
                     (1 - b) *
                     speaking;
                 face[10] = bias * (articulation + 0.26 * ridge - 0.32 * u) * speaking;

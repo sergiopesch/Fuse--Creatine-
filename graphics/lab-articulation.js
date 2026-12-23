@@ -124,7 +124,9 @@ function controls(mesh, point, mm, mouth) {
         // A rounded vowel keeps the centre open and seals the
         // lateral thirds. Scale by jaw excursion in the driver.
         const curl = bell(height / 12) * bell(u / 1.22) * front;
-        const close = smoothstep(Math.abs(u), 0.18, 0.67) * bell(height / 14) * front;
+        // Follow an ellipse, or the lower lip hangs to a point.
+        const round = Math.min(1, Math.abs(u) / 0.66);
+        const close = (1.1 - Math.sqrt(1 - round * round)) * bell(height / 14) * front;
         const fall = -morphs[0].getY(i) * mm;
         funnel(i, -14 * u * curl, (fall - 2.46) * close, 3.4 * curl);
     }
@@ -149,18 +151,18 @@ function teeth(add, join, cap, mouth, style) {
                 const slope = side * centre * 0.038;
                 const edge =
                     y +
-                    (lower ? -1.62 : -overbite) +
+                    (lower ? -3.1 : -overbite) +
                     0.002 * centre * centre +
                     (k === 1 ? 0.61 : 0) +
                     side * 0.19 * Math.sin(cant + k);
-                const pigment = tone * (lower ? 0.52 : 1) * (1 - 0.125 * k);
+                const pigment = tone * (lower ? 0.4 : 0.9) * (1 - 0.17 * k);
                 let previous;
                 for (const [height, wide, depth, back, light] of [
                     [0, 0.79, 0.14, 1.33, 0.65],
                     [0.47, 0.96, 0.25, 0.69, 0.92],
                     [1.7, 1, 0.57, 0.22, 1],
-                    [4.9, 0.96, 0.94, 0.15, 0.84],
-                    [7.5, 0.85, 1, 0.72, 0.53],
+                    [4.9, 0.96, 0.94, 0.15, 0.66],
+                    [7.5, 0.85, 1, 0.72, 0.33],
                     [9, 0.7, 0.83, 1.27, 0.24],
                 ]) {
                     const row = [];
@@ -333,7 +335,7 @@ export function fitArticulation(mesh, id) {
         shader.uniforms.oralPose = { value: mesh.morphTargetInfluences };
         shader.uniforms.tonguePose = { value: tip };
         shader.uniforms.lidLead = { value: mesh.material.lidLead };
-        const data = 'varying vec3 oralState; varying vec2 vDetail;\n';
+        const data = 'varying vec3 oralState; varying vec2 vDetail; varying float rounded;\n';
         shader.vertexShader =
             data +
             'attribute vec3 rim0,rim1,rim2; uniform float lidLead; attribute vec2 oral; uniform vec2 tonguePose; uniform float oralPose[13];\n' +
@@ -351,11 +353,15 @@ export function fitArticulation(mesh, id) {
             }else{
                 float hinge = step(1.5,oral.x);
                 float tip = oral.y*oral.y;
+                // Rounded lips close in front of the teeth.
+                transformed.z -= (1.-soft)*.004*oralPose[12];
+                transformed.y -= hinge*(1.-soft)*.0045*oralPose[12];
                 transformed += hinge*vec3(.00197*oralPose[10],-.00595*jaw,-.00194*jaw);
                 transformed += soft*tip*vec3(0.,.009*tonguePose.x+.0027*jaw-.00365*tonguePose.y,
                     .0126*tonguePose.y-.002*tonguePose.x);
                 transformed.y += soft*jaw*.0051;
             }
+            rounded = oralPose[12];
             oralState = vec3(soft,jaw,oralPose[9]+soft*(.5*tonguePose.x+1.4*tonguePose.y));`
             );
         shader.fragmentShader =
@@ -372,7 +378,8 @@ export function fitArticulation(mesh, id) {
                 float rim = 1.-abs(dot(normal,normalize(vViewPosition)));
                 vec3 ivory = diffuseColor.rgb;
                 outgoingLight *= (.16+.38*reveal)*(1.-.62*rim);
-                outgoingLight += ivory*(.035+.135*reveal)*(1.+soft);
+                outgoingLight += ivory*(.03+.11*reveal)*(1.+soft);
+                outgoingLight *= 1.-(1.-soft)*.72*min(1.,rounded);
                 outgoingLight *= 1.-.52*soft;
                 outgoingLight += soft*vec3(.014,.002,.003)*reveal;
             }

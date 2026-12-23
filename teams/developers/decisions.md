@@ -1,5 +1,17 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-23 | Show the portrait itself from the front
+
+Two rounds of better modelling still fell short of the reference portraits. Drape the photograph over the rigged figure instead, cut out with a soft matte, and let the live face move the same picture. The six portraits are generated and fictional, so animating them is acceptable. Never do this with a photograph of a real person. The likeness holds to about 35 degrees off axis. Beyond that the modelled sides and back take over, and they remain an estimate from one front view. The skull behind the ears is now rounded, and conversations blur the room on a graphics processor. The background removed from the atlases saves about 270 KB. A software renderer takes about 30% longer per frame than before the crew was reworked.
+
+## 2026-12-22 | Let the portraits drive the whole likeness
+
+Invented hairstyles and coloured zips made the crew look like different people from their portraits. Measure hair coverage and direction from each portrait offline, ship the result as a small grid and paint the hair with the photograph. Match collars, glasses and jewellery to the same picture. Frame conversations with a longer lens. The sides and back of each head are still inferred from one front view. Matching those needs portraits from more angles or scanned heads.
+
+## 2026-12-22 | Comb the hair at load and simulate the coat once
+
+Exported hair ribbons read as plastic shells, and sine-wave coat ripples read as noise. Grow about 7,000 instanced strands per head in the browser and drop the hair from the model, which takes the packed crew from 401,740 to 287,166 bytes. Bake one cloth simulation into a 14 KB map that all six coats share. A frame draws about 13% more triangles in the opening view. Check it on a low-end phone. The sleeve bands and coloured shoulder piping are gone. Collars, zips and pocket insignia still tell the team apart.
+
 ## 2026-12-21 | Give every homepage scene a rest
 
 Chapters used to dissolve into each other without a pause, so a quarter of the desktop scroll had no readable copy and the block dissolved in about 240 px. Each chapter now rests, the dissolve has a screen of its own on desktop and phone, and one file sets the timing. The page is longer in exchange. The research questions move in different ways instead of sharing a crossfade. The page closes on the block, a cup and the sign-up. Keep the closing cup and the two-cup slider as illustrations. The slider says that both sides are the same photo.
@@ -403,3 +415,23 @@ Use Node 24 with the root workspace lockfile. Dependency overrides keep the Verc
 **Rationale**: Simpler deployment, integrated with frontend hosting, sufficient for current scale. AWS introduces unnecessary complexity at this stage.
 
 **Impact**: Removed `docs/architecture/` AWS docs, using Upstash Redis for state.
+
+---
+
+## 2026-12-23 | Lab gestures derived from the recorded lines
+
+**Decision**: Derive head, brow, posture and hand movement from the stressed syllables of each recorded line, instead of one fixed gesture per line.
+
+**Rationale**: Heads barely moved and people froze after a single gesture, which stood out once the faces became photographs. The phone and jaw tracks already contain the timing, so no new data is needed.
+
+**Impact**: New `graphics/lab-prosody.js`. `speechAt` also supplies `beats` and `seconds`.
+
+---
+
+## 2026-12-23 | Generated pictures for the sides and backs of the lab crew
+
+**Decision**: Give each fictional researcher eight pictures, one every 45 degrees, generated offline from their portrait and the modelled figure, and drape them over the live rig. Keep the modelled hair as the stand-in while they load.
+
+**Rationale**: The one portrait covers about 30 degrees either way. Four rounds of modelling showed that hand-built hair and ears never match a photograph beside them.
+
+**Impact**: New `graphics/lab-turnaround.js`, `graphics/lab-sheet.js`, `graphics/blender/turnaround/` and six images fetched after the room opens. The method is for fictional people only.

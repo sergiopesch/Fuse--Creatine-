@@ -9,8 +9,16 @@ const root = path.resolve(__dirname, '..');
 const output = process.argv[2] || path.join(root, 'assets/lab/bench');
 
 async function shoot(width) {
-    const { THREE, loadTeam, buildRoom, createScientist, stationIds, createTransfer, delivery } =
-        window.lab;
+    const {
+        THREE,
+        loadTeam,
+        loadTurnarounds,
+        buildRoom,
+        createScientist,
+        stationIds,
+        createTransfer,
+        delivery,
+    } = window.lab;
     // Keep the skyline, room and lab fixtures continuous across every cut.
     // Defocus each depth separately so the background never bleeds into a face.
     const height = Math.round((width * 9) / 16);
@@ -86,6 +94,7 @@ async function shoot(width) {
         studio.add(actor);
         cast[id] = createScientist(actor, { shadow: () => () => {} }, id, i);
     }
+    const turn = await loadTurnarounds(stationIds.map(id => cast[id]?.model).filter(Boolean));
     let phone = false;
     function character(id, x, y, yaw, span, focus, blur = 0) {
         // The phone sees the centre 26% of the plate, aligned at 31% in
@@ -166,6 +175,9 @@ async function shoot(width) {
         camera.rotation.set(0, 0, 0);
         camera.fov = (2 * Math.atan(span / (2 * distance)) * 180) / Math.PI;
         camera.updateProjectionMatrix();
+        studio.updateMatrixWorld();
+        camera.updateMatrixWorld();
+        turn(camera);
         renderer.render(studio, camera);
         layer(blur);
         rig.model.visible = false;
@@ -213,7 +225,7 @@ async function shoot(width) {
         frame.putImageData(bg, 0, 0);
         if (id === 'mira') {
             character('theo', 0.443, 0.43, 0.15, 0.94, [0.4, 1.1, 0.7], 2);
-            character('mira', 0.25, 0.36, 0.63, 0.57, [0.75, 1.19, 0.62]);
+            character('mira', 0.25, 0.36, 0.36, 0.57, [0.42, 1.3, 0.75]);
         } else if (id === 'max') {
             character('jules', 0.47, 0.387, -0.1, 0.87, [-0.3, 1.39, 0.5], 1.5);
             character('max', 0.246, 0.322, 0.15, 0.59, [0.2, 1.5, 0.4]);
@@ -292,8 +304,8 @@ async function encode(frame, width, height, budget, webp = false) {
 const imports = `
         import * as THREE from 'three';
         import {createTransfer,delivery} from './graphics/pilot-transfer.js';
-        import {loadTeam} from './graphics/models.js';
+        import {loadTeam,loadTurnarounds} from './graphics/models.js';
         import {buildRoom} from './graphics/lab-room.js';
         import {stationIds,createScientist} from './graphics/lab-motion.js';
-        window.lab={THREE,loadTeam,buildRoom,createScientist,stationIds,createTransfer,delivery};`;
+        window.lab={THREE,loadTeam,loadTurnarounds,buildRoom,createScientist,stationIds,createTransfer,delivery};`;
 capture(render, {}, imports);

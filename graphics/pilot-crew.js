@@ -455,6 +455,8 @@ export function createCrew(team, samplePosition) {
             cue.vocal = address ? state.vocal : undefined;
             actor.articulation = address ? state.articulation : undefined;
             actor.lips = address ? state.lips : undefined;
+            actor.beats = address ? state.beats : undefined;
+            actor.seconds = state.seconds;
             cue.batch.batchId = 'B-' + state.run;
             cue.title = (active || jobs[target]).toUpperCase();
             cue.reading =

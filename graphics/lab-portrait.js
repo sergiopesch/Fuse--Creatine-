@@ -1,9 +1,10 @@
 import { fitArticulation } from './lab-articulation.js';
-import { fitRoots } from './lab-roots.js';
-import { shadePortrait, skinTile } from './lab-complexion.js';
+import { fitScalp, shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
-import { fitLenses } from './lab-groom.js';
-import { bindHairBend, lightHair } from './lab-hair.js';
+import { fitLenses, groom } from './lab-groom.js';
+import { createSight } from './lab-likeness.js';
+import { covered, developed } from './lab-sheet.js';
+import { combHair, portraitFrame } from './lab-strands.js';
 import { finish } from './pace.js';
 
 // Malar projection, jaw taper, chin projection and left/right fullness
@@ -47,7 +48,7 @@ function shapeCheeks(node, id, scale, ox, oy) {
 // Project the half-edge onto the two tangent planes (cubic PN edge).
 // A single midpoint is shared by adjacent triangles and all seven poses.
 // Keep the mobile eyelids, mouth opening and their closing seams intact.
-function* refineContour(node, scale, ox, oy, fine, cap = false) {
+function* refineContour(node, scale, ox, oy, fine) {
     const { geometry } = node;
     const { position, normal } = geometry.attributes;
     const count = position.count;
@@ -62,11 +63,7 @@ function* refineContour(node, scale, ox, oy, fine, cap = false) {
         if (split.has(key)) return split.get(key);
         const x = Math.abs(ox + 0.5 * scale * (position.getX(i) + position.getX(j)));
         const y = oy + 0.5 * scale * (position.getY(i) + position.getY(j));
-        if (cap) {
-            // Smooth the scalp and bun without subdividing a second
-            // time along the already cubic edges of the loose locks.
-            if (geometry.attributes.ribbon.getY(i) || y < 0.076) return -1;
-        } else if (x < 0.061 && y > 0.019 && y < 0.161) return -1;
+        if (x < 0.061 && y > 0.019 && y < 0.161) return -1;
         edge.subVectors(a.fromBufferAttribute(position, j), b.fromBufferAttribute(position, i));
         const length = edge.length() * scale;
         if (fine && y > 0.055 && x < 0.069) return -1;
@@ -407,7 +404,7 @@ export const lightCrew = root => finish(crewSteps(root));
 
 // Preparing six portraits takes over a second on a phone. Pause between
 // strands, triangles and faces so the page stays usable meanwhile.
-export function* crewSteps(root) {
+export function* crewSteps(root, drape, matte) {
     const tile = skinTile();
     const styles = [];
     // Sampled from the neck vertices in the neutral garment. Carry the
@@ -434,54 +431,67 @@ export function* crewSteps(root) {
                 // rigid and skinned variants of this material. Keep the
                 // sampler bound even if an accessory compiles last.
                 shader.uniforms.twillTile = { value: tile };
+                shader.uniforms.drape = { value: drape };
+                shader.uniforms.covered = covered;
                 // USE_SKINNING is only defined in the vertex stage.
                 if (!shader.skinning) return;
-                const fabric = 'varying vec3 pattern;\n';
+                const fabric = 'varying vec3 pattern; varying vec4 vPanel;\n';
                 shader.vertexShader =
                     fabric +
+                    'attribute vec4 panel; uniform float covered;\n' +
                     shader.vertexShader.replace(
                         '#include <begin_vertex>',
                         `#include <begin_vertex>
-                        pattern = position;`
+                        pattern = position; vPanel = panel;
+                        #ifdef USE_COLOR
+                        // The photographs have their own, slimmer neck. Keep
+                        // this one inside it, to close the gaps at the edges.
+                        float slim = covered*.17*smoothstep(1.475,1.51,position.y)
+                            *smoothstep(.03,.06,vColor.r-vColor.b);
+                        transformed.xz -= slim*(position.xz+vec2(0.,.005));
+                        #endif`
                     );
                 shader.fragmentShader =
                     fabric +
-                    'uniform sampler2D twillTile;\n' +
+                    'uniform sampler2D twillTile, drape; uniform float covered;\n' +
+                    developed +
                     shader.fragmentShader
                         .replace(
                             '#include <normal_fragment_maps>',
                             `
                         #include <normal_fragment_maps>
-                        // Tension travels diagonally from the armpit to the placket.
-                        // Map both the displacement and its gradient in rest space.
+                        // Folds simulated in Blender (graphics/blender/drape.py):
+                        // slope around and along the cloth, then exposure.
                         float sideX = abs(pattern.x);
-                        float tension = pattern.y - .48*sideX - .17*pattern.z;
-                        float rib = exp(-pow2((tension-1.145)/.121))*smoothstep(.044,.177,sideX);
-                        float elbow = exp(-pow2((pattern.y-1.12)/.083))*smoothstep(.17,.193,sideX);
-                        float waist = exp(-pow2((pattern.y-1.04)/.103))*(1.-smoothstep(.15,.21,sideX));
-                        float sleeve = pattern.y + .48*pattern.z + .14*pattern.x;
-                        float seamLine = sideX-.117-.24*(pattern.y-1.29);
-                        float dart = exp(-pow2(seamLine/.046))*exp(-pow2((pattern.y-1.32)/.163));
-                        float longFold = 111.*seamLine+1.55*sin(26.*pattern.y+pattern.x*4.);
-                        float pull = 104.*tension+1.65*sin(pattern.x*33.+pattern.y*13.);
-                        float curl = 152.*sleeve+2.*cos(pattern.x*31.);
-                        float ripple = .61*rib*sin(pull) + .56*dart*sin(longFold) +
-                            .68*elbow*(sin(curl)+.38*sin(1.8*curl)) +
-                            .38*waist*sin(137.*pattern.y+3.6*sin(pattern.x*16.));
-                        float relief = ripple * .0026;
-                        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-                        vec3 u = cross(dy,normal), v = cross(normal,dx);
-                        float det = dot(dx,u);
-                        vec3 gradient = dFdx(relief)*u+dFdy(relief)*v;
-                        float fabric = smoothstep(.24,.52,diffuseColor.g);
-                        normal = normalize(normal-fabric*sign(det)*gradient/max(1.e-8,abs(det)));`
+                        float turn = atan(vPanel.x,vPanel.y)*.1591549;
+                        // Read across the seam of the unwrapped angle without
+                        // selecting its smallest mip.
+                        float shifted = fract(turn);
+                        vec2 weft = vec2(fwidth(turn)<=fwidth(shifted) ? turn : shifted, vPanel.z);
+                        vec3 folds = texture2D(drape,weft).rgb;
+                        float fabric = vPanel.w;
+                        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+                        vec2 ux = dFdx(weft), uy = dFdy(weft);
+                        vec3 east = cross(py,normal)*ux.x+cross(normal,px)*uy.x;
+                        vec3 north = cross(py,normal)*ux.y+cross(normal,px)*uy.y;
+                        vec2 slope = (folds.xy-.502)*3.7*fabric;
+                        normal = normalize(normal-slope.x*normalize(east+1.e-9)*faceDirection
+                            -slope.y*normalize(north+1.e-9)*faceDirection);
+                        float shade = mix(1.,min(1.08,pow(folds.z*1.32,1.6)),fabric);`
                         )
                         .replace(
                             '#include <opaque_fragment>',
                             `
                     float weave = dot(diffuseColor.rgb,vec3(.22,.67,.11));
                     float nap = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.);
-                    outgoingLight += diffuseColor.rgb * (vec3(.07,.075,.083) + nap * .1);
+                    outgoingLight += diffuseColor.rgb * nap * .06;
+                    // The tall windows and the pendant are soft and to one
+                    // side. Shape the cloth with them, so an indirectly lit
+                    // coat keeps its folds and the turn of the body.
+                    vec3 daylight = normalize(mat3(viewMatrix)*vec3(-.45,.72,.34));
+                    vec3 side = normalize(cross(vec3(0.,1.,0.),normalize(vViewPosition)));
+                    float modelling = .5+.5*dot(normal,normalize(daylight-.42*side));
+                    outgoingLight *= mix(.57,1.13,modelling);
                     // Reflect a cool fill on white cotton, preserving the
                     // darker uniform trim, nitrile gloves and skin tones.
                     outgoingLight *= mix(vec3(1.),vec3(.938,.981,1.03),smoothstep(.39,.7,weave));
@@ -498,34 +508,44 @@ export function* crewSteps(root) {
                         .124*resolved*(.55*thread+.45*crossings));
                     float y = pattern.y;
                     float throat = smoothstep(1.47,1.494,y)*smoothstep(.012,.054,diffuseColor.r-diffuseColor.b);
+                    outgoingLight *= shade;
+                    if (throat > 0.) {
                     float tendon = exp(-pow2((sideX-.025-.37*(y-1.50))/.009));
                     float underJaw = smoothstep(1.468,1.536,y-.44*sideX);
-                    outgoingLight *= 1. + cotton*(.116*ripple-.105*abs(ripple));
                     // Keep the throat within the face's colour range. The
                     // side tendons emerge from the collar below each ear.
                     vec2 neckUV = vec2(pattern.x+1.2*pattern.z,y+.16*sideX);
                     vec4 throatGrain = texture2D(twillTile,neckUV*27.);
                     float crease = exp(-pow2((y-1.489+.003*sin(74.*pattern.x))/.0014));
                     float textureGain = dot(throatGrain-.5,vec4(.16,.13,-.12,.054));
-                    vec3 shade = vec3(1.06,1.02,1.04)*(.89-.34*underJaw+.112*tendon-.086*crease);
+                    vec3 tone = vec3(1.06,1.02,1.04)*(.89-.34*underJaw+.112*tendon-.086*crease);
                     float lateral = smoothstep(.022,.061,sideX);
                     vec3 reflected = vec3(.067,.036,.025)*lateral*(1.-.48*underJaw);
-                    vec3 neckColour = (outgoingLight*shade+reflected)*(1.+textureGain);
+                    vec3 neckColour = (outgoingLight*tone+reflected)*(1.+textureGain);
                     float nape = (1.-smoothstep(-.021,.008,pattern.z))*
                         smoothstep(1.518,1.582,y-.28*sideX+.004*textureGain);
                     neckColour *= 1.-.57*nape;
                     // Transfer lighting gradually before the two surfaces
                     // intersect. Resolve in the same rest frame as the head.
-                    vec3 hinge = (pattern-vec3(0.,1.528,.02))/vec3(.87,.91,.92);
+                    vec3 hinge = (pattern-vec3(0.,1.528,.02))/vec3(.87,.87,.92);
                     float join = smoothstep(-.022,.022,hinge.y+.21*hinge.z);
                     float value = dot(neckColour,vec3(.24,.68,.08));
                     neckColour = mix(neckColour,vec3(value),.19);
                     vec3 bounce = vColor.rgb*vec3(.433,.373,.345);
                     bounce *= (1.-.46*nape)*(1.+.27*textureGain);
-                    outgoingLight = mix(outgoingLight,mix(neckColour,bounce,.87*join),throat);
+                    vec3 underChin = mix(neckColour,bounce,.87*join);
+                    // Beside the photographs it shows where the head turns.
+                    // Give it their light instead of the lamps of the room.
+                    float towards = saturate(dot(normal,normalize(vViewPosition)));
+                    vec3 taken = vColor.rgb*(.3+.42*towards)*(1.-.35*underJaw*smoothstep(-.01,.03,pattern.z));
+                    underChin = mix(underChin,developed(taken*(1.+textureGain)),covered);
+                    outgoingLight = mix(outgoingLight,underChin,throat);
+                    }
                     // Stitches down the placket, plus a thin return shadow
                     // inside the edge of the breast pocket.
-                    float stitches = 1.-smoothstep(.18,.54,fwidth(y)*202.);
+                    float gauge = fwidth(y);
+                    if (pattern.z > .016 && cotton > 0.) {
+                    float stitches = 1.-smoothstep(.18,.54,gauge*202.);
                     stitches *= .5+.5*sin(1270.*y);
                     float welt = exp(-pow2((sideX-.011)/.0015))*(1.-smoothstep(1.272,1.305,y));
                     vec2 box = abs(pattern.xy-vec2(-.104,1.227))-vec2(.035,.042);
@@ -533,6 +553,7 @@ export function* crewSteps(root) {
                     float pocket = exp(-pow2((slit-.001)/.004));
                     outgoingLight *= 1.-smoothstep(.016,.072,pattern.z)*cotton*
                         (.33*pocket+.21*welt*(1.-.78*stitches));
+                    }
                     // Contact shadow under the chin, behind the lapels
                     // and in the two folds between ribs and arms.
                     float chin = length((pattern-vec3(0.,1.542,.068))/vec3(.092,.066,.095));
@@ -544,30 +565,13 @@ export function* crewSteps(root) {
             };
             return;
         }
-        if (material.name.endsWith(' hair')) {
-            if (material.name === 'Skin and hair') {
-                const frame = node.parent.name.endsWith('_hair') ? node.parent : node;
-                const id = frame.name.split('_')[0];
-                if (id === 'max' || id === 'nina')
-                    styles.push(function* () {
-                        frame.add(fitLenses(node, id));
-                        yield;
-                    });
-            }
-            const style = lightHair(node);
-            if (style)
+        if (material.name === 'Skin and hair') {
+            const frame = node.parent.name.endsWith('_hair') ? node.parent : node;
+            const id = frame.name.split('_')[0];
+            if (id === 'max' || id === 'nina')
                 styles.push(function* () {
-                    yield* style();
-                    const packed = node.parent.name.endsWith('_locks');
-                    yield* refineContour(
-                        node,
-                        packed ? node.scale.x : 1,
-                        0,
-                        packed ? node.position.y : 0,
-                        false,
-                        true
-                    );
-                    bindHairBend(node);
+                    frame.add(fitLenses(node, id));
+                    yield;
                 });
             return;
         }
@@ -587,9 +591,20 @@ export function* crewSteps(root) {
         const attach = fitArticulation(node, material.name.split(' ')[0]);
         styles.push(function* () {
             attach();
+            const head = node.parent.name.endsWith('_head') ? node.parent : node;
+            head.add(yield* groom(node));
+            head.add(yield* combHair(node));
             yield;
         });
         material.dermis = tile;
+        material.sight = createSight();
+        // The view from either side of the front, once it has arrived.
+        material.around = {
+            map: { value: null },
+            turned: { value: new Vector3() },
+            cloak: { value: 0 },
+        };
+        material.matte = matte;
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
         material.onBeforeCompile = shader => {
@@ -600,8 +615,13 @@ export function* crewSteps(root) {
                 value: node.parent.name.endsWith('_head') ? 1000 * node.scale.x : 1000,
             };
             shader.uniforms.facialRange = { value: [front, 1 / (front - back)] };
+            shader.uniforms.sight = material.sight;
+            shader.uniforms.aroundMap = material.around.map;
+            shader.uniforms.turned = material.around.turned;
+            shader.uniforms.cloak = material.around.cloak;
+            shader.uniforms.frame = { value: portraitFrame(material.name.split(' ')[0]) };
             shader.uniforms.lidLead = { value: material.lidLead };
-            fitRoots(shader, node);
+            fitScalp(shader, node);
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);
         };
     }

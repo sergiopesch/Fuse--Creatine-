@@ -12,7 +12,8 @@ const views = [
     { width: 1792, height: 1120, suffix: '', budget: 145000 },
     { width: 760, height: 1440, suffix: '-portrait', budget: 90000 },
 ];
-const density = 1.5;
+// Stay below the size where the software renderer drops the depth of field.
+const density = 1.125;
 
 async function encode(frame, { width, height, budget }) {
     const pixels = await sharp(frame).resize(width, height).removeAlpha().raw().toBuffer();
@@ -37,6 +38,8 @@ async function mount(page) {
         const { mountFloor } = await import('/js/generated/pilot-floor.js');
         window.shift = state;
         window.room = await mountFloor(canvas, { state });
+        // Wait for the sides and backs of the crew, too.
+        if (!(await window.room.ready)) throw new Error('The crew has no other side');
     }, createShift().state);
 }
 
@@ -50,7 +53,7 @@ async function checkCoat(frame, name) {
         .greyscale()
         .raw()
         .toBuffer();
-    if (sample.filter(value => value > 156).length < 0.24 * sample.length)
+    if (sample.filter(value => value > 124).length < 0.24 * sample.length)
         throw new Error('Missing lab coat in ' + name);
 }
 

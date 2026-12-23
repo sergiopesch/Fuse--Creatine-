@@ -2,7 +2,8 @@ import { crewSteps } from './lab-portrait.js';
 import { breathe, paced } from './pace.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshopt-js';
-import { Texture } from 'three';
+import { ImageLoader, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { turnaroundSteps } from './lab-turnaround.js';
 
 // Every buffer used to unpack in one long task. Give each its own.
 let queue = Promise.resolve();
@@ -42,6 +43,25 @@ function later(pictures) {
     };
 }
 
+// Folds of the lab coats, simulated by graphics/blender/drape.py.
+function foldMap(pictures) {
+    const drape = picture('/assets/lab/drape.webp', pictures);
+    drape.wrapS = RepeatWrapping;
+    drape.anisotropy = 4;
+    return drape;
+}
+
+function picture(url, pictures) {
+    const texture = new Texture();
+    pictures.push(
+        new ImageLoader().loadAsync(url).then(image => {
+            texture.image = image;
+            texture.needsUpdate = true;
+        })
+    );
+    return texture;
+}
+
 // The packed files are opaque binary data, independent of CDN compression.
 // Keep Blender's exports usable on older browsers and during rolling deploys.
 async function load(path, pictures) {
@@ -65,12 +85,34 @@ export const loadBlock = () => load('/assets/models/fuse');
 // Resolves once the crew is shaped. Await `portraits` before drawing them.
 export async function shapeTeam() {
     const pictures = [];
+    const drape = foldMap(pictures);
+    const matte = picture('/assets/lab/portraits/mattes.webp', pictures);
+    matte.flipY = false;
     const cast = await load('/assets/lab/team', pictures);
     cast.portraits = Promise.all(pictures);
     cast.portraits.catch(() => {});
     await breathe();
-    await paced(crewSteps(cast.scene));
+    await paced(crewSteps(cast.scene, drape, matte));
     return cast;
+}
+
+// The sides and backs of the crew. Resolves to a function that turns the right
+// picture of everyone to the camera. The room works without them until then.
+export async function loadTurnarounds(models) {
+    const loading = [],
+        pictures = {};
+    for (const { name } of models) {
+        if (name === 'pipette') continue;
+        const map = picture('/assets/lab/turnarounds/' + name + '.webp', loading);
+        map.flipY = false;
+        map.colorSpace = SRGBColorSpace;
+        map.anisotropy = 4;
+        pictures[name] = map;
+    }
+    await Promise.all(loading);
+    const turn = await paced(turnaroundSteps(models, pictures));
+    turn.maps = Object.values(pictures);
+    return turn;
 }
 
 export async function loadTeam() {

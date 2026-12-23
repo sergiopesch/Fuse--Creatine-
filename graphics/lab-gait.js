@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Quaternion } from 'three';
 import { angleDelta } from './lab-blocking.js';
+import { stance } from './lab-prosody.js';
 
 const { cos, sin, sqrt, atan2, PI } = Math;
 const { clamp, smoothstep, lerp } = MathUtils;
@@ -116,7 +117,8 @@ export function createGait(model, joints) {
     let pivot;
     return (mark, actor, time) => {
         const facing = model.rotation.y;
-        let sway = 0.009 * sin(time * 0.87) * (1 - mark.walk);
+        // Rest on one leg and change over, as people do on their feet all day.
+        let sway = 0.019 * stance(time) * (1 - mark.walk);
         if (mark.step > 0 && mark.step < mark.steps) {
             pivot = null;
             sway += walk(legs, mark, model.scale.y);

@@ -21,14 +21,16 @@ const destinations = {
 };
 // Answer a direct question at the operator's eye level. At the wet
 // stations step around the glass instead of looking through the tank.
-// These are destinations on the same collision-checked walkable floor.
+// These are destinations on the same collision-checked walkable floor. Stand
+// about two metres back and zoom in, as a portrait photographer would: any
+// closer and the lens enlarges the nose and shrinks the ears.
 const conversations = {
-    grain: [3.8, 1.675, 0.49, 4.35, 1.59, 2.04, 24],
-    blend: [2.14, 1.585, 0.58, 2.82, 1.477, 2.03, 24],
+    grain: [3.635, 1.689, 0.025, 4.35, 1.59, 2.04, 18.6, 26.5, 20.1],
+    blend: [1.936, 1.603, 0.145, 2.82, 1.477, 2.03, 18.6, 26.5, 20.1],
     press: [-1.52, 1.705, 2.01, -1.83, 1.631, 0.82, 31],
-    heat: [1.65, 1.607, -2.65, 1.065, 1.523, -4.155, 24],
-    stir: [-1.58, 1.576, -2.12, -1.82, 1.481, -0.71, 27],
-    assay: [4.72, 1.65, -3.78, 4.9, 1.59, -2.25, 25],
+    heat: [1.825, 1.621, -2.198, 1.065, 1.523, -4.155, 18.6, 26.5, 20.1],
+    stir: [-1.472, 1.605, -2.755, -1.82, 1.481, -0.71, 18.8, 26, 20.2],
+    assay: [4.67, 1.659, -4.208, 4.9, 1.59, -2.25, 19.7, 27.7, 21.2],
 };
 
 export const pins = {
