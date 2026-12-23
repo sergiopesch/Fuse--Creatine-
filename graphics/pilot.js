@@ -646,7 +646,8 @@ export function mount() {
                 for (const file of floorCode) hint(file, { rel: 'modulepreload' });
                 for (const file of ['/assets/lab/team.bin', '/assets/models/fuse.bin'])
                     hint(file, asset);
-                hint('/assets/lab/drape.webp', { ...asset, as: 'image' });
+                for (const file of ['drape', 'portraits/mattes'])
+                    hint('/assets/lab/' + file + '.webp', { ...asset, as: 'image' });
             }
             const { mountFloor } = await import('/js/generated/pilot-floor.js');
             // The model names its portraits only once it is unpacked. Request

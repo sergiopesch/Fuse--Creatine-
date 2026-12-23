@@ -2,7 +2,8 @@ import { fitArticulation } from './lab-articulation.js';
 import { fitScalp, shadePortrait, skinTile } from './lab-complexion.js';
 import { Float32BufferAttribute, Vector3, MathUtils } from 'three';
 import { fitLenses, groom } from './lab-groom.js';
-import { combHair } from './lab-strands.js';
+import { createSight } from './lab-likeness.js';
+import { combHair, portraitFrame } from './lab-strands.js';
 import { finish } from './pace.js';
 
 // Malar projection, jaw taper, chin projection and left/right fullness
@@ -402,7 +403,7 @@ export const lightCrew = root => finish(crewSteps(root));
 
 // Preparing six portraits takes over a second on a phone. Pause between
 // strands, triangles and faces so the page stays usable meanwhile.
-export function* crewSteps(root, drape) {
+export function* crewSteps(root, drape, matte) {
     const tile = skinTile();
     const styles = [];
     // Sampled from the neck vertices in the neutral garment. Carry the
@@ -497,9 +498,10 @@ export function* crewSteps(root, drape) {
                         .124*resolved*(.55*thread+.45*crossings));
                     float y = pattern.y;
                     float throat = smoothstep(1.47,1.494,y)*smoothstep(.012,.054,diffuseColor.r-diffuseColor.b);
+                    outgoingLight *= shade;
+                    if (throat > 0.) {
                     float tendon = exp(-pow2((sideX-.025-.37*(y-1.50))/.009));
                     float underJaw = smoothstep(1.468,1.536,y-.44*sideX);
-                    outgoingLight *= shade;
                     // Keep the throat within the face's colour range. The
                     // side tendons emerge from the collar below each ear.
                     vec2 neckUV = vec2(pattern.x+1.2*pattern.z,y+.16*sideX);
@@ -522,9 +524,12 @@ export function* crewSteps(root, drape) {
                     vec3 bounce = vColor.rgb*vec3(.433,.373,.345);
                     bounce *= (1.-.46*nape)*(1.+.27*textureGain);
                     outgoingLight = mix(outgoingLight,mix(neckColour,bounce,.87*join),throat);
+                    }
                     // Stitches down the placket, plus a thin return shadow
                     // inside the edge of the breast pocket.
-                    float stitches = 1.-smoothstep(.18,.54,fwidth(y)*202.);
+                    float gauge = fwidth(y);
+                    if (pattern.z > .016 && cotton > 0.) {
+                    float stitches = 1.-smoothstep(.18,.54,gauge*202.);
                     stitches *= .5+.5*sin(1270.*y);
                     float welt = exp(-pow2((sideX-.011)/.0015))*(1.-smoothstep(1.272,1.305,y));
                     vec2 box = abs(pattern.xy-vec2(-.104,1.227))-vec2(.035,.042);
@@ -532,6 +537,7 @@ export function* crewSteps(root, drape) {
                     float pocket = exp(-pow2((slit-.001)/.004));
                     outgoingLight *= 1.-smoothstep(.016,.072,pattern.z)*cotton*
                         (.33*pocket+.21*welt*(1.-.78*stitches));
+                    }
                     // Contact shadow under the chin, behind the lapels
                     // and in the two folds between ribs and arms.
                     float chin = length((pattern-vec3(0.,1.542,.068))/vec3(.092,.066,.095));
@@ -575,6 +581,8 @@ export function* crewSteps(root, drape) {
             yield;
         });
         material.dermis = tile;
+        material.sight = createSight();
+        material.matte = matte;
         material.roughness = 0.72;
         material.customProgramCacheKey = () => 'fuse-portrait';
         material.onBeforeCompile = shader => {
@@ -585,6 +593,8 @@ export function* crewSteps(root, drape) {
                 value: node.parent.name.endsWith('_head') ? 1000 * node.scale.x : 1000,
             };
             shader.uniforms.facialRange = { value: [front, 1 / (front - back)] };
+            shader.uniforms.sight = material.sight;
+            shader.uniforms.frame = { value: portraitFrame(material.name.split(' ')[0]) };
             shader.uniforms.lidLead = { value: material.lidLead };
             fitScalp(shader, node);
             shadePortrait(shader, material.name.split(' ')[0], material.dermis);

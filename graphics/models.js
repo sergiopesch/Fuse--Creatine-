@@ -44,16 +44,21 @@ function later(pictures) {
 
 // Folds of the lab coats, simulated by graphics/blender/drape.py.
 function foldMap(pictures) {
-    const drape = new Texture();
+    const drape = picture('/assets/lab/drape.webp', pictures);
     drape.wrapS = RepeatWrapping;
     drape.anisotropy = 4;
+    return drape;
+}
+
+function picture(url, pictures) {
+    const texture = new Texture();
     pictures.push(
-        new ImageLoader().loadAsync('/assets/lab/drape.webp').then(image => {
-            drape.image = image;
-            drape.needsUpdate = true;
+        new ImageLoader().loadAsync(url).then(image => {
+            texture.image = image;
+            texture.needsUpdate = true;
         })
     );
-    return drape;
+    return texture;
 }
 
 // The packed files are opaque binary data, independent of CDN compression.
@@ -80,11 +85,13 @@ export const loadBlock = () => load('/assets/models/fuse');
 export async function shapeTeam() {
     const pictures = [];
     const drape = foldMap(pictures);
+    const matte = picture('/assets/lab/portraits/mattes.webp', pictures);
+    matte.flipY = false;
     const cast = await load('/assets/lab/team', pictures);
     cast.portraits = Promise.all(pictures);
     cast.portraits.catch(() => {});
     await breathe();
-    await paced(crewSteps(cast.scene, drape));
+    await paced(crewSteps(cast.scene, drape, matte));
     return cast;
 }
 

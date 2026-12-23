@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitLikeness } from './lab-likeness.js';
 
 const { smoothstep, clamp } = THREE.MathUtils;
 
@@ -197,6 +198,7 @@ export function fitUniform(model, id, spine, joints) {
     model.add(coat);
     coat.bind(new THREE.Skeleton(bones), model.matrixWorld);
     coat.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.1);
+    fitLikeness(model, id, coat, joints.head);
     return () => {
         sleeves[0].drape();
         sleeves[1].drape();

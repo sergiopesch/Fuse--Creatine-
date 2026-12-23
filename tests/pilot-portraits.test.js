@@ -719,6 +719,35 @@ test('the six detailed maps match the square layout of the original fitting plat
     }
 });
 
+test('the mattes keep the face and drop the background of every portrait', async () => {
+    const sharp = require('sharp');
+    const { data, info } = await sharp('assets/lab/portraits/mattes.webp')
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([1536, 1024]);
+    // The same order as the sheet in lab-likeness.js.
+    const order = ['mira', 'theo', 'ava', 'max', 'nina', 'jules'];
+    expect(readFileSync('graphics/lab-likeness.js', 'utf8')).toContain(
+        "const order = ['" + order.join("', '") + "'];"
+    );
+    order.forEach((id, i) => {
+        const alpha = (x, y) =>
+            data[info.channels * ((512 * Math.floor(i / 3) + y) * 1536 + 512 * (i % 3) + x)];
+        for (const [x, y] of [
+            [256, 200],
+            [256, 300],
+            [256, 480],
+        ])
+            expect({ id, x, y, alpha: alpha(x, y) > 250 }).toEqual({ id, x, y, alpha: true });
+        for (const [x, y] of [
+            [8, 200],
+            [503, 200],
+        ])
+            expect({ id, x, y, alpha: alpha(x, y) < 8 }).toEqual({ id, x, y, alpha: true });
+    });
+});
+
 test('each portrait carries a centred pupil and distinct iris and hair detail', async () => {
     const sharp = require('sharp');
     const irises = new Set();
@@ -738,8 +767,8 @@ test('each portrait carries a centred pupil and distinct iris and hair detail', 
             }
             return values;
         }
-        const pupil = samples(1489, 1489, 30);
-        const iris = samples(1560, 1489, 30);
+        const pupil = samples(1489, 129, 30);
+        const iris = samples(1560, 129, 30);
         const hair = samples(640, 8, 400);
         expect(Math.max(...pupil)).toBeLessThan(12);
         for (const island of [iris, hair]) {

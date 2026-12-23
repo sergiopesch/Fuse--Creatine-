@@ -28,6 +28,8 @@ function castRevision() {
             'graphics/lab-articulation.js',
             'graphics/lab-garment.js',
             'graphics/lab-complexion.js',
+            'assets/lab/portraits/mattes.webp',
+            'graphics/lab-likeness.js',
             'graphics/lab-strands.js',
             'graphics/hair-guides.js',
             'graphics/lab-groom.js',

@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'assets/lab/headshots');
 const subjects = [...stations.map(({ owner }) => owner.toLowerCase()), 'pipette'];
 
-async function studio({ THREE, loadTeam }) {
+async function studio({ THREE, loadTeam, fitUniform }) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(896, 896);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -41,6 +41,24 @@ async function studio({ THREE, loadTeam }) {
     light(2.2, 1.3, 2, 0xdceaff, 0.71);
     scene.add(new THREE.HemisphereLight(0xfff4ee, 0x95765c, 1.69));
     const { scene: crew } = await loadTeam();
+    // Dress them as on the floor, which also fits the photographic layer.
+    for (const id of ['mira', 'theo', 'ava', 'max', 'nina', 'jules']) {
+        const actor = crew.getObjectByName(id);
+        const joints = Object.fromEntries(
+            'head armL armR forearmL forearmR legL legR shinL shinR'
+                .split(' ')
+                .map(key => [key, actor.getObjectByName(id + '_' + key)])
+        );
+        const spine = new THREE.Group();
+        spine.position.y = 0.95;
+        actor.add(spine);
+        const { armL, armR, head } = joints;
+        for (const part of [armL, armR, head, actor.getObjectByName(id + '_coat')]) {
+            part.position.y -= 0.95;
+            spine.add(part);
+        }
+        fitUniform(actor, id, spine, joints)();
+    }
     // Shoulder angle, counter-turn, tilt, brow, smile and relaxed lid.
     const turns = {
         jules: [0.46, -0.32, -0.05, 0.12, 0.61, 0.115],
@@ -109,5 +127,6 @@ capture(
     { viewport: { width: 896, height: 896 } },
     `import * as THREE from 'three';
                 import { loadTeam } from './graphics/models.js';
-                window.ready = (${studio})({ THREE, loadTeam });`
+                import { fitUniform } from './graphics/lab-garment.js';
+                window.ready = (${studio})({ THREE, loadTeam, fitUniform });`
 );

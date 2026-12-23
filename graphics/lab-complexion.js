@@ -1,3 +1,4 @@
+import { developed } from './lab-likeness.js';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
 
 // Adapted from Humanoit src/portrait/{complexion,vermilion,iris,cornea,brows,periocular,head-material}.js
@@ -105,7 +106,7 @@ export function shadePortrait(shader, id, tile) {
     shader.uniforms.dermis = { value: tile };
     shader.uniforms.whiskers = { value: id === 'theo' ? 0.7 : id === 'jules' ? 1 : 0 };
     const portrait =
-        'varying vec4 vSocket; varying vec2 vDisc; varying vec3 headRight, headUp; varying float planeDepth, strain; varying vec4 lips; varying vec4 expression;\n';
+        'varying vec4 vSocket; varying vec2 vDisc, gaze; varying vec3 headRight, headUp; varying float planeDepth, strain; varying vec4 lips; varying vec4 expression;\n';
     shader.vertexShader =
         portrait +
         'attribute vec2 lipUV; attribute vec3 stretch; attribute vec4 socket; attribute float eyeSide; uniform vec2 facialRange; uniform float headUnits, lidLead;\n' +
@@ -135,6 +136,7 @@ export function shadePortrait(shader, id, tile) {
             // Follow the translating patch in head space. The eyelids
             // occlude a disc of constant diameter as the aperture closes.
             vec2 travel = vec2(morphTargetInfluences[2],morphTargetInfluences[3]);
+            gaze = travel;
             vec2 shift = (transformed.xy-position.xy)*headUnits;
             vec2 centre = vec2(4.38,2.92)*travel;
             vDisc = vec2(eyeSide*socket.x,socket.y) +
@@ -142,6 +144,7 @@ export function shadePortrait(shader, id, tile) {
             );
     shader.fragmentShader =
         portrait +
+        developed +
         surface +
         shader.fragmentShader
             .replace('#include <map_fragment>', pigment)
@@ -151,6 +154,8 @@ export function shadePortrait(shader, id, tile) {
 }
 
 const surface = /* glsl */ `
+    uniform vec3 sight;
+    uniform float frame[5];
     uniform vec3 neckTint;
     uniform vec4 irisPigment, lipShape, browShape, eyeFit;
     uniform float lensShape, whiskers;
@@ -176,7 +181,7 @@ const surface = /* glsl */ `
         float angle = radians(eyeFit.w)*sign(vSocket.z);
         vec2 axis = mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*q/max(.001,r);
         float radius = mix(.315,.974,t) + .38*(.38-aperture)*t*(1.-t);
-        vec2 uv = (vec2(1504.,1504.)+125.*axis*radius)/1648.;
+        vec2 uv = (vec2(1504.,144.)+125.*axis*radius)/1648.;
         float level = clamp(log2(max(1.,118.*footprint)),0.,4.);
         vec3 pigment = textureLod(atlas,uv,level).rgb;
         // Retain the subject's colour in the coarse mips, where a
@@ -538,5 +543,26 @@ const light = /* glsl */ `
     float wetEdge = lip*bell((abs(rise)-1.26)/.97)*(1.-seal);
     outgoingLight += vec3(.055,.039,.042)*wetEdge*(.46+.54*grooves)*sheen;
     #endif
+    // Facing the viewer, show the photograph with its own light. Lids, folds
+    // and the open mouth still come from the moving surface.
+    float shown = sight.z*(1.-smoothstep(mix(.19,.3,sight.x),mix(.33,.42,sight.x),planeDepth));
+    if (shown>0.) {
+        vec3 taken = texture2D(map,vMapUv).rgb;
+        if (cornea>0.) {
+            // Slide the photographed iris with the gaze.
+            vec2 move = vec2(4.38,2.92)*gaze;
+            vec2 shift = vec2(move.x*frame[2]+move.y/frame[4]*frame[3],
+                move.x*frame[3]-move.y/frame[4]*frame[2]);
+            float disc = 1.-smoothstep(.86,1.06,length(offset));
+            float far = smoothstep(.18,.5,length(gaze*vec2(.6,1.2)));
+            vec3 follow = mix(texture2D(map,vMapUv-shift).rgb,diffuseColor.rgb*1.15,far);
+            float was = 1.-smoothstep(.95,1.2,length(offset+move/vec2(6.8,6.5)/eyeFit.x));
+            taken = mix(taken,diffuseColor.rgb*1.15,was*smoothstep(.03,.1,length(gaze))*cornea);
+            taken = mix(taken,follow,disc*cornea);
+        }
+        taken = mix(taken,eyelid*1.25,.8*closed);
+        taken *= 1.-skin*smile*(.2*fanMask*fanLines+.16*fold);
+        outgoingLight = mix(outgoingLight,developed(taken),shown*(1.-oral));
+    }
     #include <opaque_fragment>
 `;

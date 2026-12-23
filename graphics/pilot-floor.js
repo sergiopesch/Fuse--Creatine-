@@ -239,7 +239,8 @@ export async function mountFloor(canvas, options) {
         frame = 0,
         last = 0,
         time = 0;
-    let conversation = false;
+    let conversation = false,
+        closeness = 0;
     let state = options.state,
         free = false,
         paused = false,
@@ -354,7 +355,19 @@ export async function mountFloor(canvas, options) {
         equipment.update(time, state);
         countdown(state);
         room.update(time, camera, renderer, instrumentFrame(cue, state));
-        if (lens) lens.render(scene, camera, pose.focus, null, !!moving || free);
+        // Rack the focus over about half a second.
+        closeness = motion.matches
+            ? Number(conversation)
+            : clamp(closeness + (conversation ? 2 : -3) * dt, 0, 1);
+        if (lens)
+            lens.render(
+                scene,
+                camera,
+                pose.focus,
+                null,
+                !!moving || free,
+                THREE.MathUtils.smoothstep(closeness, 0, 1)
+            );
         else if (backdrop) backdrop.render(camera);
         else renderer.render(scene, camera);
         if (software) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

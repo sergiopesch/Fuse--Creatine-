@@ -213,7 +213,7 @@ async function shoot(width) {
         frame.putImageData(bg, 0, 0);
         if (id === 'mira') {
             character('theo', 0.443, 0.43, 0.15, 0.94, [0.4, 1.1, 0.7], 2);
-            character('mira', 0.25, 0.36, 0.63, 0.57, [0.75, 1.19, 0.62]);
+            character('mira', 0.25, 0.36, 0.36, 0.57, [0.42, 1.3, 0.75]);
         } else if (id === 'max') {
             character('jules', 0.47, 0.387, -0.1, 0.87, [-0.3, 1.39, 0.5], 1.5);
             character('max', 0.246, 0.322, 0.15, 0.59, [0.2, 1.5, 0.4]);

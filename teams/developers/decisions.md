@@ -1,5 +1,9 @@
 # Developers Team — Technical Decisions Log
 
+## 2026-12-23 | Show the portrait itself from the front
+
+Two rounds of better modelling still fell short of the reference portraits. Drape the photograph over the rigged figure instead, cut out with a soft matte, and let the live face move the same picture. The six portraits are generated and fictional, so animating them is acceptable. Never do this with a photograph of a real person. The likeness holds to about 35 degrees off axis. Beyond that the modelled sides and back take over, and they remain an estimate from one front view. The skull behind the ears is now rounded, and conversations blur the room on a graphics processor. The background removed from the atlases saves about 270 KB. A software renderer takes about 30% longer per frame than before the crew was reworked.
+
 ## 2026-12-22 | Let the portraits drive the whole likeness
 
 Invented hairstyles and coloured zips made the crew look like different people from their portraits. Measure hair coverage and direction from each portrait offline, ship the result as a small grid and paint the hair with the photograph. Match collars, glasses and jewellery to the same picture. Frame conversations with a longer lens. The sides and back of each head are still inferred from one front view. Matching those needs portraits from more angles or scanned heads.

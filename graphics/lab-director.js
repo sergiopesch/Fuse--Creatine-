@@ -387,6 +387,9 @@ export function createLens(renderer) {
     const buffer = new THREE.WebGLRenderTarget(1, 1, {
         type: THREE.HalfFloatType,
         depthTexture: new THREE.DepthTexture(1, 1),
+        // Wide bokeh reads smaller copies of the frame between its few taps.
+        minFilter: THREE.LinearMipmapLinearFilter,
+        generateMipmaps: true,
     });
     const uniforms = {
         image: { value: buffer.texture },
@@ -395,6 +398,7 @@ export function createLens(renderer) {
         grade: { value: new THREE.Vector2() },
         clip: { value: new THREE.Vector2() },
         lens: { value: new THREE.Vector2() },
+        portrait: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -409,7 +413,7 @@ export function createLens(renderer) {
         fragmentShader: /* glsl */ `
             uniform sampler2D image, depth;
             uniform vec2 clip, lens, grade;
-            uniform float aspect;
+            uniform float aspect, portrait;
             varying vec2 coord;
             float diopters(vec2 uv) {
                 return mix(clip.x, clip.y, texture2D(depth, uv).x);
@@ -417,8 +421,8 @@ export function createLens(renderer) {
             void main() {
                 float d = diopters(coord);
                 float defocus = lens.x * (lens.y - d);
-                float radius = min(abs(defocus) - .00065, defocus < 0. ? .005 : .009);
-                vec3 light = texture2D(image, coord).rgb;
+                float radius = min(abs(defocus) - .00065, defocus < 0. ? .005 : mix(.009,.0165,portrait));
+                vec3 light = textureLod(image, coord, 0.).rgb;
                 if (radius > .0006) {
                     vec2 stepSize = vec2(radius / aspect, radius);
                     vec2 ray = vec2(1., 0.);
@@ -426,16 +430,19 @@ export function createLens(renderer) {
                     // Small circles of confusion span only a few real texels.
                     // Reserve the full spiral for the wide bokeh of close-ups.
                     float pixels = radius * float(textureSize(image, 0).y);
-                    int taps = pixels < 1.5 ? 5 : (pixels < 3. ? 9 : 16);
-                    for (int i = 0; i < 16; i++) {
+                    int taps = pixels < 1.5 ? 5 : (pixels < 3. ? 9 : (pixels < 11. ? 16 : 34));
+                    float lod = portrait > 0. ? clamp(log2(pixels / 4.5), 0., 2.5) : 0.;
+                    for (int i = 0; i < 34; i++) {
                         if (i == taps) break;
                         ray = mat2(-.73737, .67549, -.67549, -.73737) * ray;
                         vec2 uv = coord + stepSize * ray * sqrt((float(i)+1.) / float(taps));
                         float keep = 1. - smoothstep(.04,.15,diopters(uv) - d);
-                        light += texture2D(image, uv).rgb * keep;
+                        light += textureLod(image, uv, lod).rgb * keep;
                         weight += keep;
                     }
                     light /= weight;
+                    // A portrait keeps its light on the person.
+                    if (defocus > 0.) light *= 1. - .36 * portrait * smoothstep(.002, .012, radius);
                 }
                 // Neutralise the red cast in low light while retaining the
                 // warm window reflections. Work before the display transform.
@@ -454,7 +461,7 @@ export function createLens(renderer) {
     return {
         warmer: (scene, camera) => warmer(renderer, scene, camera, buffer),
         prepare: () => warmer(renderer, quad, ortho).finish(),
-        render(scene, camera, distance, shot, walking) {
+        render(scene, camera, distance, shot, walking, portrait = 0) {
             const { width, height } = renderer.domElement;
             // Supersampling the half-float surface would allocate hundreds
             // of MB at 4K. High-density displays already have finer pixels.
@@ -464,6 +471,9 @@ export function createLens(renderer) {
                 return;
             }
             buffer.samples = pixels <= 1500000 ? 2 : 0;
+            // A new size needs its full set of levels, used or not.
+            buffer.texture.generateMipmaps =
+                portrait > 0 || buffer.width !== width || buffer.height !== height;
             buffer.setSize(width, height);
             const halfGate = shot
                 ? lerp(0.012, 0.016, smoothstep(1 - camera.aspect, 0, 0.56))
@@ -474,10 +484,16 @@ export function createLens(renderer) {
             // A deeper focal range also skips the bokeh kernel on most pixels.
             // On the working floor the operator and the controls often sit
             // on different planes. Reserve the shallow stop for directed shots.
-            const aperture = focal / (walking ? 8 : shot ? (shot.stop ?? 1.65) : 4);
+            // A conversation opens the lens up, as for a studio portrait.
+            const stop = walking ? 8 : shot ? (shot.stop ?? 1.65) : 4;
+            const aperture = focal / lerp(stop, 0.7, portrait);
+            uniforms.portrait.value = portrait;
             const focus = distance + (shot?.focus ?? (camera.fov < 20 ? 0 : -0.06));
             uniforms.lens.value.set(
-                Math.min(0.03, (aperture * focal * distance) / (0.048 * (distance - focal))),
+                Math.min(
+                    lerp(0.03, 0.07, portrait),
+                    (aperture * focal * distance) / (0.048 * (distance - focal))
+                ),
                 1 / focus
             );
             uniforms.clip.value.set(1 / camera.near, 1 / camera.far);

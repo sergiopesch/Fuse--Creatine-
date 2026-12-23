@@ -123,10 +123,11 @@ function fibreMaterial(pose, lead) {
                 gl_Position = projectionMatrix*eye;
             }`,
         fragmentShader: `
+            uniform vec3 sight;
             varying vec4 ink;
             varying float side;
             void main() {
-                gl_FragColor = vec4(ink.rgb, ink.a*(1.-smoothstep(.0,1.,abs(side))));
+                gl_FragColor = vec4(ink.rgb, ink.a*(1.-.92*sight.z)*(1.-smoothstep(.0,1.,abs(side))));
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`,
@@ -393,6 +394,7 @@ export function* groom(face) {
     }
     geometry.setIndex(index);
     const material = fibreMaterial(face.morphTargetInfluences, face.material.lidLead);
+    material.uniforms.sight = face.material.sight;
     const mesh = new Mesh(geometry, material);
     mesh.name = id + '_fibres';
     mesh.raycast = () => {};

@@ -10,7 +10,7 @@ Garment fitting and oral geometry adapt ideas from CharlieDreemur/Anyone3D
 """
 import bpy
 from mathutils import Vector, Euler
-from math import sin, cos, pi, sqrt, exp
+from math import sin, cos, pi, sqrt, exp, hypot, asin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from struct import pack
@@ -822,6 +822,20 @@ def sculpt_face(root, name):
             v = p.lerp(target,1-(1-t)**5)
             v.y = p.y+(target.y-p.y)*(1-(1-t)**(1.27+2.1*lower))
             v.y -= .009*crown**2*sin(2*pi*t)*max(0,1-2*t)
+            # Round the skull out above the ears. Hair and hairline follow it.
+            dome = min(1,max(0,(cos(a)+.42)/.6))
+            dome = dome*dome*(3-2*dome)
+            across, up = p.x, p.z-1.650
+            start = hypot(across,up)
+            widest = 1/hypot(across/start/.083,up/start/.096)
+            lowest = asin(max(-1,min(0,(p.y-.004)/.112)))
+            # Leave the last ring a few millimetres wide for the cap.
+            turn = lowest+(pi/2-lowest)*.97*t
+            radius = widest*cos(turn)+(start-widest*cos(lowest))*(1-t)**2
+            skull = Vector((across/start*radius,
+                            .004+(.112 if turn<0 else .094)*sin(turn),
+                            1.650+up/start*radius))
+            v = v.lerp(skull,dome)
             # Lift the angle of the jaw toward the ear and hollow the
             # underside behind it, leaving room for the neck at the nape.
             hollow = lower**2 * sin(pi*t)
