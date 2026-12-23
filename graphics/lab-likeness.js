@@ -53,7 +53,7 @@ function facing(matrixWorld, camera, narrow, wide, y) {
     eye.applyMatrix4(inverse.copy(matrixWorld).invert());
     const turn = abs(atan2(eye.x, eye.z)),
         tilt = abs(atan2(eye.y - y, hypot(eye.x, eye.z)));
-    const t = min(1, max(0, (wide - hypot(turn, 1.4 * tilt)) / (wide - narrow)));
+    const t = min(1, max(0, (wide - hypot(turn, 1.15 * tilt)) / (wide - narrow)));
     return t * t * (3 - 2 * t);
 }
 

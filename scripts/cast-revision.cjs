@@ -35,6 +35,7 @@ function castRevision() {
             'graphics/lab-groom.js',
             'graphics/lab-performance.js',
             'graphics/lab-motion.js',
+            'graphics/lab-prosody.js',
             'graphics/pilot-speech.js',
             'graphics/pilot-lines.js',
         ]),

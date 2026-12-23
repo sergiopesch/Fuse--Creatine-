@@ -415,3 +415,13 @@ Use Node 24 with the root workspace lockfile. Dependency overrides keep the Verc
 **Rationale**: Simpler deployment, integrated with frontend hosting, sufficient for current scale. AWS introduces unnecessary complexity at this stage.
 
 **Impact**: Removed `docs/architecture/` AWS docs, using Upstash Redis for state.
+
+---
+
+## 2026-12-23 | Lab gestures derived from the recorded lines
+
+**Decision**: Derive head, brow, posture and hand movement from the stressed syllables of each recorded line, instead of one fixed gesture per line.
+
+**Rationale**: Heads barely moved and people froze after a single gesture, which stood out once the faces became photographs. The phone and jaw tracks already contain the timing, so no new data is needed.
+
+**Impact**: New `graphics/lab-prosody.js`. `speechAt` also supplies `beats` and `seconds`.
